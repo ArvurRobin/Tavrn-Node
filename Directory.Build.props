@@ -1,0 +1,3 @@
+<Project>
+  <Import Project="core/build/Tavrn.props" />
+</Project>
