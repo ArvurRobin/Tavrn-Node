@@ -1,0 +1,9 @@
+# Build output
+bin/
+obj/
+publish/
+
+# Personal editor settings
+.vs/
+.idea/
+*.user
