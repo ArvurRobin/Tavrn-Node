@@ -1,0 +1,58 @@
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# The build may only read the code. It holds no secrets.
+permissions:
+  contents: read
+
+env:
+  # The .NET tools would otherwise report their use to Microsoft.
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      # Actions by others are fixed to one exact state, so nobody can change them unnoticed.
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Style rules are the same as in Tavrn-Core
+        run: diff .editorconfig core/.editorconfig
+
+      # Refuses libraries that differ from the lock file or have known security holes.
+      - name: Get the libraries
+        run: dotnet restore --locked-mode
+
+      - name: Check the formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build --no-restore --configuration Release
+
+      - name: Build the native program
+        run: dotnet publish src/Tavrn.Server --no-restore --output publish
+
+      - name: Start the native program
+        run: ./publish/Tavrn.Server
