@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
@@ -47,6 +49,17 @@ internal static class WebServer
             // Stops browsers from guessing a file type other than the one the Server names.
             OnPrepareResponse = response => response.Context.Response.Headers.XContentTypeOptions = "nosniff",
         });
+    }
+
+    /// <summary>
+    /// Fails if another program already listens on the port for IPv4. Windows would otherwise let Kestrel open
+    /// the same port, and the Server would look started while visitors reach the other program.
+    /// </summary>
+    /// <exception cref="SocketException">The port is taken.</exception>
+    public static void EnsurePortIsFree(int port)
+    {
+        using var probe = new TcpListener(IPAddress.Any, port);
+        probe.Start();
     }
 
     private static void Configure(KestrelServerOptions kestrel, int port)
