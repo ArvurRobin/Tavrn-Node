@@ -32,6 +32,24 @@ csharp_indent_switch_labels = true
 csharp_preserve_single_line_blocks = true
 csharp_preserve_single_line_statements = false
 
+# No two blank lines in a row, none between two closing braces, and one after every block.
+dotnet_style_allow_multiple_blank_lines_experimental = false
+dotnet_diagnostic.IDE2000.severity = error
+csharp_style_allow_blank_lines_between_consecutive_braces_experimental = false
+dotnet_diagnostic.IDE2002.severity = error
+dotnet_style_allow_statement_immediately_after_block_experimental = false
+dotnet_diagnostic.IDE2003.severity = error
+# A statement never shares the line of its "if" or loop.
+csharp_style_allow_embedded_statements_on_same_line_experimental = false
+dotnet_diagnostic.IDE2001.severity = error
+# Methods always have a body in braces. Only properties may use the short "=>" form.
+csharp_style_expression_bodied_methods = false
+dotnet_diagnostic.IDE0022.severity = error
+csharp_style_expression_bodied_constructors = false
+dotnet_diagnostic.IDE0021.severity = error
+csharp_style_expression_bodied_local_functions = false
+dotnet_diagnostic.IDE0061.severity = error
+
 # --- Braces are never left out ---
 csharp_prefer_braces = true
 dotnet_diagnostic.IDE0011.severity = error

@@ -1,22 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Makes this a native program with the memory settings that the Server and the Coordinator share. -->
+  <Import Project="../../core/build/Tavrn.NativeProgram.props" />
+
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <Version>0.1.0</Version>
-
-    <!-- One native program: starts fast, needs little memory and no installed .NET. -->
-    <PublishAot>true</PublishAot>
-
-    <!-- Without this, Linux machines would need the large ICU language package installed. -->
-    <InvariantGlobalization>true</InvariantGlobalization>
-
-    <!-- The memory clean-up that needed the least memory in the earlier tests. To be measured again in step 3. -->
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
-    <ServerGarbageCollector>false</ServerGarbageCollector>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Part of .NET itself, no extra download. Brings the program frame now and the web server later. -->
+    <!-- Part of .NET itself, no extra download. Brings the program frame and the web server. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../core/src/Tavrn.Hosting/Tavrn.Hosting.csproj" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />

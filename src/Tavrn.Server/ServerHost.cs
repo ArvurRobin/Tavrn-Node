@@ -34,9 +34,16 @@ internal static class ServerHost
             return ExitCode.Failure;
         }
 
-        // Declared before the host, so it closes after everything that uses it has stopped.
-        await using Database openDatabase = database;
+        // The database closes last, after everything that uses it has stopped.
+        await using (database)
+        {
+            await using WebApplication host = BuildHost(dataFolder, settings, database);
+            return await ServeAsync(host, settings.Port, database.SchemaVersion, startedAt, cancellationToken);
+        }
+    }
 
+    private static WebApplication BuildHost(DataFolder dataFolder, ServerSettings settings, Database database)
+    {
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         WebApplicationBuilder builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
@@ -50,21 +57,31 @@ internal static class ServerHost
         builder.Services.AddSingleton(database);
         builder.AddWebServer(settings.Port);
 
-        await using WebApplication host = builder.Build();
+        return builder.Build();
+    }
+
+    /// <summary>Starts the host, waits until the Server is asked to stop, and returns the exit code.</summary>
+    private static async Task<int> ServeAsync(
+        WebApplication host,
+        int port,
+        long schemaVersion,
+        long startedAt,
+        CancellationToken cancellationToken)
+    {
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
         host.UseWebServer(logger);
 
         string version = GetVersion();
         ServerLog.ServerStarting(logger, version);
-        ServerLog.DatabaseOpened(logger, database.SchemaVersion);
+        ServerLog.DatabaseOpened(logger, schemaVersion);
 
-        if (!await TryStartAsync(host, logger, settings.Port, cancellationToken))
+        if (!await TryStartAsync(host, logger, port, cancellationToken))
         {
             return ExitCode.Failure;
         }
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-        ServerLog.ServerStarted(logger, settings.Port, startDurationMs);
+        ServerLog.ServerStarted(logger, port, startDurationMs);
 
         await host.WaitForShutdownAsync(cancellationToken);
         ServerLog.ServerStopped(logger);
