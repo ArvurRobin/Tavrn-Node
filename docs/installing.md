@@ -7,6 +7,9 @@ First build the native program as described in the [readme](../README.md). The r
 The Node listens on port 8080 until you change `port` in the file `settings.json` in its data folder. It has no
 HTTPS and no accounts yet, so do not open the port to the internet.
 
+On each start, the Node shows a new setup code in its console and writes it to `setup-code.txt` in its data folder. The
+setup page that will ask for it does not exist yet.
+
 ## Linux
 
 The service runs under its own account, which can write only to `/var/lib/tavrn-node`.
@@ -36,6 +39,10 @@ Removing the service keeps the data in `/var/lib/tavrn-node`.
 
 > **Not tested yet.** These steps follow Microsoft's documentation, but nobody has run them with the Tavrn Node so
 > far.
+
+The Node needs the
+[Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) (x64) by Microsoft.
+Most machines already have it, a fresh Windows Server may not.
 
 Run these commands in a terminal opened as administrator, from the folder that contains `publish`. The service runs
 under the built-in account "Local Service", which has few rights. Only that account and administrators get access

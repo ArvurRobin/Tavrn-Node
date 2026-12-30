@@ -10,6 +10,8 @@ using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
 using Tavrn.Hosting.Settings;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Identity;
+using Tavrn.Node.Setup;
 using Tavrn.Node.Web;
 
 namespace Tavrn.Node;
@@ -51,6 +53,14 @@ internal static class NodeHost
         // The database closes last, after everything that uses it has stopped.
         await using (database)
         {
+            (NodeKeys? keys, exitCode) = await OpenKeysAsync(dataFolder, database, cancellationToken);
+            if (keys is null)
+            {
+                return exitCode;
+            }
+
+            // The features that use the keys follow. Until then, this only makes sure that they exist and fit.
+            using NodeKeys openKeys = keys;
             await using WebApplication host = BuildHost(dataFolder, settings, database);
             return await ServeAsync(host, settings.Port, database.SchemaVersion, startedAt, cancellationToken);
         }
@@ -69,6 +79,7 @@ internal static class NodeHost
         // After the lines above, because the Windows one adds a log of its own, which this replaces.
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
         builder.Services.AddSingleton(database);
+        builder.Services.AddSingleton(new SetupInvitation(dataFolder));
         builder.AddWebServer(settings.Port);
 
         return builder.Build();
@@ -93,6 +104,8 @@ internal static class NodeHost
         {
             return ExitCode.Failure;
         }
+
+        host.Services.GetRequiredService<SetupInvitation>().Announce();
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
         NodeLog.NodeStarted(logger, port, startDurationMs);
@@ -205,6 +218,30 @@ internal static class NodeHost
             database = null;
             exitCode = IsDamaged(error) ? ExitCode.NeedsAttention : ExitCode.Failure;
             return false;
+        }
+    }
+
+    /// <summary>Returns the keys, or nothing and the exit code if they cannot be used.</summary>
+    private static async Task<(NodeKeys? Keys, int ExitCode)> OpenKeysAsync(
+        DataFolder dataFolder,
+        Database database,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            NodeKeysResult result = await new NodeKeyStore(dataFolder, database).OpenAsync(cancellationToken);
+            if (result.Keys is not null)
+            {
+                return (result.Keys, ExitCode.Success);
+            }
+
+            Console.Error.WriteLine($"The data folder '{dataFolder.Path}' cannot be used: {result.Problem}");
+            return (null, ExitCode.NeedsAttention);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            Console.Error.WriteLine($"The keys in '{dataFolder.Path}' cannot be used: {error.Message}");
+            return (null, ExitCode.Failure);
         }
     }
 

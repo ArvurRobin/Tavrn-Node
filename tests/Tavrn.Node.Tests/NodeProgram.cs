@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -13,11 +14,16 @@ internal sealed class NodeProgram : IDisposable
 
     private readonly Process _process;
     private readonly string _dataFolder;
+    private readonly ConcurrentQueue<string> _output = new();
 
     private NodeProgram(Process process, string dataFolder)
     {
         _process = process;
         _dataFolder = dataFolder;
+
+        // Always read, because a full pipe would stop the Node.
+        _process.OutputDataReceived += (_, line) => _output.Enqueue(line.Data ?? "");
+        _process.BeginOutputReadLine();
     }
 
     public static NodeProgram Start(string dataFolder, IReadOnlyDictionary<string, string>? environment = null)
@@ -42,10 +48,6 @@ internal sealed class NodeProgram : IDisposable
         }
 
         Process process = Process.Start(start)!;
-
-        // Nobody reads the console output here. Without this, a full pipe would stop the Node.
-        process.OutputDataReceived += (_, _) => { };
-        process.BeginOutputReadLine();
         return new NodeProgram(process, dataFolder);
     }
 
@@ -58,6 +60,18 @@ internal sealed class NodeProgram : IDisposable
     public Task<string> WaitForLogAsync(string eventName, CancellationToken cancellationToken, int times = 1)
     {
         return TechnicalLogFile.WaitForAsync(_dataFolder, eventName, cancellationToken, times);
+    }
+
+    /// <summary>Waits until the console output contains the text.</summary>
+    /// <exception cref="OperationCanceledException">The text did not appear in time.</exception>
+    public async Task WaitForOutputAsync(string text, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(s_patience);
+        while (!_output.Any(line => line.Contains(text, StringComparison.Ordinal)))
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        }
     }
 
     public string ReadLog()

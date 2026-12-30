@@ -67,6 +67,20 @@ public sealed class NodeProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Started_ShowsTheSetupCodeInConsoleAndFileButNotInTheLog()
+    {
+        TestSettings.WriteWithFreePort(_temporary);
+        using NodeProgram node = NodeProgram.Start(_temporary.Path);
+        string log = await node.WaitForLogAsync("NodeStarted", TestEnd);
+
+        string code = (await File.ReadAllTextAsync(_temporary.File("setup-code.txt"), TestEnd)).Trim();
+        await node.WaitForOutputAsync($"Its setup code is {code}", TestEnd);
+
+        Assert.Matches("^(.{4}-){3}.{4}$", code);
+        Assert.DoesNotContain(code, log, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EndedByForce_StartsAgainWithItsData()
     {
         TestSettings.WriteWithFreePort(_temporary);
