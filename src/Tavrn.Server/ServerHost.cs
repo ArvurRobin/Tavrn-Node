@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -23,20 +24,26 @@ internal static class ServerHost
         long startedAt = Stopwatch.GetTimestamp();
 
         if (!TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder)
-            || !TryLoadSettings(dataFolder, out ServerSettings? settings))
+            || !TryLoadSettings(dataFolder, out ServerSettings? settings)
+            || !TryOpenDatabase(dataFolder, out Database? database))
         {
             return ExitCode.Failure;
         }
 
+        // Declared before the host, so it closes after everything that uses it has stopped.
+        await using Database openDatabase = database;
+
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(settings: null);
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
+        builder.Services.AddSingleton(database);
 
         using IHost host = builder.Build();
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
 
         string version = GetVersion();
         ServerLog.ServerStarting(logger, version);
+        ServerLog.DatabaseOpened(logger, database.SchemaVersion);
         await host.StartAsync(cancellationToken);
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
@@ -80,6 +87,29 @@ internal static class ServerHost
         Console.Error.WriteLine($"The settings file '{dataFolder.SettingsFile}' cannot be used: {problem}");
         settings = null;
         return false;
+    }
+
+    private static bool TryOpenDatabase(DataFolder dataFolder, [NotNullWhen(true)] out Database? database)
+    {
+        IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(ServerHost).Assembly);
+        try
+        {
+            if (Database.TryOpen(dataFolder.DatabaseFile, changes, TimeProvider.System, out database))
+            {
+                return true;
+            }
+
+            Console.Error.WriteLine(
+                $"The database '{dataFolder.DatabaseFile}' was written by a newer version of the Tavrn Server. "
+                + "Start that version, or restore the backup made before the update.");
+            return false;
+        }
+        catch (SqliteException error)
+        {
+            Console.Error.WriteLine($"The database '{dataFolder.DatabaseFile}' cannot be opened: {error.Message}");
+            database = null;
+            return false;
+        }
     }
 
     private static string GetVersion()

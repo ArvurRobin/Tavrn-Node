@@ -1,3 +1,4 @@
+using Tavrn.Hosting.Storage;
 using Xunit;
 
 namespace Tavrn.Server.Tests;
@@ -24,6 +25,9 @@ public sealed class ServerHostTests : IDisposable
         Assert.Equal(ExitCode.Success, exitCode);
         Assert.Contains("INFO ServerStarting Starting version 0.1.0", started, StringComparison.Ordinal);
         Assert.EndsWith("INFO ServerStopped Stopped.", ReadLog().TrimEnd(), StringComparison.Ordinal);
+        Assert.Contains("INFO DatabaseOpened Database is open at schema version 1.", started, StringComparison.Ordinal);
+        Assert.True(File.Exists(_temporary.File("tavrn.db")));
+        Assert.False(File.Exists(_temporary.File("tavrn.db-wal")), "A clean stop leaves only the database file.");
         Assert.Contains("\"keepLogDays\": 14", File.ReadAllText(_temporary.File("settings.json")), StringComparison.Ordinal);
     }
 
@@ -47,6 +51,30 @@ public sealed class ServerHostTests : IDisposable
         await File.WriteAllTextAsync(path, "", TestContext.Current.CancellationToken);
 
         int exitCode = await ServerHost.RunAsync(new StartOptions(path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCode.Failure, exitCode);
+    }
+
+    [Fact]
+    public async Task Run_WithADatabaseOfANewerVersion_EndsWithFailureAndKeepsTheFile()
+    {
+        SchemaChange[] newer = [.. SchemaChanges.FromAssembly(typeof(ServerHost).Assembly), new(2, "from_the_future", "CREATE TABLE future (id INTEGER) STRICT")];
+        Assert.True(Database.TryOpen(_temporary.File("tavrn.db"), newer, TimeProvider.System, out Database? database));
+        await database.DisposeAsync();
+        byte[] before = await File.ReadAllBytesAsync(_temporary.File("tavrn.db"), TestContext.Current.CancellationToken);
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(before, await File.ReadAllBytesAsync(_temporary.File("tavrn.db"), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Run_WithADamagedDatabase_EndsWithFailure()
+    {
+        await File.WriteAllTextAsync(_temporary.File("tavrn.db"), new string('x', 5_000), TestContext.Current.CancellationToken);
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
 
         Assert.Equal(ExitCode.Failure, exitCode);
     }

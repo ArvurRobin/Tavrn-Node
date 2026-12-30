@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The numbered schema changes are built into the program, so an update always brings its own. -->
+    <EmbeddedResource Include="Database/Changes/*.sql" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Tavrn.Server.Tests" />
   </ItemGroup>
 
