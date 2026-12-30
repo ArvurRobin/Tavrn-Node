@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Net.Sockets;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
@@ -78,10 +79,11 @@ internal static class ServerHost
     {
         try
         {
+            WebServer.EnsurePortIsFree(port);
             await host.StartAsync(cancellationToken);
             return true;
         }
-        catch (IOException)
+        catch (Exception error) when (error is IOException or SocketException)
         {
             // Usually another program, or a second Tavrn Server, already uses the port.
             ServerLog.PortUnavailable(logger, port);

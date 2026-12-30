@@ -54,7 +54,11 @@ public sealed class ServerHostTests : IDisposable
         using var other = new TcpListener(IPAddress.Any, port);
         other.Start();
 
-        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
+        // If the Server starts after all, this stops it, so the test fails instead of running forever.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), timeout.Token);
 
         Assert.Equal(ExitCode.Failure, exitCode);
         Assert.Contains($"ERROR PortUnavailable Port {port} cannot be used.", ReadLog(), StringComparison.Ordinal);
