@@ -25,7 +25,7 @@ public sealed class ServerProgramTests : IDisposable
         string errors = await server.ReadErrorOutputAsync(TestEnd);
         int exitCode = await server.WaitForExitAsync(TestEnd);
 
-        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
         Assert.Contains("Usage:", errors, StringComparison.Ordinal);
     }
 

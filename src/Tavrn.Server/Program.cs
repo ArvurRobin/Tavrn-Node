@@ -9,7 +9,7 @@ internal static class Program
         if (options is null)
         {
             await Console.Error.WriteLineAsync(StartOptions.Usage);
-            return ExitCode.Failure;
+            return ExitCode.NeedsAttention;
         }
 
         return await ServerHost.RunAsync(options, CancellationToken.None);

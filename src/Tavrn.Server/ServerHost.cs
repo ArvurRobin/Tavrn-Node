@@ -27,11 +27,25 @@ internal static class ServerHost
     {
         long startedAt = Stopwatch.GetTimestamp();
 
-        if (!TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder)
-            || !TryLoadSettings(dataFolder, out ServerSettings? settings)
-            || !TryOpenDatabase(dataFolder, out Database? database))
+        if (!TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder))
         {
             return ExitCode.Failure;
+        }
+
+        if (!TryLoadSettings(dataFolder, out ServerSettings? settings))
+        {
+            return ExitCode.NeedsAttention;
+        }
+
+        // Before the database, so that a second, newer Server cannot change the database of a running one.
+        if (!IsPortFree(dataFolder, settings))
+        {
+            return ExitCode.Failure;
+        }
+
+        if (!TryOpenDatabase(dataFolder, out Database? database, out int exitCode))
+        {
+            return exitCode;
         }
 
         // The database closes last, after everything that uses it has stopped.
@@ -96,17 +110,38 @@ internal static class ServerHost
     {
         try
         {
-            WebServer.EnsurePortIsFree(port);
             await host.StartAsync(cancellationToken);
             return true;
         }
         catch (Exception error) when (error is IOException or SocketException)
         {
-            // Usually another program, or a second Tavrn Server, already uses the port.
-            ServerLog.PortUnavailable(logger, port);
-            Console.Error.WriteLine($"Port {port} cannot be used. Is another program using it?");
+            // Rare, because the port was free a moment ago.
+            ReportPort(logger, port);
             return false;
         }
+    }
+
+    private static bool IsPortFree(DataFolder dataFolder, ServerSettings settings)
+    {
+        try
+        {
+            WebServer.EnsurePortIsFree(settings.Port);
+            return true;
+        }
+        catch (SocketException)
+        {
+            // Usually another program, or a second Tavrn Server, already uses the port. The Server's own log does
+            // not run yet, so this opens it for one line.
+            using var log = new TechnicalLogProvider(dataFolder.LogFolder, settings.KeepLogDays, TimeProvider.System);
+            ReportPort(log.CreateLogger(LogCategory), settings.Port);
+            return false;
+        }
+    }
+
+    private static void ReportPort(ILogger logger, int port)
+    {
+        ServerLog.PortUnavailable(logger, port);
+        Console.Error.WriteLine($"Port {port} cannot be used. Is another program using it?");
     }
 
     private static bool TryOpenDataFolder(string path, [NotNullWhen(true)] out DataFolder? dataFolder)
@@ -144,8 +179,12 @@ internal static class ServerHost
         return false;
     }
 
-    private static bool TryOpenDatabase(DataFolder dataFolder, [NotNullWhen(true)] out Database? database)
+    private static bool TryOpenDatabase(
+        DataFolder dataFolder,
+        [NotNullWhen(true)] out Database? database,
+        out int exitCode)
     {
+        exitCode = ExitCode.Success;
         IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(ServerHost).Assembly);
         try
         {
@@ -157,14 +196,24 @@ internal static class ServerHost
             Console.Error.WriteLine(
                 $"The database '{dataFolder.DatabaseFile}' was written by a newer version of the Tavrn Server. "
                 + "Start that version, or restore the backup made before the update.");
+            exitCode = ExitCode.NeedsAttention;
             return false;
         }
         catch (SqliteException error)
         {
             Console.Error.WriteLine($"The database '{dataFolder.DatabaseFile}' cannot be opened: {error.Message}");
             database = null;
+            exitCode = IsDamaged(error) ? ExitCode.NeedsAttention : ExitCode.Failure;
             return false;
         }
+    }
+
+    /// <summary>Other errors, such as a full disk or a locked file, can go away by themselves.</summary>
+    private static bool IsDamaged(SqliteException error)
+    {
+        const int Corrupt = 11;
+        const int NotADatabase = 26;
+        return error.SqliteErrorCode is Corrupt or NotADatabase;
     }
 
     private static string GetVersion()

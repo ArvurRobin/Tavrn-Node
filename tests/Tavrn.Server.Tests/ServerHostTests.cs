@@ -44,13 +44,13 @@ public sealed class ServerHostTests : IDisposable
     [InlineData("""{ "port": 70000 }""")]
     [InlineData("""{ "keepLogDay": 14 }""")]
     [InlineData("not json")]
-    public async Task Run_WithUnusableSettings_EndsWithFailure(string settings)
+    public async Task Run_WithUnusableSettings_NeedsAttention(string settings)
     {
         await File.WriteAllTextAsync(_temporary.File("settings.json"), settings, TestEnd);
 
         int exitCode = await RunUntilItEndsAsync(_temporary.Path);
 
-        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
     }
 
     [Fact]
@@ -65,6 +65,7 @@ public sealed class ServerHostTests : IDisposable
         string log = TechnicalLogFile.Read(_temporary.Path);
         Assert.Equal(ExitCode.Failure, exitCode);
         Assert.Contains($"ERROR PortUnavailable Port {port} cannot be used.", log, StringComparison.Ordinal);
+        Assert.False(File.Exists(DatabaseFile), "The database of a running Server must not be touched.");
     }
 
     [Fact]
@@ -79,7 +80,7 @@ public sealed class ServerHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_WithADatabaseOfANewerVersion_EndsWithFailureAndKeepsTheFile()
+    public async Task Run_WithADatabaseOfANewerVersion_NeedsAttentionAndKeepsTheFile()
     {
         var fromTheFuture = new SchemaChange(2, "from_the_future", "CREATE TABLE future (id INTEGER) STRICT");
         SchemaChange[] newer = [.. SchemaChanges.FromAssembly(typeof(ServerHost).Assembly), fromTheFuture];
@@ -89,18 +90,18 @@ public sealed class ServerHostTests : IDisposable
 
         int exitCode = await RunUntilItEndsAsync(_temporary.Path);
 
-        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
         Assert.Equal(before, await File.ReadAllBytesAsync(DatabaseFile, TestEnd));
     }
 
     [Fact]
-    public async Task Run_WithADamagedDatabase_EndsWithFailure()
+    public async Task Run_WithADamagedDatabase_NeedsAttention()
     {
         await File.WriteAllTextAsync(DatabaseFile, new string('x', 5_000), TestEnd);
 
         int exitCode = await RunUntilItEndsAsync(_temporary.Path);
 
-        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
     }
 
     /// <summary>

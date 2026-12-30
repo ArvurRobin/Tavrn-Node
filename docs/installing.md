@@ -27,6 +27,9 @@ sudo systemctl enable --now tavrn-server
 | Stop it | `sudo systemctl stop tavrn-server` |
 | Remove the service | `sudo systemctl disable --now tavrn-server`, then delete the service file and `/opt/tavrn-server` |
 
+After a crash the service starts again by itself. If something needs your attention first, for example a wrong value
+in `settings.json`, it stays stopped and the log says why. Start it again with `sudo systemctl start tavrn-server`.
+
 Removing the service keeps the data in `/var/lib/tavrn-server`.
 
 ## Windows

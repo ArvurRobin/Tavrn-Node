@@ -12,6 +12,8 @@ Type=notify
 ExecStart=/opt/tavrn-server/Tavrn.Server
 Restart=on-failure
 RestartSec=5
+# The Server ends with 2 when a person has to change something first, for example a wrong setting or a damaged database.
+RestartPreventExitStatus=2
 # The Server finishes what it is saving before it ends.
 TimeoutStopSec=45
 

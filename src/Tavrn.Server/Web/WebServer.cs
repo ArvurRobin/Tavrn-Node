@@ -20,11 +20,25 @@ internal static class WebServer
     private const string WebFolderName = "web";
 
     // Nothing can be uploaded yet. The limit grows with the features that need more.
-    private const long LargestRequestBytes = 64 * 1024;
+    private const int LargestRequestBytes = 64 * 1024;
+
+    // Browsers send 1 or 2 KB. More only lets strangers fill the memory.
+    private const int LargestHeadersBytes = 16 * 1024;
+
+    // Each open connection needs memory, and without a limit strangers could open any number. Live connections of
+    // apps will not count here, they get their own limit.
+    private const int MostConnections = 1000;
+
+    // Slow or silent visitors give their place back sooner than .NET's 30 and 130 seconds.
+    private static readonly TimeSpan s_headersTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan s_silenceTimeout = TimeSpan.FromSeconds(60);
 
     public static void AddWebServer(this WebApplicationBuilder builder, int port)
     {
         builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel => Configure(kestrel, port));
+
+        // Would write one line for each connection above the limit, which is most of all during an attack.
+        builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Connections", LogLevel.Error);
         builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
     }
 
@@ -67,6 +81,11 @@ internal static class WebServer
         // Does not tell visitors which software answers.
         kestrel.AddServerHeader = false;
         kestrel.Limits.MaxRequestBodySize = LargestRequestBytes;
+        kestrel.Limits.MaxRequestBufferSize = LargestRequestBytes;
+        kestrel.Limits.MaxRequestHeadersTotalSize = LargestHeadersBytes;
+        kestrel.Limits.MaxConcurrentConnections = MostConnections;
+        kestrel.Limits.RequestHeadersTimeout = s_headersTimeout;
+        kestrel.Limits.KeepAliveTimeout = s_silenceTimeout;
         kestrel.ListenAnyIP(port);
     }
 }
