@@ -1,0 +1,49 @@
+# Runs the Tavrn Node as a system service. How to install it is described in docs/installing.md.
+
+[Unit]
+Description=Tavrn Node
+Documentation=https://github.com/ArvurRobin/Tavrn-Node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# The Node tells systemd when it is ready and when it is stopping.
+Type=notify
+ExecStart=/opt/tavrn-node/Tavrn.Node
+Restart=on-failure
+RestartSec=5
+# The Node ends with 2 when a person has to change something first, for example a wrong setting or a damaged database.
+RestartPreventExitStatus=2
+# The Node finishes what it is saving before it ends.
+TimeoutStopSec=45
+
+# Its own account with few rights. systemd creates /var/lib/tavrn-node for it, closed to everyone else.
+User=tavrn-node
+Group=tavrn-node
+StateDirectory=tavrn-node
+StateDirectoryMode=0700
+UMask=0077
+
+# The Node can write only to its data folder and sees as little of the machine as possible.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

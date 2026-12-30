@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
 /// <summary>
 /// How settings.json is read and written. The code for it is generated while building, which the native
@@ -14,5 +14,5 @@ namespace Tavrn.Server;
     ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
     WriteIndented = true)]
-[JsonSerializable(typeof(ServerSettings))]
-internal sealed partial class ServerSettingsFormat : JsonSerializerContext;
+[JsonSerializable(typeof(NodeSettings))]
+internal sealed partial class NodeSettingsFormat : JsonSerializerContext;

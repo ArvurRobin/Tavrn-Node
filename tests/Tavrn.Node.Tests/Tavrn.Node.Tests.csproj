@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../src/Tavrn.Server/Tavrn.Server.csproj" />
+    <ProjectReference Include="../../src/Tavrn.Node/Tavrn.Node.csproj" />
     <ProjectReference Include="../../core/tests/Tavrn.Testing/Tavrn.Testing.csproj" />
   </ItemGroup>
 

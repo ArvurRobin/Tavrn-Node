@@ -8,5 +8,5 @@ publish/
 .idea/
 *.user
 
-# Data folder of a Server started while developing
+# Data folder of a Node started while developing
 /data/

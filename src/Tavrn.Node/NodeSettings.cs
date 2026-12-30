@@ -1,10 +1,10 @@
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
 /// <summary>
-/// The content of settings.json: only what the Server needs before its database opens. Everything else is
+/// The content of settings.json: only what the Node needs before its database opens. Everything else is
 /// stored in the database and changed in the app.
 /// </summary>
-internal sealed class ServerSettings
+internal sealed class NodeSettings
 {
     private const int FewestLogDays = 1;
     private const int MostLogDays = 365;

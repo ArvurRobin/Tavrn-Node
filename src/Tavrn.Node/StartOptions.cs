@@ -1,17 +1,17 @@
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
-/// <summary>What the person or service starting the Server asked for on the command line.</summary>
+/// <summary>What the person or service starting the Node asked for on the command line.</summary>
 internal sealed record StartOptions(string DataFolder)
 {
     public const string Usage = """
-        Usage: Tavrn.Server [--data-folder <path>]
+        Usage: Tavrn.Node [--data-folder <path>]
 
-          --data-folder   Where the Server keeps its settings, database and logs.
+          --data-folder   Where the Node keeps its settings, database and logs.
                           Without it, the standard folder of the system is used.
         """;
 
     private const string DataFolderOption = "--data-folder";
-    private const string ProgramName = "tavrn-server";
+    private const string ProgramName = "tavrn-node";
 
     /// <summary>Returns nothing if the arguments make no sense.</summary>
     public static StartOptions? Parse(string[] arguments)

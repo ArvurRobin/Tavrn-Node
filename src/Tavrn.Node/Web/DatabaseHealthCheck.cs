@@ -2,9 +2,9 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Tavrn.Hosting.Storage;
 
-namespace Tavrn.Server.Web;
+namespace Tavrn.Node.Web;
 
-/// <summary>The Server counts as healthy while its database answers.</summary>
+/// <summary>The Node counts as healthy while its database answers.</summary>
 internal sealed class DatabaseHealthCheck : IHealthCheck
 {
     private readonly Database _database;

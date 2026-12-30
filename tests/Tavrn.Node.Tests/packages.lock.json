@@ -181,7 +181,7 @@
           "Microsoft.Data.Sqlite": "[11.0.1, )"
         }
       },
-      "tavrn.server": {
+      "tavrn.node": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Hosting.Systemd": "[11.0.1, )",

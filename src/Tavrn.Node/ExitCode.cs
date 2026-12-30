@@ -1,4 +1,4 @@
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
 /// <summary>What the program reports to the system when it ends.</summary>
 internal static class ExitCode

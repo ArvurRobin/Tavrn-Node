@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
 public sealed class StartOptionsTests
 {
@@ -9,7 +9,7 @@ public sealed class StartOptionsTests
     {
         StartOptions? options = StartOptions.Parse([]);
 
-        Assert.EndsWith("tavrn-server", options?.DataFolder, StringComparison.Ordinal);
+        Assert.EndsWith("tavrn-node", options?.DataFolder, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -1,4 +1,0 @@
-<Solution>
-  <Project Path="src/Tavrn.Server/Tavrn.Server.csproj" />
-  <Project Path="tests/Tavrn.Server.Tests/Tavrn.Server.Tests.csproj" />
-</Solution>

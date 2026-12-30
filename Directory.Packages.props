@@ -4,7 +4,7 @@
   <Import Project="core/Directory.Packages.props" />
 
   <ItemGroup>
-    <!-- Both MIT, by Microsoft. They let the Server run as a system service on Linux and Windows. -->
+    <!-- Both MIT, by Microsoft. They let the Node run as a system service on Linux and Windows. -->
     <PackageVersion Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
   </ItemGroup>

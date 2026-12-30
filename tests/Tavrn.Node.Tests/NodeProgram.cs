@@ -1,31 +1,31 @@
 using System.Diagnostics;
 using System.Globalization;
 
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
 /// <summary>
-/// Starts the finished Server program, the way a system would. With the environment variable
-/// TAVRN_SERVER_PROGRAM, it starts the native program at that path instead of the normal build.
+/// Starts the finished Node program, the way a system would. With the environment variable
+/// TAVRN_NODE_PROGRAM, it starts the native program at that path instead of the normal build.
 /// </summary>
-internal sealed class ServerProgram : IDisposable
+internal sealed class NodeProgram : IDisposable
 {
     private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(15);
 
     private readonly Process _process;
     private readonly string _dataFolder;
 
-    private ServerProgram(Process process, string dataFolder)
+    private NodeProgram(Process process, string dataFolder)
     {
         _process = process;
         _dataFolder = dataFolder;
     }
 
-    public static ServerProgram Start(string dataFolder, IReadOnlyDictionary<string, string>? environment = null)
+    public static NodeProgram Start(string dataFolder, IReadOnlyDictionary<string, string>? environment = null)
     {
         return StartWithArguments(dataFolder, ["--data-folder", dataFolder], environment);
     }
 
-    public static ServerProgram StartWithArguments(
+    public static NodeProgram StartWithArguments(
         string dataFolder,
         string[] arguments,
         IReadOnlyDictionary<string, string>? environment = null)
@@ -43,10 +43,10 @@ internal sealed class ServerProgram : IDisposable
 
         Process process = Process.Start(start)!;
 
-        // Nobody reads the console output here. Without this, a full pipe would stop the Server.
+        // Nobody reads the console output here. Without this, a full pipe would stop the Node.
         process.OutputDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
-        return new ServerProgram(process, dataFolder);
+        return new NodeProgram(process, dataFolder);
     }
 
     public async Task<string> ReadErrorOutputAsync(CancellationToken cancellationToken)
@@ -65,7 +65,7 @@ internal sealed class ServerProgram : IDisposable
         return TechnicalLogFile.Read(_dataFolder);
     }
 
-    /// <summary>Asks the Server to stop, the way Linux does when a service is stopped.</summary>
+    /// <summary>Asks the Node to stop, the way Linux does when a service is stopped.</summary>
     public void AskToStop()
     {
         string processId = _process.Id.ToString(CultureInfo.InvariantCulture);
@@ -73,7 +73,7 @@ internal sealed class ServerProgram : IDisposable
         kill.WaitForExit();
     }
 
-    /// <summary>Ends the Server at once, like a power cut.</summary>
+    /// <summary>Ends the Node at once, like a power cut.</summary>
     public void Kill()
     {
         _process.Kill();
@@ -100,8 +100,8 @@ internal sealed class ServerProgram : IDisposable
 
     private static string FindProgram()
     {
-        string path = Environment.GetEnvironmentVariable("TAVRN_SERVER_PROGRAM")
-            ?? Path.Combine(AppContext.BaseDirectory, "Tavrn.Server");
+        string path = Environment.GetEnvironmentVariable("TAVRN_NODE_PROGRAM")
+            ?? Path.Combine(AppContext.BaseDirectory, "Tavrn.Node");
 
         return OperatingSystem.IsWindows() && !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             ? path + ".exe"

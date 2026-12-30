@@ -3,7 +3,7 @@ using System.Net.Sockets;
 using Tavrn.Testing;
 using Xunit;
 
-namespace Tavrn.Server.Tests.Web;
+namespace Tavrn.Node.Tests.Web;
 
 public sealed class WebServerTests : IAsyncLifetime
 {
@@ -12,7 +12,7 @@ public sealed class WebServerTests : IAsyncLifetime
 
     // Without this, a proxy set on the machine would be asked for the local address.
     private readonly HttpClient _browser = new(new SocketsHttpHandler { UseProxy = false });
-    private Task<int>? _server;
+    private Task<int>? _node;
 
     private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
 
@@ -20,15 +20,15 @@ public sealed class WebServerTests : IAsyncLifetime
     {
         int port = TestSettings.WriteWithFreePort(_temporary);
         _browser.BaseAddress = new Uri($"http://127.0.0.1:{port}");
-        _server = ServerHost.RunAsync(new StartOptions(_temporary.Path), _stop.Token);
+        _node = NodeHost.RunAsync(new StartOptions(_temporary.Path), _stop.Token);
 
-        await TechnicalLogFile.WaitForAsync(_temporary.Path, "ServerStarted", TestEnd);
+        await TechnicalLogFile.WaitForAsync(_temporary.Path, "NodeStarted", TestEnd);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        await _server!;
+        await _node!;
         _browser.Dispose();
         _stop.Dispose();
         _temporary.Dispose();
@@ -57,7 +57,7 @@ public sealed class WebServerTests : IAsyncLifetime
     [Theory]
     [InlineData("/missing.html")]
     [InlineData("/..%2Fsettings.json")]
-    [InlineData("/%2E%2E/Tavrn.Server.dll")]
+    [InlineData("/%2E%2E/Tavrn.Node.dll")]
     [InlineData("/connect")]
     public async Task UnknownPathsAndFilesOutsideTheWebFolder_AreNotFound(string path)
     {
@@ -91,7 +91,7 @@ public sealed class WebServerTests : IAsyncLifetime
                 await visitor.ConnectAsync(IPAddress.Loopback, _browser.BaseAddress!.Port, TestEnd);
             }
 
-            Assert.True(await IsClosedByServerAsync(visitors[^1]));
+            Assert.True(await IsClosedByNodeAsync(visitors[^1]));
         }
         finally
         {
@@ -111,7 +111,7 @@ public sealed class WebServerTests : IAsyncLifetime
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
     }
 
-    private static async Task<bool> IsClosedByServerAsync(TcpClient visitor)
+    private static async Task<bool> IsClosedByNodeAsync(TcpClient visitor)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestEnd);
         timeout.CancelAfter(TimeSpan.FromSeconds(5));
@@ -121,7 +121,7 @@ public sealed class WebServerTests : IAsyncLifetime
         }
         catch (IOException)
         {
-            // The Server may also end the connection without a goodbye.
+            // The Node may also end the connection without a goodbye.
             return true;
         }
     }

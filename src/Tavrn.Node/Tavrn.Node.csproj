@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Makes this a native program with the memory settings that the Server and the Coordinator share. -->
+  <!-- Makes this a native program with the memory settings that the Node and the Coordinator share. -->
   <Import Project="../../core/build/Tavrn.NativeProgram.props" />
 
   <PropertyGroup>
@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Tavrn.Server.Tests" />
+    <InternalsVisibleTo Include="Tavrn.Node.Tests" />
   </ItemGroup>
 
 </Project>
