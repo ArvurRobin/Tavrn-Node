@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -8,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
 using Tavrn.Hosting.Settings;
 using Tavrn.Hosting.Storage;
+using Tavrn.Server.Web;
 
 namespace Tavrn.Server;
 
@@ -35,7 +37,7 @@ internal static class ServerHost
         await using Database openDatabase = database;
 
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
-        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(settings: null);
+        WebApplicationBuilder builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
         // Both do nothing unless the Server was started as a service. Then they tell the system when the Server
         // is ready, and stop it cleanly when the system asks.
@@ -45,21 +47,47 @@ internal static class ServerHost
         // After the lines above, because the Windows one adds a log of its own, which this replaces.
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
         builder.Services.AddSingleton(database);
+        builder.AddWebServer(settings.Port);
 
-        using IHost host = builder.Build();
+        await using WebApplication host = builder.Build();
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
+        host.UseWebServer(logger);
 
         string version = GetVersion();
         ServerLog.ServerStarting(logger, version);
         ServerLog.DatabaseOpened(logger, database.SchemaVersion);
-        await host.StartAsync(cancellationToken);
+
+        if (!await TryStartAsync(host, logger, settings.Port, cancellationToken))
+        {
+            return ExitCode.Failure;
+        }
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-        ServerLog.ServerStarted(logger, startDurationMs);
+        ServerLog.ServerStarted(logger, settings.Port, startDurationMs);
 
         await host.WaitForShutdownAsync(cancellationToken);
         ServerLog.ServerStopped(logger);
         return ExitCode.Success;
+    }
+
+    private static async Task<bool> TryStartAsync(
+        WebApplication host,
+        ILogger logger,
+        int port,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await host.StartAsync(cancellationToken);
+            return true;
+        }
+        catch (IOException)
+        {
+            // Usually another program, or a second Tavrn Server, already uses the port.
+            ServerLog.PortUnavailable(logger, port);
+            Console.Error.WriteLine($"Port {port} cannot be used. Is another program using it?");
+            return false;
+        }
     }
 
     private static bool TryOpenDataFolder(string path, [NotNullWhen(true)] out DataFolder? dataFolder)

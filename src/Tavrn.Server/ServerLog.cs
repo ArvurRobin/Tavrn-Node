@@ -14,8 +14,14 @@ internal static partial class ServerLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Database is open at schema version {SchemaVersion}.")]
     public static partial void DatabaseOpened(ILogger logger, long schemaVersion);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Started in {DurationMs} ms.")]
-    public static partial void ServerStarted(ILogger logger, long durationMs);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Started on port {Port} in {DurationMs} ms.")]
+    public static partial void ServerStarted(ILogger logger, int port, long durationMs);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Port {Port} cannot be used.")]
+    public static partial void PortUnavailable(ILogger logger, int port);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The folder with the web files is missing.")]
+    public static partial void WebFilesMissing(ILogger logger);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopped.")]
     public static partial void ServerStopped(ILogger logger);

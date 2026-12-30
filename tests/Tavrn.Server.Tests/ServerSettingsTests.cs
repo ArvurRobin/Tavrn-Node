@@ -10,6 +10,25 @@ public sealed class ServerSettingsTests
         Assert.Null(new ServerSettings().FindProblem());
     }
 
+    [Fact]
+    public void DefaultValues_AreTheDocumentedOnes()
+    {
+        var settings = new ServerSettings();
+
+        Assert.Equal(8080, settings.Port);
+        Assert.Equal(14, settings.KeepLogDays);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(65_536)]
+    public void FindProblem_WithPortOutOfRange_NamesTheSetting(int port)
+    {
+        var settings = new ServerSettings { Port = port };
+
+        Assert.Contains("port", settings.FindProblem(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(366)]

@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using Tavrn.Hosting.Storage;
 using Xunit;
 
@@ -13,8 +15,9 @@ public sealed class ServerHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_InAnEmptyFolder_CreatesSettingsAndLogsStartAndStop()
+    public async Task Run_LogsStartAndStopAndLeavesACleanDatabase()
     {
+        _temporary.WriteSettingsWithFreePort();
         using var stop = new CancellationTokenSource();
         Task<int> run = ServerHost.RunAsync(new StartOptions(_temporary.Path), stop.Token);
 
@@ -28,11 +31,11 @@ public sealed class ServerHostTests : IDisposable
         Assert.Contains("INFO DatabaseOpened Database is open at schema version 1.", started, StringComparison.Ordinal);
         Assert.True(File.Exists(_temporary.File("tavrn.db")));
         Assert.False(File.Exists(_temporary.File("tavrn.db-wal")), "A clean stop leaves only the database file.");
-        Assert.Contains("\"keepLogDays\": 14", File.ReadAllText(_temporary.File("settings.json")), StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("""{ "keepLogDays": 0 }""")]
+    [InlineData("""{ "port": 70000 }""")]
     [InlineData("""{ "keepLogDay": 14 }""")]
     [InlineData("not json")]
     public async Task Run_WithUnusableSettings_EndsWithFailure(string settings)
@@ -42,6 +45,19 @@ public sealed class ServerHostTests : IDisposable
         int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
 
         Assert.Equal(ExitCode.Failure, exitCode);
+    }
+
+    [Fact]
+    public async Task Run_WhenThePortIsTaken_EndsWithFailureAndLogsIt()
+    {
+        int port = _temporary.WriteSettingsWithFreePort();
+        using var other = new TcpListener(IPAddress.Any, port);
+        other.Start();
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Contains($"ERROR PortUnavailable Port {port} cannot be used.", ReadLog(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -34,6 +34,7 @@ public sealed class ServerProgramTests : IDisposable
             Assert.Skip("Windows has no stop signal that a test can send. Stopping the Windows service is tested by hand.");
         }
 
+        _temporary.WriteSettingsWithFreePort();
         using ServerProgram server = ServerProgram.Start(_temporary.Path);
         await server.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
 
@@ -46,8 +47,25 @@ public sealed class ServerProgramTests : IDisposable
     }
 
     [Fact]
+    public async Task Started_AnswersTheHealthCheckAndDeliversTheStartPage()
+    {
+        int port = _temporary.WriteSettingsWithFreePort();
+        using ServerProgram server = ServerProgram.Start(_temporary.Path);
+        await server.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
+
+        // Without this, a proxy set on the machine would be asked for the local address.
+        using var browser = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        string health = await browser.GetStringAsync(new Uri($"http://127.0.0.1:{port}/health"), TestContext.Current.CancellationToken);
+        string page = await browser.GetStringAsync(new Uri($"http://127.0.0.1:{port}/"), TestContext.Current.CancellationToken);
+
+        Assert.Equal("Healthy", health);
+        Assert.Contains("<title>Tavrn Server</title>", page, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task EndedByForce_StartsAgainWithItsData()
     {
+        _temporary.WriteSettingsWithFreePort();
         using (ServerProgram first = ServerProgram.Start(_temporary.Path))
         {
             await first.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
@@ -75,7 +93,8 @@ public sealed class ServerProgramTests : IDisposable
         systemd.Bind(new UnixDomainSocketEndPoint(socketPath));
         var environment = new Dictionary<string, string> { ["NOTIFY_SOCKET"] = socketPath };
 
-        using ServerProgram server = ServerProgram.Start(_temporary.File("data"), environment);
+        _temporary.WriteSettingsWithFreePort();
+        using ServerProgram server = ServerProgram.Start(_temporary.Path, environment);
         string ready = await ReceiveAsync(systemd);
         server.AskToStop();
         string stopping = await ReceiveAsync(systemd);
