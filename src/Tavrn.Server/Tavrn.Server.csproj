@@ -12,6 +12,7 @@
 
     <!-- The memory clean-up that needed the least memory in the earlier tests. To be measured again in step 3. -->
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
   </PropertyGroup>
 
   <ItemGroup>
@@ -25,6 +26,11 @@
   <ItemGroup>
     <!-- The numbered schema changes are built into the program, so an update always brings its own. -->
     <EmbeddedResource Include="Database/Changes/*.sql" LogicalName="%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The files the web server delivers lie in the folder "web" next to the program. -->
+    <Content Include="web/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

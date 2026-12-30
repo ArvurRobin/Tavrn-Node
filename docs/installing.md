@@ -4,6 +4,9 @@ This is the manual way while Tavrn has no release yet. A later version installs 
 
 First build the native program as described in the [readme](../README.md). The result is in the folder `publish`.
 
+The Server listens on port 8080 until you change `port` in the file `settings.json` in its data folder. It has no
+HTTPS and no accounts yet, so do not open the port to the internet.
+
 ## Linux
 
 The service runs under its own account, which can write only to `/var/lib/tavrn-server`.
