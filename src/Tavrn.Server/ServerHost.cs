@@ -203,9 +203,17 @@ internal static class ServerHost
         {
             Console.Error.WriteLine($"The database '{dataFolder.DatabaseFile}' cannot be opened: {error.Message}");
             database = null;
-            exitCode = ExitCode.Failure;
+            exitCode = IsDamaged(error) ? ExitCode.NeedsAttention : ExitCode.Failure;
             return false;
         }
+    }
+
+    /// <summary>Other errors, such as a full disk or a locked file, can go away by themselves.</summary>
+    private static bool IsDamaged(SqliteException error)
+    {
+        const int Corrupt = 11;
+        const int NotADatabase = 26;
+        return error.SqliteErrorCode is Corrupt or NotADatabase;
     }
 
     private static string GetVersion()

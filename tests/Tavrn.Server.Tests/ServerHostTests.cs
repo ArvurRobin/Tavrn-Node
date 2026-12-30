@@ -95,13 +95,13 @@ public sealed class ServerHostTests : IDisposable
     }
 
     [Fact]
-    public async Task Run_WithADamagedDatabase_EndsWithFailure()
+    public async Task Run_WithADamagedDatabase_NeedsAttention()
     {
         await File.WriteAllTextAsync(DatabaseFile, new string('x', 5_000), TestEnd);
 
         int exitCode = await RunUntilItEndsAsync(_temporary.Path);
 
-        Assert.Equal(ExitCode.Failure, exitCode);
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
     }
 
     /// <summary>
