@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Tavrn.Testing;
 using Xunit;
 
@@ -66,6 +67,41 @@ public sealed class WebServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task HeadersLargerThanTheLimit_AreRefused()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
+        request.Headers.Add("X-Filler", new string('x', 20_000));
+
+        using HttpResponseMessage response = await _browser.SendAsync(request, TestEnd);
+
+        Assert.Equal(HttpStatusCode.RequestHeaderFieldsTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ConnectionsAboveTheLimit_AreClosedWithoutFillingTheLog()
+    {
+        const int MoreThanAllowed = 1_050;
+        var visitors = new List<TcpClient>(MoreThanAllowed);
+        try
+        {
+            for (int i = 0; i < MoreThanAllowed; i++)
+            {
+                var visitor = new TcpClient();
+                visitors.Add(visitor);
+                await visitor.ConnectAsync(IPAddress.Loopback, _browser.BaseAddress!.Port, TestEnd);
+            }
+
+            Assert.True(await IsClosedByServerAsync(visitors[^1]));
+        }
+        finally
+        {
+            visitors.ForEach(visitor => visitor.Dispose());
+        }
+
+        Assert.DoesNotContain("WARN", TechnicalLogFile.Read(_temporary.Path), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task RequestLargerThanTheLimit_IsRefused()
     {
         using var content = new ByteArrayContent(new byte[100_000]);
@@ -73,5 +109,20 @@ public sealed class WebServerTests : IAsyncLifetime
         using HttpResponseMessage response = await _browser.PostAsync("/", content, TestEnd);
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private static async Task<bool> IsClosedByServerAsync(TcpClient visitor)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestEnd);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            return await visitor.GetStream().ReadAsync(new byte[1], timeout.Token) == 0;
+        }
+        catch (IOException)
+        {
+            // The Server may also end the connection without a goodbye.
+            return true;
+        }
     }
 }

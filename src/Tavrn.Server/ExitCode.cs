@@ -4,5 +4,12 @@ namespace Tavrn.Server;
 internal static class ExitCode
 {
     public const int Success = 0;
+
+    /// <summary>Starting again may help, for example once another program has freed the port.</summary>
     public const int Failure = 1;
+
+    /// <summary>
+    /// Starting again cannot help until a person has changed something. The Linux service does not try again then.
+    /// </summary>
+    public const int NeedsAttention = 2;
 }

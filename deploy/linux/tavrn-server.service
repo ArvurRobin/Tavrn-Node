@@ -10,8 +10,13 @@ Wants=network-online.target
 # The Server tells systemd when it is ready and when it is stopping.
 Type=notify
 ExecStart=/opt/tavrn-server/Tavrn.Server
+# After a crash it starts again: at first after 5 seconds, then more and more slowly, up to every 5 minutes.
 Restart=on-failure
 RestartSec=5
+RestartSteps=6
+RestartMaxDelaySec=300
+# The Server ends with 2 when a person has to change something first, for example a wrong setting.
+RestartPreventExitStatus=2
 # The Server finishes what it is saving before it ends.
 TimeoutStopSec=45
 
