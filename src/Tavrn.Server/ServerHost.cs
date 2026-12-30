@@ -1,0 +1,90 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Tavrn.Hosting.Logging;
+using Tavrn.Hosting.Settings;
+using Tavrn.Hosting.Storage;
+
+namespace Tavrn.Server;
+
+/// <summary>Puts the parts of the Server together, runs them and stops them cleanly.</summary>
+internal static class ServerHost
+{
+    private const string LogCategory = "Tavrn.Server";
+
+    /// <summary>Runs until the system asks the Server to stop, and returns its exit code.</summary>
+    /// <param name="options">What was asked for on the command line.</param>
+    /// <param name="cancellationToken">Stops the Server as well. Used by tests.</param>
+    public static async Task<int> RunAsync(StartOptions options, CancellationToken cancellationToken)
+    {
+        long startedAt = Stopwatch.GetTimestamp();
+
+        if (!TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder)
+            || !TryLoadSettings(dataFolder, out ServerSettings? settings))
+        {
+            return ExitCode.Failure;
+        }
+
+        // An empty builder reads no environment variables and no other files: settings.json is the only source.
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(settings: null);
+        builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
+
+        using IHost host = builder.Build();
+        ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
+
+        string version = GetVersion();
+        ServerLog.ServerStarting(logger, version);
+        await host.StartAsync(cancellationToken);
+
+        long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
+        ServerLog.ServerStarted(logger, startDurationMs);
+
+        await host.WaitForShutdownAsync(cancellationToken);
+        ServerLog.ServerStopped(logger);
+        return ExitCode.Success;
+    }
+
+    private static bool TryOpenDataFolder(string path, [NotNullWhen(true)] out DataFolder? dataFolder)
+    {
+        try
+        {
+            dataFolder = DataFolder.Open(path);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The log lives inside this folder, so the console is the only place left to say it.
+            Console.Error.WriteLine($"The data folder '{path}' cannot be used: {error.Message}");
+            dataFolder = null;
+            return false;
+        }
+    }
+
+    private static bool TryLoadSettings(DataFolder dataFolder, [NotNullWhen(true)] out ServerSettings? settings)
+    {
+        bool isLoaded = SettingsFile.TryLoadOrCreate(
+            dataFolder.SettingsFile,
+            ServerSettingsFormat.Default.ServerSettings,
+            out settings,
+            out string? problem);
+
+        problem ??= settings?.FindProblem();
+        if (isLoaded && settings is not null && problem is null)
+        {
+            return true;
+        }
+
+        Console.Error.WriteLine($"The settings file '{dataFolder.SettingsFile}' cannot be used: {problem}");
+        settings = null;
+        return false;
+    }
+
+    private static string GetVersion()
+    {
+        return typeof(ServerHost).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
+    }
+}

@@ -4,7 +4,7 @@ Tavrn is a self-hosted, decentralized, open-source chat platform. The Tavrn Serv
 channels, messages and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
-**Status:** just started. The program builds and starts, but has no features yet.
+**Status:** early. The program frame exists, but no chat features yet.
 
 ## Build
 
@@ -22,10 +22,20 @@ git clone --recurse-submodules https://github.com/ArvurRobin/Tavrn-Server.git
 cd Tavrn-Server
 ```
 
-Start the program while developing:
+Start the program while developing. It keeps its settings, database and logs in the folder you name, and stops with
+Ctrl+C:
 
 ```shell
-dotnet run --project src/Tavrn.Server
+dotnet run --project src/Tavrn.Server -- --data-folder data
+```
+
+Without `--data-folder`, the Server uses `/var/lib/tavrn-server` on Linux and `C:\ProgramData\Tavrn\tavrn-server` on
+Windows.
+
+Run the tests:
+
+```shell
+dotnet test
 ```
 
 Build the native program into the folder `publish`:

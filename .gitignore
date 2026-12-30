@@ -7,3 +7,6 @@ publish/
 .vs/
 .idea/
 *.user
+
+# Data folder of a Server started while developing
+/data/

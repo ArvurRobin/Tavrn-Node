@@ -1,0 +1,84 @@
+using Xunit;
+
+namespace Tavrn.Server.Tests;
+
+public sealed class ServerHostTests : IDisposable
+{
+    private readonly TemporaryFolder _temporary = new();
+
+    public void Dispose()
+    {
+        _temporary.Dispose();
+    }
+
+    [Fact]
+    public async Task Run_InAnEmptyFolder_CreatesSettingsAndLogsStartAndStop()
+    {
+        using var stop = new CancellationTokenSource();
+        Task<int> run = ServerHost.RunAsync(new StartOptions(_temporary.Path), stop.Token);
+
+        string started = await WaitForLogAsync("ServerStarted");
+        await stop.CancelAsync();
+        int exitCode = await run;
+
+        Assert.Equal(ExitCode.Success, exitCode);
+        Assert.Contains("INFO ServerStarting Starting version 0.1.0", started, StringComparison.Ordinal);
+        Assert.EndsWith("INFO ServerStopped Stopped.", ReadLog().TrimEnd(), StringComparison.Ordinal);
+        Assert.Contains("\"keepLogDays\": 14", File.ReadAllText(_temporary.File("settings.json")), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("""{ "keepLogDays": 0 }""")]
+    [InlineData("""{ "keepLogDay": 14 }""")]
+    [InlineData("not json")]
+    public async Task Run_WithUnusableSettings_EndsWithFailure(string settings)
+    {
+        await File.WriteAllTextAsync(_temporary.File("settings.json"), settings, TestContext.Current.CancellationToken);
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(_temporary.Path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCode.Failure, exitCode);
+    }
+
+    [Fact]
+    public async Task Run_WhereAFileIsInTheWayOfTheDataFolder_EndsWithFailure()
+    {
+        string path = _temporary.File("data");
+        await File.WriteAllTextAsync(path, "", TestContext.Current.CancellationToken);
+
+        int exitCode = await ServerHost.RunAsync(new StartOptions(path), TestContext.Current.CancellationToken);
+
+        Assert.Equal(ExitCode.Failure, exitCode);
+    }
+
+    private string ReadLog()
+    {
+        string[] files = Directory.GetFiles(Path.Combine(_temporary.Path, "logs"));
+        if (files.Length == 0)
+        {
+            return "";
+        }
+
+        // The Server may still be writing, so the file is opened without locking it.
+        using var stream = new FileStream(files[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    private async Task<string> WaitForLogAsync(string eventName)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+
+        while (true)
+        {
+            string log = ReadLog();
+            if (log.Contains(eventName, StringComparison.Ordinal))
+            {
+                return log;
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+        }
+    }
+}
