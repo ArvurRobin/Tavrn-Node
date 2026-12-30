@@ -1,11 +1,12 @@
-# Tavrn-Server
+# Tavrn-Node
 
-Tavrn is a self-hosted, decentralized, open-source chat platform. The Tavrn Server hosts one community: its accounts,
-channels, messages and voice chat. It works on its own and can optionally join a Network through a
+Tavrn is a self-hosted, decentralized, open-source chat platform. The Tavrn Node is the program that a host runs. One
+Node holds the accounts and hosts any number of Tavrn Servers, each of them a community with its own channels, messages
+and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
 **Status:** early. The program frame exists: settings, database, technical log, service and a web server with a
-placeholder page. There are no chat features yet.
+placeholder page. There are no accounts, Servers or chat features yet.
 
 ## Build
 
@@ -19,21 +20,21 @@ You need:
 Get the code together with [Tavrn-Core](https://github.com/ArvurRobin/Tavrn-Core), which lies in the folder `core`:
 
 ```shell
-git clone --recurse-submodules https://github.com/ArvurRobin/Tavrn-Server.git
-cd Tavrn-Server
+git clone --recurse-submodules https://github.com/ArvurRobin/Tavrn-Node.git
+cd Tavrn-Node
 ```
 
 Start the program while developing. It keeps its settings, database and logs in the folder you name, and stops with
 Ctrl+C:
 
 ```shell
-dotnet run --project src/Tavrn.Server -- --data-folder data
+dotnet run --project src/Tavrn.Node -- --data-folder data
 ```
 
 Then open http://localhost:8080 in a browser. The port can be changed in `settings.json` in the data folder, and
-http://localhost:8080/health tells whether the Server is healthy.
+http://localhost:8080/health tells whether the Node is healthy.
 
-Without `--data-folder`, the Server uses `/var/lib/tavrn-server` on Linux and `C:\ProgramData\Tavrn\tavrn-server` on
+Without `--data-folder`, the Node uses `/var/lib/tavrn-node` on Linux and `C:\ProgramData\Tavrn\tavrn-node` on
 Windows.
 
 Run the tests:
@@ -45,10 +46,10 @@ dotnet test
 Build the native program into the folder `publish`:
 
 ```shell
-dotnet publish src/Tavrn.Server --output publish
+dotnet publish src/Tavrn.Node --output publish
 ```
 
-To run the Server as a system service, see [Installing the Tavrn Server as a service](docs/installing.md).
+To run the Node as a system service, see [Installing the Tavrn Node as a service](docs/installing.md).
 
 If the folder `core` is empty, run `git submodule update --init`.
 

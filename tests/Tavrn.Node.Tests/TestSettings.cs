@@ -2,9 +2,9 @@ using System.Net;
 using System.Net.Sockets;
 using Tavrn.Testing;
 
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
-/// <summary>Writes settings files for Servers that tests start.</summary>
+/// <summary>Writes settings files for Nodes that tests start.</summary>
 internal static class TestSettings
 {
     /// <summary>

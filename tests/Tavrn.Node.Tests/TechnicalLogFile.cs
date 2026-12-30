@@ -1,6 +1,6 @@
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
-/// <summary>Reads the technical log of a Server that may still be running.</summary>
+/// <summary>Reads the technical log of a Node that may still be running.</summary>
 internal static class TechnicalLogFile
 {
     // Long enough for a slow build machine. A test that waits longer has failed and must not hang.
@@ -15,7 +15,7 @@ internal static class TechnicalLogFile
             return "";
         }
 
-        // The Server may be writing right now, so the file is opened without locking it.
+        // The Node may be writing right now, so the file is opened without locking it.
         using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var reader = new StreamReader(stream);
         return reader.ReadToEnd();

@@ -7,10 +7,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 
-namespace Tavrn.Server.Web;
+namespace Tavrn.Node.Web;
 
 /// <summary>
-/// The Server's one door to the network. For now it delivers fixed files, later the Web-App, and answers the
+/// The Node's one door to the network. For now it delivers fixed files, later the Web-App, and answers the
 /// health check. HTTPS, the live connection and uploads are added in later steps.
 /// </summary>
 internal static class WebServer
@@ -49,8 +49,8 @@ internal static class WebServer
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);
         if (!Directory.Exists(folder))
         {
-            // Apps can still connect, so this does not stop the Server.
-            ServerLog.WebFilesMissing(logger);
+            // Apps can still connect, so this does not stop the Node.
+            NodeLog.WebFilesMissing(logger);
             return;
         }
 
@@ -60,14 +60,14 @@ internal static class WebServer
         application.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = files,
-            // Stops browsers from guessing a file type other than the one the Server names.
+            // Stops browsers from guessing a file type other than the one the Node names.
             OnPrepareResponse = response => response.Context.Response.Headers.XContentTypeOptions = "nosniff",
         });
     }
 
     /// <summary>
     /// Fails if another program already listens on the port for IPv4. Windows would otherwise let Kestrel open
-    /// the same port, and the Server would look started while visitors reach the other program.
+    /// the same port, and the Node would look started while visitors reach the other program.
     /// </summary>
     /// <exception cref="SocketException">The port is taken.</exception>
     public static void EnsurePortIsFree(int port)

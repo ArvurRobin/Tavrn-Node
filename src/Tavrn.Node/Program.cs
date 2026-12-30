@@ -1,6 +1,6 @@
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
-/// <summary>Starts the Tavrn Server.</summary>
+/// <summary>Starts the Tavrn Node.</summary>
 internal static class Program
 {
     private static async Task<int> Main(string[] arguments)
@@ -12,6 +12,6 @@ internal static class Program
             return ExitCode.NeedsAttention;
         }
 
-        return await ServerHost.RunAsync(options, CancellationToken.None);
+        return await NodeHost.RunAsync(options, CancellationToken.None);
     }
 }

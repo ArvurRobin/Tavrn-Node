@@ -2,7 +2,7 @@
 
 Please do not report security holes in public issues.
 
-Report them privately instead: [open a private report](https://github.com/ArvurRobin/Tavrn-Server/security/advisories/new). Only the maintainers can read
+Report them privately instead: [open a private report](https://github.com/ArvurRobin/Tavrn-Node/security/advisories/new). Only the maintainers can read
 it. You need a GitHub account.
 
 Helpful details are the affected version, what an attacker could do, and the steps to reproduce it. Please leave out

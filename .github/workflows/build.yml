@@ -60,11 +60,11 @@ jobs:
         run: dotnet test --no-build --configuration Release --timeout 5m
 
       - name: Build the native program
-        run: dotnet publish src/Tavrn.Server --no-restore --output publish
+        run: dotnet publish src/Tavrn.Node --no-restore --output publish
 
       # The native program can behave differently from the normal build, so the tests that start the whole
       # program run once more against it.
       - name: Test the native program
         run: dotnet test --no-build --configuration Release --timeout 5m
         env:
-          TAVRN_SERVER_PROGRAM: ${{ github.workspace }}/publish/Tavrn.Server
+          TAVRN_NODE_PROGRAM: ${{ github.workspace }}/publish/Tavrn.Node

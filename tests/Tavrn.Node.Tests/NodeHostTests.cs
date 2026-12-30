@@ -4,9 +4,9 @@ using Tavrn.Hosting.Storage;
 using Tavrn.Testing;
 using Xunit;
 
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
-public sealed class ServerHostTests : IDisposable
+public sealed class NodeHostTests : IDisposable
 {
     private readonly TemporaryFolder _temporary = new();
 
@@ -24,17 +24,17 @@ public sealed class ServerHostTests : IDisposable
     {
         TestSettings.WriteWithFreePort(_temporary);
         using var stop = new CancellationTokenSource();
-        Task<int> run = ServerHost.RunAsync(new StartOptions(_temporary.Path), stop.Token);
+        Task<int> run = NodeHost.RunAsync(new StartOptions(_temporary.Path), stop.Token);
 
-        string started = await TechnicalLogFile.WaitForAsync(_temporary.Path, "ServerStarted", TestEnd);
+        string started = await TechnicalLogFile.WaitForAsync(_temporary.Path, "NodeStarted", TestEnd);
         await stop.CancelAsync();
         int exitCode = await run;
 
         string log = TechnicalLogFile.Read(_temporary.Path);
         Assert.Equal(ExitCode.Success, exitCode);
-        Assert.Contains("INFO ServerStarting Starting version 0.1.0", started, StringComparison.Ordinal);
+        Assert.Contains("INFO NodeStarting Starting version 0.1.0", started, StringComparison.Ordinal);
         Assert.Contains("INFO DatabaseOpened Database is open at schema version 1.", started, StringComparison.Ordinal);
-        Assert.EndsWith("INFO ServerStopped Stopped.", log.TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith("INFO NodeStopped Stopped.", log.TrimEnd(), StringComparison.Ordinal);
         Assert.True(File.Exists(DatabaseFile));
         Assert.False(File.Exists(DatabaseFile + "-wal"), "A clean stop leaves only the database file.");
     }
@@ -65,7 +65,7 @@ public sealed class ServerHostTests : IDisposable
         string log = TechnicalLogFile.Read(_temporary.Path);
         Assert.Equal(ExitCode.Failure, exitCode);
         Assert.Contains($"ERROR PortUnavailable Port {port} cannot be used.", log, StringComparison.Ordinal);
-        Assert.False(File.Exists(DatabaseFile), "The database of a running Server must not be touched.");
+        Assert.False(File.Exists(DatabaseFile), "The database of a running Node must not be touched.");
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public sealed class ServerHostTests : IDisposable
     public async Task Run_WithADatabaseOfANewerVersion_NeedsAttentionAndKeepsTheFile()
     {
         var fromTheFuture = new SchemaChange(2, "from_the_future", "CREATE TABLE future (id INTEGER) STRICT");
-        SchemaChange[] newer = [.. SchemaChanges.FromAssembly(typeof(ServerHost).Assembly), fromTheFuture];
+        SchemaChange[] newer = [.. SchemaChanges.FromAssembly(typeof(NodeHost).Assembly), fromTheFuture];
         Assert.True(Database.TryOpen(DatabaseFile, newer, TimeProvider.System, out Database? database));
         await database.DisposeAsync();
         byte[] before = await File.ReadAllBytesAsync(DatabaseFile, TestEnd);
@@ -105,7 +105,7 @@ public sealed class ServerHostTests : IDisposable
     }
 
     /// <summary>
-    /// Runs a Server that is expected to end by itself. If it starts after all, the time limit stops it, so the
+    /// Runs a Node that is expected to end by itself. If it starts after all, the time limit stops it, so the
     /// test fails instead of running forever.
     /// </summary>
     private static async Task<int> RunUntilItEndsAsync(string dataFolder)
@@ -113,6 +113,6 @@ public sealed class ServerHostTests : IDisposable
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestEnd);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
 
-        return await ServerHost.RunAsync(new StartOptions(dataFolder), timeout.Token);
+        return await NodeHost.RunAsync(new StartOptions(dataFolder), timeout.Token);
     }
 }

@@ -3,10 +3,10 @@ using System.Text;
 using Tavrn.Testing;
 using Xunit;
 
-namespace Tavrn.Server.Tests;
+namespace Tavrn.Node.Tests;
 
 /// <summary>Tests the whole program from the outside: starting, stopping and being ended by force.</summary>
-public sealed class ServerProgramTests : IDisposable
+public sealed class NodeProgramTests : IDisposable
 {
     private readonly TemporaryFolder _temporary = new();
 
@@ -20,10 +20,10 @@ public sealed class ServerProgramTests : IDisposable
     [Fact]
     public async Task Start_WithSenselessArguments_ExplainsTheUsageAndFails()
     {
-        using ServerProgram server = ServerProgram.StartWithArguments(_temporary.Path, ["--nonsense"]);
+        using NodeProgram node = NodeProgram.StartWithArguments(_temporary.Path, ["--nonsense"]);
 
-        string errors = await server.ReadErrorOutputAsync(TestEnd);
-        int exitCode = await server.WaitForExitAsync(TestEnd);
+        string errors = await node.ReadErrorOutputAsync(TestEnd);
+        int exitCode = await node.WaitForExitAsync(TestEnd);
 
         Assert.Equal(ExitCode.NeedsAttention, exitCode);
         Assert.Contains("Usage:", errors, StringComparison.Ordinal);
@@ -38,14 +38,14 @@ public sealed class ServerProgramTests : IDisposable
         }
 
         TestSettings.WriteWithFreePort(_temporary);
-        using ServerProgram server = ServerProgram.Start(_temporary.Path);
-        await server.WaitForLogAsync("ServerStarted", TestEnd);
+        using NodeProgram node = NodeProgram.Start(_temporary.Path);
+        await node.WaitForLogAsync("NodeStarted", TestEnd);
 
-        server.AskToStop();
-        int exitCode = await server.WaitForExitAsync(TestEnd);
+        node.AskToStop();
+        int exitCode = await node.WaitForExitAsync(TestEnd);
 
         Assert.Equal(ExitCode.Success, exitCode);
-        Assert.EndsWith("INFO ServerStopped Stopped.", server.ReadLog().TrimEnd(), StringComparison.Ordinal);
+        Assert.EndsWith("INFO NodeStopped Stopped.", node.ReadLog().TrimEnd(), StringComparison.Ordinal);
         Assert.False(File.Exists(_temporary.File("tavrn.db-wal")), "A clean stop leaves only the database file.");
     }
 
@@ -53,8 +53,8 @@ public sealed class ServerProgramTests : IDisposable
     public async Task Started_AnswersTheHealthCheckAndDeliversTheStartPage()
     {
         int port = TestSettings.WriteWithFreePort(_temporary);
-        using ServerProgram server = ServerProgram.Start(_temporary.Path);
-        await server.WaitForLogAsync("ServerStarted", TestEnd);
+        using NodeProgram node = NodeProgram.Start(_temporary.Path);
+        await node.WaitForLogAsync("NodeStarted", TestEnd);
 
         // Without this, a proxy set on the machine would be asked for the local address.
         using var browser = new HttpClient(new SocketsHttpHandler { UseProxy = false });
@@ -63,22 +63,22 @@ public sealed class ServerProgramTests : IDisposable
         string page = await browser.GetStringAsync(address, TestEnd);
 
         Assert.Equal("Healthy", health);
-        Assert.Contains("<title>Tavrn Server</title>", page, StringComparison.Ordinal);
+        Assert.Contains("<title>Tavrn Node</title>", page, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task EndedByForce_StartsAgainWithItsData()
     {
         TestSettings.WriteWithFreePort(_temporary);
-        using (ServerProgram first = ServerProgram.Start(_temporary.Path))
+        using (NodeProgram first = NodeProgram.Start(_temporary.Path))
         {
-            await first.WaitForLogAsync("ServerStarted", TestEnd);
+            await first.WaitForLogAsync("NodeStarted", TestEnd);
             first.Kill();
             await first.WaitForExitAsync(TestEnd);
         }
 
-        using ServerProgram second = ServerProgram.Start(_temporary.Path);
-        string log = await second.WaitForLogAsync("INFO ServerStarted", TestEnd, times: 2);
+        using NodeProgram second = NodeProgram.Start(_temporary.Path);
+        string log = await second.WaitForLogAsync("INFO NodeStarted", TestEnd, times: 2);
 
         Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 1.").Length - 1);
     }
@@ -98,11 +98,11 @@ public sealed class ServerProgramTests : IDisposable
         var environment = new Dictionary<string, string> { ["NOTIFY_SOCKET"] = socketPath };
 
         TestSettings.WriteWithFreePort(_temporary);
-        using ServerProgram server = ServerProgram.Start(_temporary.Path, environment);
+        using NodeProgram node = NodeProgram.Start(_temporary.Path, environment);
         string ready = await ReceiveAsync(systemd);
-        server.AskToStop();
+        node.AskToStop();
         string stopping = await ReceiveAsync(systemd);
-        int exitCode = await server.WaitForExitAsync(TestEnd);
+        int exitCode = await node.WaitForExitAsync(TestEnd);
 
         Assert.Contains("READY=1", ready, StringComparison.Ordinal);
         Assert.Contains("STOPPING=1", stopping, StringComparison.Ordinal);

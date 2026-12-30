@@ -10,19 +10,19 @@ using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
 using Tavrn.Hosting.Settings;
 using Tavrn.Hosting.Storage;
-using Tavrn.Server.Web;
+using Tavrn.Node.Web;
 
-namespace Tavrn.Server;
+namespace Tavrn.Node;
 
-/// <summary>Puts the parts of the Server together, runs them and stops them cleanly.</summary>
-internal static class ServerHost
+/// <summary>Puts the parts of the Node together, runs them and stops them cleanly.</summary>
+internal static class NodeHost
 {
-    private const string LogCategory = "Tavrn.Server";
-    private const string ServiceName = "Tavrn Server";
+    private const string LogCategory = "Tavrn.Node";
+    private const string ServiceName = "Tavrn Node";
 
-    /// <summary>Runs until the system asks the Server to stop, and returns its exit code.</summary>
+    /// <summary>Runs until the system asks the Node to stop, and returns its exit code.</summary>
     /// <param name="options">What was asked for on the command line.</param>
-    /// <param name="cancellationToken">Stops the Server as well. Used by tests.</param>
+    /// <param name="cancellationToken">Stops the Node as well. Used by tests.</param>
     public static async Task<int> RunAsync(StartOptions options, CancellationToken cancellationToken)
     {
         long startedAt = Stopwatch.GetTimestamp();
@@ -32,12 +32,12 @@ internal static class ServerHost
             return ExitCode.Failure;
         }
 
-        if (!TryLoadSettings(dataFolder, out ServerSettings? settings))
+        if (!TryLoadSettings(dataFolder, out NodeSettings? settings))
         {
             return ExitCode.NeedsAttention;
         }
 
-        // Before the database, so that a second, newer Server cannot change the database of a running one.
+        // Before the database, so that a second, newer Node cannot change the database of a running one.
         if (!IsPortFree(dataFolder, settings))
         {
             return ExitCode.Failure;
@@ -56,12 +56,12 @@ internal static class ServerHost
         }
     }
 
-    private static WebApplication BuildHost(DataFolder dataFolder, ServerSettings settings, Database database)
+    private static WebApplication BuildHost(DataFolder dataFolder, NodeSettings settings, Database database)
     {
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         WebApplicationBuilder builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
-        // Both do nothing unless the Server was started as a service. Then they tell the system when the Server
+        // Both do nothing unless the Node was started as a service. Then they tell the system when the Node
         // is ready, and stop it cleanly when the system asks.
         builder.Services.AddSystemd();
         builder.Services.AddWindowsService(service => service.ServiceName = ServiceName);
@@ -74,7 +74,7 @@ internal static class ServerHost
         return builder.Build();
     }
 
-    /// <summary>Starts the host, waits until the Server is asked to stop, and returns the exit code.</summary>
+    /// <summary>Starts the host, waits until the Node is asked to stop, and returns the exit code.</summary>
     private static async Task<int> ServeAsync(
         WebApplication host,
         int port,
@@ -86,8 +86,8 @@ internal static class ServerHost
         host.UseWebServer(logger);
 
         string version = GetVersion();
-        ServerLog.ServerStarting(logger, version);
-        ServerLog.DatabaseOpened(logger, schemaVersion);
+        NodeLog.NodeStarting(logger, version);
+        NodeLog.DatabaseOpened(logger, schemaVersion);
 
         if (!await TryStartAsync(host, logger, port, cancellationToken))
         {
@@ -95,10 +95,10 @@ internal static class ServerHost
         }
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
-        ServerLog.ServerStarted(logger, port, startDurationMs);
+        NodeLog.NodeStarted(logger, port, startDurationMs);
 
         await host.WaitForShutdownAsync(cancellationToken);
-        ServerLog.ServerStopped(logger);
+        NodeLog.NodeStopped(logger);
         return ExitCode.Success;
     }
 
@@ -121,7 +121,7 @@ internal static class ServerHost
         }
     }
 
-    private static bool IsPortFree(DataFolder dataFolder, ServerSettings settings)
+    private static bool IsPortFree(DataFolder dataFolder, NodeSettings settings)
     {
         try
         {
@@ -130,7 +130,7 @@ internal static class ServerHost
         }
         catch (SocketException)
         {
-            // Usually another program, or a second Tavrn Server, already uses the port. The Server's own log does
+            // Usually another program, or a second Tavrn Node, already uses the port. The Node's own log does
             // not run yet, so this opens it for one line.
             using var log = new TechnicalLogProvider(dataFolder.LogFolder, settings.KeepLogDays, TimeProvider.System);
             ReportPort(log.CreateLogger(LogCategory), settings.Port);
@@ -140,7 +140,7 @@ internal static class ServerHost
 
     private static void ReportPort(ILogger logger, int port)
     {
-        ServerLog.PortUnavailable(logger, port);
+        NodeLog.PortUnavailable(logger, port);
         Console.Error.WriteLine($"Port {port} cannot be used. Is another program using it?");
     }
 
@@ -160,11 +160,11 @@ internal static class ServerHost
         }
     }
 
-    private static bool TryLoadSettings(DataFolder dataFolder, [NotNullWhen(true)] out ServerSettings? settings)
+    private static bool TryLoadSettings(DataFolder dataFolder, [NotNullWhen(true)] out NodeSettings? settings)
     {
         bool isLoaded = SettingsFile.TryLoadOrCreate(
             dataFolder.SettingsFile,
-            ServerSettingsFormat.Default.ServerSettings,
+            NodeSettingsFormat.Default.NodeSettings,
             out settings,
             out string? problem);
 
@@ -185,7 +185,7 @@ internal static class ServerHost
         out int exitCode)
     {
         exitCode = ExitCode.Success;
-        IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(ServerHost).Assembly);
+        IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
         try
         {
             if (Database.TryOpen(dataFolder.DatabaseFile, changes, TimeProvider.System, out database))
@@ -194,7 +194,7 @@ internal static class ServerHost
             }
 
             Console.Error.WriteLine(
-                $"The database '{dataFolder.DatabaseFile}' was written by a newer version of the Tavrn Server. "
+                $"The database '{dataFolder.DatabaseFile}' was written by a newer version of the Tavrn Node. "
                 + "Start that version, or restore the backup made before the update.");
             exitCode = ExitCode.NeedsAttention;
             return false;
@@ -218,7 +218,7 @@ internal static class ServerHost
 
     private static string GetVersion()
     {
-        return typeof(ServerHost).Assembly
+        return typeof(NodeHost).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "unknown";
     }
 }
