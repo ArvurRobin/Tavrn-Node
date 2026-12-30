@@ -36,6 +36,16 @@ dotnet publish src/Tavrn.Server --output publish
 
 If the folder `core` is empty, run `git submodule update --init`.
 
+## Rules for the code
+
+The build stops when code breaks a rule on formatting, naming or forbidden calls. This command repairs the formatting:
+
+```shell
+dotnet format
+```
+
+The rules come from Tavrn-Core. `.editorconfig` is a copy of `core/.editorconfig` and must stay the same.
+
 ## Licence
 
 Tavrn is free software under the [AGPL-3.0](LICENSE). Whoever offers a modified version to others, also as a hosted
