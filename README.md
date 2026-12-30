@@ -44,6 +44,8 @@ Build the native program into the folder `publish`:
 dotnet publish src/Tavrn.Server --output publish
 ```
 
+To run the Server as a system service, see [Installing the Tavrn Server as a service](docs/installing.md).
+
 If the folder `core` is empty, run `git submodule update --init`.
 
 ## Rules for the code

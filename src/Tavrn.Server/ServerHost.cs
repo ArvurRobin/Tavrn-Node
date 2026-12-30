@@ -15,6 +15,7 @@ namespace Tavrn.Server;
 internal static class ServerHost
 {
     private const string LogCategory = "Tavrn.Server";
+    private const string ServiceName = "Tavrn Server";
 
     /// <summary>Runs until the system asks the Server to stop, and returns its exit code.</summary>
     /// <param name="options">What was asked for on the command line.</param>
@@ -35,6 +36,13 @@ internal static class ServerHost
 
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(settings: null);
+
+        // Both do nothing unless the Server was started as a service. Then they tell the system when the Server
+        // is ready, and stop it cleanly when the system asks.
+        builder.Services.AddSystemd();
+        builder.Services.AddWindowsService(service => service.ServiceName = ServiceName);
+
+        // After the lines above, because the Windows one adds a log of its own, which this replaces.
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
         builder.Services.AddSingleton(database);
 
