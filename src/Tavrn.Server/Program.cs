@@ -3,8 +3,15 @@ namespace Tavrn.Server;
 /// <summary>Starts the Tavrn Server.</summary>
 internal static class Program
 {
-    private static void Main()
+    private static async Task<int> Main(string[] arguments)
     {
-        Console.WriteLine("Tavrn Server: there are no features yet.");
+        StartOptions? options = StartOptions.Parse(arguments);
+        if (options is null)
+        {
+            await Console.Error.WriteLineAsync(StartOptions.Usage);
+            return ExitCode.Failure;
+        }
+
+        return await ServerHost.RunAsync(options, CancellationToken.None);
     }
 }

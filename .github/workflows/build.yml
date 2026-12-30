@@ -51,8 +51,8 @@ jobs:
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
+      - name: Test
+        run: dotnet test --no-build --configuration Release
+
       - name: Build the native program
         run: dotnet publish src/Tavrn.Server --no-restore --output publish
-
-      - name: Start the native program
-        run: ./publish/Tavrn.Server
