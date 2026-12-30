@@ -18,6 +18,8 @@
     <!-- Part of .NET itself, no extra download. Brings the program frame now and the web server later. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../core/src/Tavrn.Hosting/Tavrn.Hosting.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
   </ItemGroup>
 
   <ItemGroup>
