@@ -22,8 +22,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- The files the web server delivers lie in the folder "web" next to the program. -->
-    <Content Include="web/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The files the web server delivers lie in the folder "wwwroot" next to the program. It must not be called
+         "web": Windows would treat it as the same folder as "Web", which holds code. -->
+    <Content Include="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
