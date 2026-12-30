@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using Tavrn.Testing;
 using Xunit;
 
 namespace Tavrn.Server.Tests;
@@ -8,6 +9,8 @@ namespace Tavrn.Server.Tests;
 public sealed class ServerProgramTests : IDisposable
 {
     private readonly TemporaryFolder _temporary = new();
+
+    private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
 
     public void Dispose()
     {
@@ -19,8 +22,8 @@ public sealed class ServerProgramTests : IDisposable
     {
         using ServerProgram server = ServerProgram.StartWithArguments(_temporary.Path, ["--nonsense"]);
 
-        string errors = await server.ReadErrorOutputAsync(TestContext.Current.CancellationToken);
-        int exitCode = await server.WaitForExitAsync(TestContext.Current.CancellationToken);
+        string errors = await server.ReadErrorOutputAsync(TestEnd);
+        int exitCode = await server.WaitForExitAsync(TestEnd);
 
         Assert.Equal(ExitCode.Failure, exitCode);
         Assert.Contains("Usage:", errors, StringComparison.Ordinal);
@@ -31,15 +34,15 @@ public sealed class ServerProgramTests : IDisposable
     {
         if (OperatingSystem.IsWindows())
         {
-            Assert.Skip("Windows has no stop signal that a test can send. Stopping the Windows service is tested by hand.");
+            Assert.Skip("Windows has no stop signal that a test can send. Stopping the service is tested by hand.");
         }
 
-        _temporary.WriteSettingsWithFreePort();
+        TestSettings.WriteWithFreePort(_temporary);
         using ServerProgram server = ServerProgram.Start(_temporary.Path);
-        await server.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
+        await server.WaitForLogAsync("ServerStarted", TestEnd);
 
         server.AskToStop();
-        int exitCode = await server.WaitForExitAsync(TestContext.Current.CancellationToken);
+        int exitCode = await server.WaitForExitAsync(TestEnd);
 
         Assert.Equal(ExitCode.Success, exitCode);
         Assert.EndsWith("INFO ServerStopped Stopped.", server.ReadLog().TrimEnd(), StringComparison.Ordinal);
@@ -49,14 +52,15 @@ public sealed class ServerProgramTests : IDisposable
     [Fact]
     public async Task Started_AnswersTheHealthCheckAndDeliversTheStartPage()
     {
-        int port = _temporary.WriteSettingsWithFreePort();
+        int port = TestSettings.WriteWithFreePort(_temporary);
         using ServerProgram server = ServerProgram.Start(_temporary.Path);
-        await server.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
+        await server.WaitForLogAsync("ServerStarted", TestEnd);
 
         // Without this, a proxy set on the machine would be asked for the local address.
         using var browser = new HttpClient(new SocketsHttpHandler { UseProxy = false });
-        string health = await browser.GetStringAsync(new Uri($"http://127.0.0.1:{port}/health"), TestContext.Current.CancellationToken);
-        string page = await browser.GetStringAsync(new Uri($"http://127.0.0.1:{port}/"), TestContext.Current.CancellationToken);
+        var address = new Uri($"http://127.0.0.1:{port}/");
+        string health = await browser.GetStringAsync(new Uri(address, "health"), TestEnd);
+        string page = await browser.GetStringAsync(address, TestEnd);
 
         Assert.Equal("Healthy", health);
         Assert.Contains("<title>Tavrn Server</title>", page, StringComparison.Ordinal);
@@ -65,16 +69,16 @@ public sealed class ServerProgramTests : IDisposable
     [Fact]
     public async Task EndedByForce_StartsAgainWithItsData()
     {
-        _temporary.WriteSettingsWithFreePort();
+        TestSettings.WriteWithFreePort(_temporary);
         using (ServerProgram first = ServerProgram.Start(_temporary.Path))
         {
-            await first.WaitForLogAsync("ServerStarted", TestContext.Current.CancellationToken);
+            await first.WaitForLogAsync("ServerStarted", TestEnd);
             first.Kill();
-            await first.WaitForExitAsync(TestContext.Current.CancellationToken);
+            await first.WaitForExitAsync(TestEnd);
         }
 
         using ServerProgram second = ServerProgram.Start(_temporary.Path);
-        string log = await second.WaitForLogAsync("INFO ServerStarted", TestContext.Current.CancellationToken, times: 2);
+        string log = await second.WaitForLogAsync("INFO ServerStarted", TestEnd, times: 2);
 
         Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 1.").Length - 1);
     }
@@ -93,12 +97,12 @@ public sealed class ServerProgramTests : IDisposable
         systemd.Bind(new UnixDomainSocketEndPoint(socketPath));
         var environment = new Dictionary<string, string> { ["NOTIFY_SOCKET"] = socketPath };
 
-        _temporary.WriteSettingsWithFreePort();
+        TestSettings.WriteWithFreePort(_temporary);
         using ServerProgram server = ServerProgram.Start(_temporary.Path, environment);
         string ready = await ReceiveAsync(systemd);
         server.AskToStop();
         string stopping = await ReceiveAsync(systemd);
-        int exitCode = await server.WaitForExitAsync(TestContext.Current.CancellationToken);
+        int exitCode = await server.WaitForExitAsync(TestEnd);
 
         Assert.Contains("READY=1", ready, StringComparison.Ordinal);
         Assert.Contains("STOPPING=1", stopping, StringComparison.Ordinal);
@@ -107,7 +111,7 @@ public sealed class ServerProgramTests : IDisposable
 
     private static async Task<string> ReceiveAsync(Socket socket)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestEnd);
         timeout.CancelAfter(TimeSpan.FromSeconds(15));
 
         byte[] buffer = new byte[256];

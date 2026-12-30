@@ -189,6 +189,9 @@
           "Tavrn.Hosting": "[1.0.0, )"
         }
       },
+      "tavrn.testing": {
+        "type": "Project"
+      },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",
         "requested": "[11.0.1, )",

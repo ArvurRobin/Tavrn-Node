@@ -1,4 +1,5 @@
 using System.Net;
+using Tavrn.Testing;
 using Xunit;
 
 namespace Tavrn.Server.Tests.Web;
@@ -12,16 +13,15 @@ public sealed class WebServerTests : IAsyncLifetime
     private readonly HttpClient _browser = new(new SocketsHttpHandler { UseProxy = false });
     private Task<int>? _server;
 
+    private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
+
     public async ValueTask InitializeAsync()
     {
-        int port = _temporary.WriteSettingsWithFreePort();
+        int port = TestSettings.WriteWithFreePort(_temporary);
         _browser.BaseAddress = new Uri($"http://127.0.0.1:{port}");
         _server = ServerHost.RunAsync(new StartOptions(_temporary.Path), _stop.Token);
 
-        while (!Directory.EnumerateFiles(_temporary.Path, "*.log", SearchOption.AllDirectories).Any(IsStarted))
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken);
-        }
+        await TechnicalLogFile.WaitForAsync(_temporary.Path, "ServerStarted", TestEnd);
     }
 
     public async ValueTask DisposeAsync()
@@ -36,7 +36,7 @@ public sealed class WebServerTests : IAsyncLifetime
     [Fact]
     public async Task StartPage_IsDeliveredAsHtmlWithoutNamingTheSoftware()
     {
-        using HttpResponseMessage response = await _browser.GetAsync("/", TestContext.Current.CancellationToken);
+        using HttpResponseMessage response = await _browser.GetAsync("/", TestEnd);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
@@ -47,9 +47,9 @@ public sealed class WebServerTests : IAsyncLifetime
     [Fact]
     public async Task HealthCheck_SaysHealthyAndIsNotKeptByBrowsers()
     {
-        using HttpResponseMessage response = await _browser.GetAsync("/health", TestContext.Current.CancellationToken);
+        using HttpResponseMessage response = await _browser.GetAsync("/health", TestEnd);
 
-        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestEnd));
         Assert.True(response.Headers.CacheControl?.NoStore);
     }
 
@@ -60,7 +60,7 @@ public sealed class WebServerTests : IAsyncLifetime
     [InlineData("/connect")]
     public async Task UnknownPathsAndFilesOutsideTheWebFolder_AreNotFound(string path)
     {
-        using HttpResponseMessage response = await _browser.GetAsync(path, TestContext.Current.CancellationToken);
+        using HttpResponseMessage response = await _browser.GetAsync(path, TestEnd);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -70,15 +70,8 @@ public sealed class WebServerTests : IAsyncLifetime
     {
         using var content = new ByteArrayContent(new byte[100_000]);
 
-        using HttpResponseMessage response = await _browser.PostAsync("/", content, TestContext.Current.CancellationToken);
+        using HttpResponseMessage response = await _browser.PostAsync("/", content, TestEnd);
 
         Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    private static bool IsStarted(string logFile)
-    {
-        using var stream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd().Contains("ServerStarted", StringComparison.Ordinal);
     }
 }

@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Tavrn.Server/Tavrn.Server.csproj" />
+    <ProjectReference Include="../../core/tests/Tavrn.Testing/Tavrn.Testing.csproj" />
   </ItemGroup>
 
 </Project>

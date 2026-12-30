@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 
 namespace Tavrn.Server.Tests;
 
@@ -54,41 +55,21 @@ internal sealed class ServerProgram : IDisposable
     }
 
     /// <summary>Waits until the technical log contains the event that many times, and returns the log.</summary>
-    public async Task<string> WaitForLogAsync(string eventName, CancellationToken cancellationToken, int times = 1)
+    public Task<string> WaitForLogAsync(string eventName, CancellationToken cancellationToken, int times = 1)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(s_patience);
-
-        while (true)
-        {
-            string log = ReadLog();
-            if (log.Split(eventName).Length > times)
-            {
-                return log;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
-        }
+        return TechnicalLogFile.WaitForAsync(_dataFolder, eventName, cancellationToken, times);
     }
 
     public string ReadLog()
     {
-        string folder = Path.Combine(_dataFolder, "logs");
-        if (!Directory.Exists(folder) || Directory.GetFiles(folder) is not [string file, ..])
-        {
-            return "";
-        }
-
-        // The Server may still be writing, so the file is opened without locking it.
-        using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        return TechnicalLogFile.Read(_dataFolder);
     }
 
     /// <summary>Asks the Server to stop, the way Linux does when a service is stopped.</summary>
     public void AskToStop()
     {
-        using Process kill = Process.Start("kill", ["-TERM", _process.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        string processId = _process.Id.ToString(CultureInfo.InvariantCulture);
+        using Process kill = Process.Start("kill", ["-TERM", processId]);
         kill.WaitForExit();
     }
 
