@@ -10,14 +10,14 @@ using Microsoft.Extensions.Logging;
 namespace Tavrn.Node.Web;
 
 /// <summary>
-/// The Node's one door to the network. For now it delivers fixed files, later the Web-App, and answers the
-/// health check. HTTPS, the live connection and uploads are added in later steps.
+/// The Node's one door to the network, shared by all its Servers. For now it delivers fixed files, later the
+/// Web-App, and answers the health check. HTTPS, the live connection and uploads are added in later steps.
 /// </summary>
 internal static class WebServer
 {
     public const string HealthPath = "/health";
 
-    private const string WebFolderName = "web";
+    private const string WebFolderName = "wwwroot";
 
     // Nothing can be uploaded yet. The limit grows with the features that need more.
     private const int LargestRequestBytes = 64 * 1024;

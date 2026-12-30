@@ -1,8 +1,8 @@
 namespace Tavrn.Node;
 
 /// <summary>
-/// The content of settings.json: only what the Node needs before its database opens. Everything else is
-/// stored in the database and changed in the app.
+/// The content of settings.json: only what the Node needs before its database opens. Everything else,
+/// including the settings of each Server, is stored in the database and changed in the app.
 /// </summary>
 internal sealed class NodeSettings
 {
