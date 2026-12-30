@@ -11,6 +11,9 @@ internal static partial class ServerLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Starting version {Version}.")]
     public static partial void ServerStarting(ILogger logger, string version);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "Database is open at schema version {SchemaVersion}.")]
+    public static partial void DatabaseOpened(ILogger logger, long schemaVersion);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "Started in {DurationMs} ms.")]
     public static partial void ServerStarted(ILogger logger, long durationMs);
 
