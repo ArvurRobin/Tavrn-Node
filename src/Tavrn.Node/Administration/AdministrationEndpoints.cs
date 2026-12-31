@@ -44,6 +44,10 @@ internal static class AdministrationEndpoints
             context,
             AdministrationFormat.Default.ConnectionLimitRequest,
             request => node.SaveConnectionLimitAsync(request.ConnectionsPerAddress, context.RequestAborted))));
+        api.MapPost("/inactivity", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
+            context,
+            AdministrationFormat.Default.InactivityRequest,
+            request => node.SaveInactivityAsync(request.Months, context.RequestAborted))));
     }
 
     private static void MapSignUps(this RouteGroupBuilder api, ApiGate gate, AccountAdministration accounts)
@@ -75,6 +79,9 @@ internal static class AdministrationEndpoints
         api.MapPost("/accounts/lift-suspension", gate.ForNodeAdmins((context, session) => ChangeAccountAsync(
             context,
             account => care.LiftSuspensionAsync(session.Account, account, context.RequestAborted))));
+        api.MapPost("/accounts/restore", gate.ForNodeAdmins((context, session) => ChangeAccountAsync(
+            context,
+            account => care.RestoreAsync(session.Account, account, context.RequestAborted))));
     }
 
     private static void MapLinks(this RouteGroupBuilder api, ApiGate gate, PersonalLinks links)

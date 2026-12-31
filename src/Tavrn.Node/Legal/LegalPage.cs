@@ -1,4 +1,5 @@
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Accounts;
 
 namespace Tavrn.Node.Legal;
 
@@ -21,10 +22,17 @@ internal sealed class LegalPage
     /// <summary>What the Node Admin has entered. The sign-up depends on it.</summary>
     public LegalInformation Information => _information;
 
-    /// <summary>Builds the page from the database. Must run before the first request arrives.</summary>
+    /// <summary>
+    /// Builds the page from the database. Must run before the first request arrives, and after each change of something
+    /// that the page shows.
+    /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        Show(await _database.ReadAsync(LegalStore.Read, cancellationToken));
+        (LegalInformation information, int inactiveMonths) = await _database.ReadAsync(
+            connection => (LegalStore.Read(connection), InactivityRule.Read(connection)),
+            cancellationToken);
+        _html = LegalPageTemplate.Fill(information, inactiveMonths);
+        _information = information;
     }
 
     /// <param name="information">Must be tidy, see <see cref="LegalInformation.Tidy"/>.</param>
@@ -32,12 +40,6 @@ internal sealed class LegalPage
     public async Task SaveAsync(LegalInformation information, CancellationToken cancellationToken)
     {
         await _database.WriteAsync(connection => LegalStore.Write(connection, information), cancellationToken);
-        Show(information);
-    }
-
-    private void Show(LegalInformation information)
-    {
-        _html = LegalPageTemplate.Fill(information);
-        _information = information;
+        await LoadAsync(cancellationToken);
     }
 }

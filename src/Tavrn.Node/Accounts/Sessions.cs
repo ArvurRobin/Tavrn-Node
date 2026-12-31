@@ -45,6 +45,7 @@ internal sealed class Sessions
         long now = _time.GetUtcNow().ToUnixTimeMilliseconds();
         SessionStore.RemoveOldest(connection, account, MostPerAccount - 1);
         SessionStore.Add(connection, id, key.Hash(), account, TidyDeviceName(deviceName), now);
+        AccountDeletionStore.SetLastUsed(connection, account, now);
         return key;
     }
 
@@ -65,7 +66,7 @@ internal sealed class Sessions
         }
 
         await _database.WriteAsync(
-            connection => SessionStore.SetLastUsed(connection, session.Id, now.ToUnixTimeMilliseconds()),
+            connection => Renew(connection, session, now.ToUnixTimeMilliseconds()),
             cancellationToken);
         return (session, true);
     }
@@ -84,6 +85,13 @@ internal sealed class Sessions
         await _database.WriteAsync(
             connection => SessionStore.Remove(connection, session.Account, session.Id),
             cancellationToken);
+    }
+
+    /// <returns>How many sessions were renewed, which is none if it has ended in the meantime.</returns>
+    private static int Renew(SqliteConnection connection, Session session, long now)
+    {
+        AccountDeletionStore.SetLastUsed(connection, session.Account, now);
+        return SessionStore.SetLastUsed(connection, session.Id, now);
     }
 
     private static string TidyDeviceName(string name)

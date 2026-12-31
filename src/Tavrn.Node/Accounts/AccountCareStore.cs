@@ -9,7 +9,7 @@ internal static class AccountCareStore
     // way SQLite finds them through the index of the usernames, which a test checks.
     internal const string SearchSql = """
         SELECT account_id, username, created_at, is_node_admin, email IS NOT NULL, password_hash IS NOT NULL,
-            suspended_at, suspension_reason
+            suspended_at, suspension_reason, deleted_at
         FROM accounts
         WHERE username >= $word AND username < $word || '{' AND is_waiting = 0
         ORDER BY username LIMIT $most
@@ -27,7 +27,7 @@ internal static class AccountCareStore
 
     private const string FindOwnerSql = """
         SELECT account_id, username, email FROM accounts
-        WHERE account_id = $id AND is_waiting = 0 AND username IS NOT NULL
+        WHERE account_id = $id AND is_waiting = 0 AND username IS NOT NULL AND deleted_at IS NULL
         """;
 
     private const string RemoveLoginSql = """
@@ -49,7 +49,7 @@ internal static class AccountCareStore
     private const string RemoveResetSql = "DELETE FROM login_resets WHERE account_id = $id";
     private const string RemoveExpiredResetsSql = "DELETE FROM login_resets WHERE expires_at <= $now";
 
-    /// <summary>Lists accounts in use whose name begins with a word, in the order of their names.</summary>
+    /// <summary>Lists accounts whose name begins with a word, in the order of their names.</summary>
     /// <param name="connection">Any connection.</param>
     /// <param name="word">Empty finds all. Otherwise only characters that usernames can have.</param>
     /// <param name="most">How many are listed at most.</param>
@@ -71,7 +71,8 @@ internal static class AccountCareStore
                 HasEmail: reader.GetInt64(4) == 1,
                 HasLogin: reader.GetInt64(5) == 1,
                 SuspendedAt: reader.IsDBNull(6) ? null : reader.GetInt64(6),
-                SuspensionReason: reader.IsDBNull(7) ? null : reader.GetString(7)));
+                SuspensionReason: reader.IsDBNull(7) ? null : reader.GetString(7),
+                DeletedAt: reader.IsDBNull(8) ? null : reader.GetInt64(8)));
         }
 
         return accounts;

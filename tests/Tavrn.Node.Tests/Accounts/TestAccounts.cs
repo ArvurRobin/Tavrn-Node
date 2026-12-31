@@ -5,6 +5,7 @@ using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
+using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
 using Tavrn.Testing;
 using Xunit;
@@ -37,6 +38,8 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public AccountCare Care { get; private set; } = null!;
 
+    public InactiveAccounts InactiveAccounts { get; private set; } = null!;
+
     public NodeMail Mail { get; private set; } = null!;
 
     public SecondFactor SecondFactor { get; private set; } = null!;
@@ -58,6 +61,13 @@ internal sealed class TestAccounts : IAsyncDisposable
         Sessions = new Sessions(_database, Clock);
         Care = new AccountCare(_database, SecondFactor, Clock);
         Mail = new NodeMail(_database, _keys, Clock, NullLogger<NodeMail>.Instance);
+        InactiveAccounts = new InactiveAccounts(_database, Mail, Clock);
+    }
+
+    public OwnAccount CreateOwnAccount()
+    {
+        var ticket = new AuthenticatorTicket(Keys, Clock);
+        return new OwnAccount(Database, Passwords, SecondFactor, Sessions, ticket, Keys, Mail, Clock);
     }
 
     public NewAccount NewAccount(string username)
@@ -99,6 +109,21 @@ internal sealed class TestAccounts : IAsyncDisposable
             connection => Sessions.Start(connection, account, "Test"),
             cancellationToken);
         return (await Sessions.FindAsync(key, cancellationToken)).Session!;
+    }
+
+    /// <summary>Runs the daily clean-up until it has done what the test waits for.</summary>
+    /// <param name="sql">Reads a number that is 1 as soon as the work is done.</param>
+    /// <param name="cancellationToken">The time limit of the tests, in case the work is never done.</param>
+    public async Task CleanUpUntilAsync(string sql, CancellationToken cancellationToken)
+    {
+        using var cleaner = new ExpiredEntryCleaner(Database, InactiveAccounts, Clock);
+        await cleaner.StartAsync(cancellationToken);
+        while ((long)await ReadAsync(sql, cancellationToken) != 1)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), cancellationToken);
+        }
+
+        await cleaner.StopAsync(cancellationToken);
     }
 
     /// <summary>Lets the Node send emails through a mail server on this machine.</summary>
@@ -166,8 +191,11 @@ internal sealed class TestAccounts : IAsyncDisposable
         {
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "EXPLAIN QUERY PLAN " + sql;
-            command.Parameters.AddWithValue("$word", "");
-            command.Parameters.AddWithValue("$most", 1);
+            foreach (string name in sql.Split([' ', '\r', '\n', ')']).Where(part => part.StartsWith('$')).Distinct())
+            {
+                command.Parameters.AddWithValue(name, 1);
+            }
+
             using SqliteDataReader reader = command.ExecuteReader();
             Assert.True(reader.Read());
             return reader.GetString(3);

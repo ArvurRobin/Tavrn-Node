@@ -16,6 +16,7 @@ const errorTexts =
   invalidLegalInformation: "Something in the legal information is not valid. Check the email address first.",
   legalInformationIncomplete: "Open sign-up needs complete legal information: name, address, email and rules.",
   invalidConnectionLimit: "The number must be between 10 and 1000.",
+  invalidInactivity: "The number must be between 6 and 120 months.",
   invalidEmail: "This is not a valid email address.",
   invalidMailSettings: "Something in the mail settings is not valid. Without encryption, the mail server must be on "
     + "this machine. The address of the Node must look like https://example.org.",
@@ -80,7 +81,18 @@ function showFoundAccount(account)
     item.append(createElement("br"), `Suspended on ${showDate(account.suspendedAt)}: ${account.suspensionReason}`);
   }
 
-  item.append(createElement("br"), createButton("Reset login", () => resetLogin(account)));
+  if (account.deletedAt)
+  {
+    item.append(createElement("br"), `Deleted on ${showDate(account.deletedAt)}. Only restore it if the owner asks you `
+      + "to.");
+    item.append(createElement("br"), createButton("Restore", () =>
+      change("/accounts/restore", { accountId }, `The account of ${username} is restored.`)));
+  }
+  else
+  {
+    item.append(createElement("br"), createButton("Reset login", () => resetLogin(account)));
+  }
+
   item.append(account.suspendedAt
     ? createButton("Lift suspension", () =>
       change("/accounts/lift-suspension", { accountId }, `${username} can log in again.`))
@@ -299,6 +311,11 @@ onSubmit("legal", () => change("/legal",
   rules: valueOf("rules"),
 }, "The legal information is saved."));
 
+onSubmit("inactivity", () => change("/inactivity",
+{
+  months: Number(valueOf("inactive-months")),
+}, "The number of months is saved."));
+
 onSubmit("connections", () => change("/connections",
 {
   connectionsPerAddress: Number(valueOf("connections-per-address")),
@@ -321,6 +338,7 @@ async function start()
   byId("rules").value = state.legal.rules;
   byId("more-privacy").value = state.legal.morePrivacy;
   byId("connections-per-address").value = state.connectionsPerAddress;
+  byId("inactive-months").value = state.inactiveMonths;
   showMailSettings(state.mail);
   showApproval();
   byId("administration").hidden = false;

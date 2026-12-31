@@ -1,4 +1,6 @@
+using System.Globalization;
 using Tavrn.Hosting.Security;
+using Tavrn.Node.Accounts;
 
 namespace Tavrn.Node.Mail;
 
@@ -70,6 +72,32 @@ internal static class MailTexts
             {code.Reveal()}
 
             If it was not you, you need not do anything. Your address is not stored then.
+            """);
+    }
+
+    /// <summary>Tells someone in time that an account nobody uses will be deleted.</summary>
+    /// <param name="owner">Must have an email address.</param>
+    /// <param name="nodeName">The display name of the Node.</param>
+    /// <param name="nodeAddress">See <see cref="MailSettings.NodeAddress"/>.</param>
+    /// <param name="deletedAt">The earliest day.</param>
+    public static MailMessage UnusedAccount(
+        AccountOwner owner,
+        string nodeName,
+        string nodeAddress,
+        DateTimeOffset deletedAt)
+    {
+        string firstDay = deletedAt.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
+        double archiveDays = AccountArchive.Lifetime.TotalDays;
+        return new MailMessage(owner.Email!, $"Your account on {nodeName} will be deleted", $"""
+            Hello {owner.Username},
+
+            nobody has used your account on {nodeName} for a long time. The Node will therefore delete it on
+            {firstDay} or a little later. Do you want to keep it? Then log in once before that day:
+
+            {nodeAddress}/login/
+
+            Otherwise you need not do anything. For {archiveDays:0} days after the deletion, you can still restore the
+            account by logging in. After that, your data is removed. Your messages stay, but without your name.
             """);
     }
 

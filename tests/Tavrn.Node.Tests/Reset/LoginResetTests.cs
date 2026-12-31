@@ -98,16 +98,8 @@ public sealed class LoginResetTests : IAsyncLifetime
     public async Task ExpiredEntryCleaner_DeletesExpiredResets()
     {
         _test.Clock.Now += AccountCare.ResetLifetime;
-        using var cleaner = new ExpiredEntryCleaner(_test.Database, _test.Clock);
-        await cleaner.StartAsync(TestEnd);
 
-        // It works in the background. If it never deletes anything, the time limit of the tests ends this.
-        while ((long)await _test.ReadAsync("SELECT COUNT(*) FROM login_resets", TestEnd) > 0)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(5), TestEnd);
-        }
-
-        await cleaner.StopAsync(TestEnd);
+        await _test.CleanUpUntilAsync("SELECT COUNT(*) = 0 FROM login_resets", TestEnd);
     }
 
     private async Task<CompleteResetRequest> FillInAsync()

@@ -30,6 +30,19 @@
 </section>
 
 <section>
+  <h2>Username</h2>
+  <form id="change-username">
+    <label for="new-username">New username</label>
+    <input id="new-username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"
+      autocapitalize="none" spellcheck="false" aria-describedby="new-username-hint">
+    <p class="hint" id="new-username-hint">3 to 32 characters: A to Z, digits, hyphen and underscore. You log in with the
+      new name from then on. The old one stays reserved for you for 90 days. Your authenticator app keeps showing the
+      old name, but its codes still work.</p>
+    <button>Change username</button>
+  </form>
+</section>
+
+<section>
   <h2>Password</h2>
   <form id="change-password">
     <label for="password">New password</label>
@@ -69,7 +82,7 @@
 <section>
   <h2>Email address</h2>
   <p>It is optional. If you lose your login and the operator resets it, the Node can send you the link for a new
-    one.</p>
+    one. It also tells you before it deletes your account because you have not used it for a long time.</p>
   <p id="email-shown" hidden>Your address: <strong id="email"></strong></p>
   <p id="email-unavailable" hidden>This Node cannot send emails, so you cannot add an address at the moment.</p>
   <div id="remove-email"></div>
@@ -84,6 +97,22 @@
       aria-describedby="email-code-hint">
     <p class="hint" id="email-code-hint">It works for 30 minutes. Look in your spam folder too.</p>
     <button>Save address</button>
+  </form>
+</section>
+
+<section>
+  <h2>Delete account</h2>
+  <p>Your account is closed at once, and all devices are logged out. For 30 days, you can restore it by logging in.
+    After that, your data is removed for good.</p>
+  <form id="delete-account">
+    <fieldset>
+      <legend>What happens to your messages on this Node?</legend>
+      <label class="check"><input type="radio" name="messages" value="keep" checked>
+        <span>They stay, but show "Deleted user" instead of your name.</span></label>
+      <label class="check"><input type="radio" name="messages" value="delete">
+        <span>They are hidden at once, and deleted together with the account.</span></label>
+    </fieldset>
+    <button>Delete my account</button>
   </form>
 </section>
 </div>

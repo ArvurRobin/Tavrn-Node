@@ -9,9 +9,13 @@ namespace Tavrn.Node.Login;
 /// True for a page in a browser: the key then goes into a cookie that scripts cannot read. An app gets it in the
 /// answer, and sends it as "Authorization: Bearer" with each request.
 /// </param>
+/// <param name="RestoresAccount">
+/// True brings the account back if it is deleted but still in the archive. Left out by apps that do not know it yet.
+/// </param>
 internal sealed record LoginRequest(
     string Username,
     string Password,
     string Code,
     string DeviceName,
-    bool IsBrowser);
+    bool IsBrowser,
+    bool RestoresAccount = false);

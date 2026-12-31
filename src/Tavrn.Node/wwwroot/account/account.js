@@ -12,6 +12,11 @@ const errorTexts =
   notAllowed: "The Node refused the request. Please reload the page.",
   wrongCode: "The code is wrong or was used before. Each one works only once, so wait for the next one.",
   tooManyTries: "There were too many wrong codes. Please try again in {wait}.",
+  invalidUsername: "The username needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
+  usernameTaken: "This username is already taken.",
+  tooManyUsernames: "You have changed your username too often. Go back to an earlier one, or wait until one of them is "
+    + "no longer reserved.",
+  lastNodeAdmin: "You are the only Node Admin, so your account cannot be deleted.",
   invalidPassword: "The password needs 12 to 256 characters.",
   authenticatorExpired: "This took too long. Start again and scan the new code. You can delete the old entry in your "
     + "authenticator app.",
@@ -24,10 +29,13 @@ const errorTexts =
 let ticket = null;
 let emailTicket = null;
 
-/** Asks for the second factor and makes the change. Returns null if it was not made. */
-async function change(path, request)
+/**
+ * Asks for the second factor, with an explanation if there is one, and makes the change. Returns null if it was not
+ * made.
+ */
+async function change(path, request, explanation)
 {
-  const code = await askForCode();
+  const code = await askForCode(explanation);
   return code === null ? null : await ask(path, { ...request, code });
 }
 
@@ -58,6 +66,16 @@ async function endSessions(sessionId)
     showNotice(sessionId === null ? "All other devices are logged out." : "The device is logged out.");
   }
 }
+
+onSubmit("change-username", async () =>
+{
+  if (await change("account/username", { newUsername: valueOf("new-username") }))
+  {
+    byId("new-username").value = "";
+    await refresh();
+    showNotice("Your username is changed.");
+  }
+});
 
 onSubmit("change-password", async () =>
 {
@@ -140,6 +158,15 @@ async function removeEmail()
     showNotice("Your email address is deleted.");
   }
 }
+
+onSubmit("delete-account", async () =>
+{
+  const deletesMessages = document.querySelector("input[name=messages]:checked").value === "delete";
+  if (await change("account/delete", { deletesMessages }, "This deletes your account."))
+  {
+    location.replace("/login/#deleted");
+  }
+});
 
 function showEmail(state)
 {

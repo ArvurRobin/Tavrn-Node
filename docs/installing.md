@@ -22,6 +22,10 @@ After the setup, log in at `/login/` and open "Manage this Node". There you can 
 invitations and approve accounts. You can also change how many connections one IP address can hold at once, which is 50
 at first.
 
+A deleted account stays in an archive for 30 days, in which its owner can restore it by logging in, or you at the
+owner's request. Accounts that nobody uses for 24 months are deleted the same way. You can change this number. People
+with an email address are told 30 days before, if you have set up a mail server.
+
 Without HTTPS, the setup and the login only work from the same machine, a home network or a VPN. If the Node runs on a
 rented server, use SSH to reach it as if it ran on your own computer, then open http://localhost:8080 there:
 

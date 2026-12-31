@@ -1,3 +1,4 @@
+using System.Text;
 using Tavrn.Node.Administration;
 using Tavrn.Node.Legal;
 using Tavrn.Node.SignUp;
@@ -16,6 +17,7 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
         new("Example Group", "Street 1", "mail@example.org", MorePrivacy: "", "Be kind.");
 
     private readonly TestAccounts _test = new();
+    private LegalPage? _legalPage;
     private NodeAdministration? _node;
 
     private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
@@ -23,12 +25,14 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
+        _legalPage = new LegalPage(_test.Database);
         _node = new NodeAdministration(
             _test.Administration,
             new SignUpPolicy(_test.Database),
-            new LegalPage(_test.Database),
+            _legalPage,
             _test.Mail,
-            new ConnectionRule(_test.Database));
+            new ConnectionRule(_test.Database),
+            _test.InactiveAccounts);
     }
 
     public ValueTask DisposeAsync()
@@ -68,10 +72,22 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
         Assert.Equal(
             AdministrationError.InvalidConnectionLimit,
             await _node.SaveConnectionLimitAsync(1, TestEnd));
+        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(5, TestEnd));
+        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(121, TestEnd));
 
         AdministrationState after = await _node.ReadAsync(TestEnd);
         Assert.Equal(before.SignUp, after.SignUp);
         Assert.Equal(before.Legal, after.Legal);
         Assert.Equal(before.ConnectionsPerAddress, after.ConnectionsPerAddress);
+        Assert.Equal(24, after.InactiveMonths);
+    }
+
+    [Fact]
+    public async Task SaveInactivity_AlsoChangesThePrivacyNotice()
+    {
+        Assert.Equal(AdministrationError.None, await _node!.SaveInactivityAsync(18, TestEnd));
+
+        Assert.Equal(18, (await _node.ReadAsync(TestEnd)).InactiveMonths);
+        Assert.Contains("18 months", Encoding.UTF8.GetString(_legalPage!.Html.Span), StringComparison.Ordinal);
     }
 }

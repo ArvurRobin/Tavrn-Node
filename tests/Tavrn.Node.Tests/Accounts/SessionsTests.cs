@@ -55,17 +55,9 @@ public sealed class SessionsTests : IAsyncLifetime
         _test.Clock.Now += Sessions.Lifetime;
         await StartAsync("New");
 
-        using var cleaner = new ExpiredEntryCleaner(_test.Database, _test.Clock);
-        await cleaner.StartAsync(TestEnd);
-
-        // It works in the background. If it never deletes anything, the time limit of the tests ends this.
-        while ((long)await _test.ReadAsync("SELECT COUNT(*) FROM sessions", TestEnd) == 2)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(5), TestEnd);
-        }
+        await _test.CleanUpUntilAsync("SELECT COUNT(*) FROM sessions", TestEnd);
 
         Assert.Equal("New", await _test.ReadAsync("SELECT group_concat(device_name) FROM sessions", TestEnd));
-        await cleaner.StopAsync(TestEnd);
     }
 
     [Fact]

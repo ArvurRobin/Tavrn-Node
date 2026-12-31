@@ -11,9 +11,9 @@ internal static class SessionStore
         """;
 
     private const string FindSql = """
-        SELECT session_id, account_id, username, is_node_admin, last_used_at
+        SELECT session_id, account_id, username, is_node_admin, sessions.last_used_at
         FROM sessions JOIN accounts USING (account_id)
-        WHERE key_hash = $keyHash AND last_used_at > $earliestUse
+        WHERE key_hash = $keyHash AND sessions.last_used_at > $earliestUse
         """;
 
     private const string ListSql = """

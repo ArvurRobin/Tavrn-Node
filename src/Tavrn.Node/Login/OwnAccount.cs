@@ -78,6 +78,36 @@ internal sealed class OwnAccount
         return LoginProblem.From(confirmation);
     }
 
+    /// <summary>Changes the username. All devices stay logged in.</summary>
+    public async Task<LoginProblem> ChangeUsernameAsync(
+        Session session,
+        ChangeUsernameRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!Username.IsAllowed(request.NewUsername))
+        {
+            return new LoginProblem(LoginError.InvalidUsername);
+        }
+
+        RenameResult result = RenameResult.Renamed;
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            connection => result = Usernames.Change(
+                connection,
+                session.Account,
+                request.NewUsername,
+                _time.GetUtcNow()),
+            cancellationToken);
+
+        return result switch
+        {
+            RenameResult.UsernameTaken => new LoginProblem(LoginError.UsernameTaken),
+            RenameResult.TooManyChanges => new LoginProblem(LoginError.TooManyUsernames),
+            _ => LoginProblem.From(confirmation),
+        };
+    }
+
     /// <summary>Changes the password and logs out all other devices.</summary>
     public async Task<LoginProblem> ChangePasswordAsync(
         Session session,
@@ -167,5 +197,27 @@ internal sealed class OwnAccount
                 cancellationToken);
             return LoginProblem.From(confirmation);
         }
+    }
+
+    /// <summary>
+    /// Moves the account into the archive and logs out all devices. The owner can restore it for a while.
+    /// </summary>
+    public async Task<LoginProblem> DeleteAsync(
+        Session session,
+        DeleteAccountRequest request,
+        CancellationToken cancellationToken)
+    {
+        bool isLastNodeAdmin = false;
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            connection => isLastNodeAdmin = !AccountArchive.TryAdd(
+                connection,
+                session.Account,
+                request.DeletesMessages,
+                _time.GetUtcNow()),
+            cancellationToken);
+
+        return isLastNodeAdmin ? new LoginProblem(LoginError.LastNodeAdmin) : LoginProblem.From(confirmation);
     }
 }

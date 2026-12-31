@@ -4,8 +4,8 @@ using Microsoft.Data.Sqlite;
 namespace Tavrn.Node.Accounts;
 
 /// <summary>
-/// SQL for the accounts and their logins. <see cref="AccountCareStore"/> and <see cref="AccountEmailStore"/> have the
-/// rest of it.
+/// SQL for the accounts and their logins. <see cref="AccountCareStore"/>, <see cref="AccountDeletionStore"/> and
+/// <see cref="AccountEmailStore"/> have the rest of it.
 /// </summary>
 internal static class AccountStore
 {
@@ -17,8 +17,9 @@ internal static class AccountStore
     private const string IsIdUsedSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE account_id = $id)";
 
     private const string AddAccountSql = """
-        INSERT INTO accounts (account_id, username, password_hash, is_node_admin, is_waiting, created_at)
-        VALUES ($id, $username, $passwordHash, $isNodeAdmin, $isWaiting, $createdAt)
+        INSERT INTO accounts
+            (account_id, username, password_hash, is_node_admin, is_waiting, created_at, last_used_at)
+        VALUES ($id, $username, $passwordHash, $isNodeAdmin, $isWaiting, $createdAt, $createdAt)
         """;
 
     private const string AddAuthenticatorSql = """
@@ -43,13 +44,17 @@ internal static class AccountStore
     private const string IsNodeAdminSql = """
         SELECT EXISTS (
             SELECT 1 FROM accounts
-            WHERE account_id = $id AND is_node_admin = 1 AND suspended_at IS NULL AND password_hash IS NOT NULL)
+            WHERE account_id = $id AND is_node_admin = 1
+                AND suspended_at IS NULL AND deleted_at IS NULL AND password_hash IS NOT NULL)
         """;
 
     private const string HasUsernameSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $username)";
 
+    private const string ReadUsernameSql = "SELECT username FROM accounts WHERE account_id = $id";
+    private const string SetUsernameSql = "UPDATE accounts SET username = $username WHERE account_id = $id";
+
     private const string FindLoginSql = """
-        SELECT account_id, password_hash, is_waiting, suspension_reason FROM accounts
+        SELECT account_id, password_hash, is_waiting, suspension_reason, deleted_at FROM accounts
         WHERE username = $username AND password_hash IS NOT NULL
         """;
 
@@ -132,6 +137,26 @@ internal static class AccountStore
         return (long)command.ExecuteScalar()! == 1;
     }
 
+    /// <param name="connection">Any connection.</param>
+    /// <param name="id">An account that is not emptied yet.</param>
+    public static string ReadUsername(SqliteConnection connection, AccountId id)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = ReadUsernameSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        return (string)command.ExecuteScalar()!;
+    }
+
+    /// <summary>Only for <see cref="Usernames"/>, which checks the name and reserves the old one.</summary>
+    public static void SetUsername(SqliteConnection connection, AccountId id, string username)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = SetUsernameSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.Parameters.AddWithValue("$username", username);
+        command.ExecuteNonQuery();
+    }
+
     public static void AddAccount(SqliteConnection connection, AccountRow account)
     {
         using SqliteCommand command = connection.CreateCommand();
@@ -199,7 +224,8 @@ internal static class AccountStore
                 new AccountId(reader.GetInt64(0)),
                 reader.GetFieldValue<byte[]>(1),
                 reader.GetInt64(2) == 1,
-                reader.IsDBNull(3) ? null : reader.GetString(3))
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.IsDBNull(4) ? null : reader.GetInt64(4))
             : null;
     }
 

@@ -91,9 +91,21 @@
 </section>
 
 <section>
+  <h2>Unused accounts</h2>
+  <form id="inactivity">
+    <label for="inactive-months">Months without use after which an account is deleted</label>
+    <input id="inactive-months" type="number" required min="6" max="120" aria-describedby="inactive-months-hint">
+    <p class="hint" id="inactive-months-hint">People with an email address are told 30 days before, if this Node can send
+      emails. For 30 days after the deletion, they can restore the account by logging in. The last Node Admin is never
+      deleted.</p>
+    <button>Save</button>
+  </form>
+</section>
+
+<section>
   <h2>Sending emails</h2>
-  <p>Optional. With a mail server, the Node can send invitations and links for a new login. You find the details at your
-    email provider, often under "SMTP". Name the provider in the addition to the privacy notice below.</p>
+  <p>Optional. With a mail server, the Node can send invitations and links for a new login, and tell people before their
+    unused account is deleted. You find the details at your email provider, often under "SMTP". Name the provider in the addition to the privacy notice below.</p>
   <form id="mail">
     <label for="mail-host">Mail server</label>
     <input id="mail-host" required maxlength="255" placeholder="smtp.example.org" autocomplete="off"

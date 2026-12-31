@@ -6,9 +6,9 @@ and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
 **Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. People can
-create accounts, log in with a second factor and manage their account. Node Admins manage the Node in the browser,
-where they can also suspend an account or reset a lost login. With a mail server, the Node sends invitations and reset
-links by email. There are no Servers or chat features yet.
+create accounts, log in with a second factor, manage their account and delete it. Node Admins manage the Node in the
+browser, where they can also suspend an account, reset a lost login or restore a deleted account. With a mail server,
+the Node sends invitations and reset links by email. There are no Servers or chat features yet.
 
 ## Build
 

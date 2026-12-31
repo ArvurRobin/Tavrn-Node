@@ -5,7 +5,7 @@ internal enum SignUpResult
 {
     Created,
 
-    /// <summary>Someone else has the username, or a Node Admin keeps it for someone.</summary>
+    /// <summary>Someone else has or had the username, or a Node Admin keeps it for someone.</summary>
     UsernameTaken,
 
     /// <summary>The invitation was used or expired in the meantime.</summary>

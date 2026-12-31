@@ -12,7 +12,7 @@ internal interface IAccounts
     /// <returns>False if there already is one. Nothing is changed then.</returns>
     Task<bool> TryCreateFirstNodeAdminAsync(NewAccount account, CancellationToken cancellationToken);
 
-    /// <summary>Tells whether nobody has this username and no Node Admin keeps it for someone.</summary>
+    /// <summary>Tells whether someone new can have this username, see <see cref="Usernames.IsFree"/>.</summary>
     Task<bool> IsUsernameFreeAsync(string username, CancellationToken cancellationToken);
 
     /// <summary>Returns the invitation with this code, or nothing if it is wrong, used or expired.</summary>

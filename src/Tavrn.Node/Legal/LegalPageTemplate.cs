@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 
@@ -10,7 +11,9 @@ internal static class LegalPageTemplate
     private const string PlaceStart = "{{";
     private const string PlaceEnd = "}}";
 
-    public static byte[] Fill(LegalInformation information)
+    /// <param name="information">What the Node Admin has entered.</param>
+    /// <param name="inactiveMonths">After how many months without use an account is deleted.</param>
+    public static byte[] Fill(LegalInformation information, int inactiveMonths)
     {
         // The template is cut at its places first. Text of the Node Admin is therefore never searched for places.
         string[] parts = ReadTemplate().Split(PlaceStart);
@@ -18,14 +21,14 @@ internal static class LegalPageTemplate
         foreach (string part in parts.Skip(1))
         {
             int end = part.IndexOf(PlaceEnd, StringComparison.Ordinal);
-            page.Append(FillPlace(part[..end], information));
+            page.Append(FillPlace(part[..end], information, inactiveMonths));
             page.Append(part.AsSpan(end + PlaceEnd.Length));
         }
 
         return Encoding.UTF8.GetBytes(page.ToString());
     }
 
-    private static string FillPlace(string place, LegalInformation information)
+    private static string FillPlace(string place, LegalInformation information, int inactiveMonths)
     {
         return place switch
         {
@@ -33,6 +36,7 @@ internal static class LegalPageTemplate
             "postal-address" => Show(information.PostalAddress),
             "email" => ShowEmail(information.Email),
             "more-privacy" => information.MorePrivacy == "" ? "" : Show(information.MorePrivacy),
+            "inactive-months" => inactiveMonths.ToString(CultureInfo.InvariantCulture),
             "rules" => Show(information.Rules),
             _ => throw new InvalidOperationException($"The template of the legal page has an unknown place '{place}'."),
         };

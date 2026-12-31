@@ -9,6 +9,7 @@ namespace Tavrn.Node.Accounts;
 /// <param name="HasLogin">False after a reset, until the owner has chosen a new password.</param>
 /// <param name="SuspendedAt">Nothing unless the account is suspended. Milliseconds since 1970, UTC.</param>
 /// <param name="SuspensionReason">What the owner sees when trying to log in.</param>
+/// <param name="DeletedAt">Nothing unless the account is in the archive. Milliseconds since 1970, UTC.</param>
 internal sealed record AccountSummary(
     long AccountId,
     string Username,
@@ -17,4 +18,5 @@ internal sealed record AccountSummary(
     bool HasEmail,
     bool HasLogin,
     long? SuspendedAt,
-    string? SuspensionReason);
+    string? SuspensionReason,
+    long? DeletedAt);
