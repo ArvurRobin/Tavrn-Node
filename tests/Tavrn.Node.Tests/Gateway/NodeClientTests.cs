@@ -52,6 +52,8 @@ public sealed class NodeClientTests : IAsyncLifetime
         Assert.False((await phone.Hellos.ReceiveAsync(TestEnd)).IsResumed);
         await laptop.Hellos.ReceiveAsync(TestEnd);
 
+        // The client says hello before it has finished connecting. An answer proves that there is something to break.
+        await phoneClient.SendAsync(new Request(), TestEnd);
         phoneClient.DropConnection();
         Reply reply = await laptopClient.ChangeUsernameAsync("Robin2", _backupCodes[2], TestEnd);
         Assert.Equal(ErrorCode.Unspecified, reply.Error);

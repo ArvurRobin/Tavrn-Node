@@ -20,7 +20,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
     {
         await _test.OpenAsync(TestEnd);
         _anna = await _test.Accounts.SignUpAsync("Anna", TestEnd);
-        _annasPhone = await _test.Accounts.StartSessionAsync(_anna, TestEnd);
+        _annasPhone = await _test.StartSessionAsync(_anna, TestEnd);
     }
 
     public ValueTask DisposeAsync()
@@ -88,7 +88,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
     [Fact]
     public async Task ChangeUsername_IsAnsweredAndAnnouncedOnEveryDevice()
     {
-        Session laptop = await _test.Accounts.StartSessionAsync(_anna, TestEnd);
+        Session laptop = await _test.StartSessionAsync(_anna, TestEnd);
         TestApp phoneApp = await _test.ConnectAsync(_annasPhone, TestEnd);
         TestApp laptopApp = await _test.ConnectAsync(laptop, TestEnd);
         await phoneApp.SayHelloAsync(TestEnd);
@@ -145,7 +145,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
     public async Task ActionOfSomeoneElse_IsNotRecognisedAsOwn()
     {
         AccountId bert = await _test.Accounts.SignUpAsync("Bert", TestEnd);
-        Session bertsPhone = await _test.Accounts.StartSessionAsync(bert, TestEnd);
+        Session bertsPhone = await _test.StartSessionAsync(bert, TestEnd);
         TestApp annasApp = await _test.ConnectAsync(_annasPhone, TestEnd);
         TestApp bertsApp = await _test.ConnectAsync(bertsPhone, TestEnd);
         await annasApp.SayHelloAsync(TestEnd);
@@ -198,7 +198,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
     [Fact]
     public async Task Logout_EndsOnlyTheConnectionOfThatDevice()
     {
-        Session laptop = await _test.Accounts.StartSessionAsync(_anna, TestEnd);
+        Session laptop = await _test.StartSessionAsync(_anna, TestEnd);
         TestApp phoneApp = await _test.ConnectAsync(_annasPhone, TestEnd);
         TestApp laptopApp = await _test.ConnectAsync(laptop, TestEnd);
         await phoneApp.SayHelloAsync(TestEnd);
@@ -265,7 +265,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
     [Fact]
     public async Task App_ThatDoesNotRead_IsDisconnectedWithoutHoldingUpOthers()
     {
-        Session laptop = await _test.Accounts.StartSessionAsync(_anna, TestEnd);
+        Session laptop = await _test.StartSessionAsync(_anna, TestEnd);
         TestApp slow = await _test.ConnectAsync(_annasPhone, TestEnd);
         TestApp quick = await _test.ConnectAsync(laptop, TestEnd);
         await slow.SayHelloAsync(TestEnd);
@@ -281,16 +281,7 @@ public sealed class LiveGatewayTests : IAsyncLifetime
 
         await slow.NodeSide.WaitAsync(TimeSpan.FromSeconds(10), TestEnd);
         long eventId = await _test.AddEventAsync(_anna, TestEnd);
-
-        // The login of the laptop is an event too, and can arrive first.
-        ulong received;
-        do
-        {
-            received = (await quick.ReceiveAsync(TestEnd)).Event.EventId;
-        }
-        while (received < (ulong)eventId);
-
-        Assert.Equal((ulong)eventId, received);
+        Assert.Equal((ulong)eventId, (await quick.ReceiveAsync(TestEnd)).Event.EventId);
     }
 
     private static AppHello CreateHello()

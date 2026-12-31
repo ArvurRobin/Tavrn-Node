@@ -6,6 +6,7 @@ using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
 using Tavrn.Node.Gateway;
 using Tavrn.Node.Tests.Accounts;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Tests.Gateway;
 
@@ -34,6 +35,45 @@ internal sealed class TestGateway : IAsyncDisposable
         var requests = new LiveRequests(Accounts.CreateOwnAccount(), NullLogger<LiveRequests>.Instance);
         var catchUp = new CatchUp(Accounts.Database, _feed);
         _gateway = new LiveGateway(Connections, catchUp, requests, Accounts.Clock);
+    }
+
+    /// <summary>
+    /// Logs a device in. A login is an event too. It has been passed on when this ends, so it cannot turn up in the
+    /// middle of a test.
+    /// </summary>
+    public async Task<Session> StartSessionAsync(AccountId account, CancellationToken cancellationToken)
+    {
+        Session session = await Accounts.StartSessionAsync(account, cancellationToken);
+        long login = await Accounts.Database.ReadAsync(EventLog.ReadNewest, cancellationToken);
+        await WaitUntilPassedOnAsync(session, login, cancellationToken);
+        return session;
+    }
+
+    /// <summary>Waits until the feed has handled an event, because it runs beside the test.</summary>
+    public async Task WaitUntilPassedOnAsync(Session session, long eventId, CancellationToken cancellationToken)
+    {
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        patience.CancelAfter(TimeSpan.FromSeconds(10));
+        TestApp app = await ConnectAsync(session, patience.Token);
+        await app.SayHelloAsync(patience.Token);
+        var signOfLife = new AppMessage { Signal = new AppSignal { SignOfLife = new AppSignOfLife() } };
+        ulong passedOn;
+        do
+        {
+            await app.SendAsync(signOfLife, patience.Token);
+            NodeMessage message;
+            do
+            {
+                message = await app.ReceiveAsync(patience.Token);
+            }
+            while (message.Signal is null);
+
+            passedOn = message.Signal.SignOfLife.LastEventId;
+        }
+        while (passedOn < (ulong)eventId);
+
+        app.Abort();
+        await app.NodeSide.WaitAsync(patience.Token);
     }
 
     /// <summary>Connects a device, but does not say hello.</summary>

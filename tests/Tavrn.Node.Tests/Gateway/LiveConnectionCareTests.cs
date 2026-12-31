@@ -20,7 +20,7 @@ public sealed class LiveConnectionCareTests : IAsyncLifetime
     {
         await _test.OpenAsync(TestEnd);
         AccountId anna = await _test.Accounts.SignUpAsync("Anna", TestEnd);
-        _session = await _test.Accounts.StartSessionAsync(anna, TestEnd);
+        _session = await _test.StartSessionAsync(anna, TestEnd);
         _care = new LiveConnectionCare(_test.Connections, _test.Accounts.Sessions, _test.Accounts.Clock, _lifetime);
     }
 

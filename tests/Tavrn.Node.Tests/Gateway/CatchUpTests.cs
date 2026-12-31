@@ -18,7 +18,7 @@ public sealed class CatchUpTests : IAsyncLifetime
     {
         await _test.OpenAsync(TestEnd);
         _anna = await _test.Accounts.SignUpAsync("Anna", TestEnd);
-        _session = await _test.Accounts.StartSessionAsync(_anna, TestEnd);
+        _session = await _test.StartSessionAsync(_anna, TestEnd);
     }
 
     public ValueTask DisposeAsync()
@@ -35,7 +35,7 @@ public sealed class CatchUpTests : IAsyncLifetime
         await _test.AddEventAsync(bert, TestEnd);
         long second = await _test.AddEventAsync(_anna, TestEnd);
         long last = await _test.AddEventAsync(bert, TestEnd);
-        await WaitUntilPassedOnAsync(last);
+        await _test.WaitUntilPassedOnAsync(_session, last, TestEnd);
 
         TestApp app = await _test.ConnectAsync(_session, TestEnd);
         NodeHello hello = await app.SayHelloAsync(TestEnd, seen);
@@ -81,7 +81,7 @@ public sealed class CatchUpTests : IAsyncLifetime
         _test.Accounts.Clock.Now += EventLog.Lifetime;
         long recent = await _test.AddEventAsync(_anna, TestEnd);
         await RemoveOldEventsAsync();
-        await WaitUntilPassedOnAsync(recent);
+        await _test.WaitUntilPassedOnAsync(_session, recent, TestEnd);
 
         TestApp late = await _test.ConnectAsync(_session, TestEnd);
         TestApp justInTime = await _test.ConnectAsync(_session, TestEnd);
@@ -98,7 +98,7 @@ public sealed class CatchUpTests : IAsyncLifetime
         await RemoveOldEventsAsync();
         _test.Accounts.Clock.Now += EventLog.Lifetime;
         await RemoveOldEventsAsync();
-        await WaitUntilPassedOnAsync(newest);
+        await _test.WaitUntilPassedOnAsync(_session, newest, TestEnd);
 
         TestApp late = await _test.ConnectAsync(_session, TestEnd);
         TestApp current = await _test.ConnectAsync(_session, TestEnd);
@@ -123,7 +123,7 @@ public sealed class CatchUpTests : IAsyncLifetime
         TestApp app = await _test.ConnectAsync(_session, TestEnd);
         await app.SayHelloAsync(TestEnd);
         long last = await _test.AddEventAsync(bert, TestEnd);
-        await WaitUntilPassedOnAsync(last);
+        await _test.WaitUntilPassedOnAsync(_session, last, TestEnd);
 
         var sign = new AppMessage { Signal = new AppSignal { SignOfLife = new AppSignOfLife() } };
         await app.SendAsync(sign, TestEnd);
@@ -136,7 +136,7 @@ public sealed class CatchUpTests : IAsyncLifetime
     {
         const int EventCount = 2_000;
         long before = await _test.AddEventAsync(_anna, TestEnd);
-        await WaitUntilPassedOnAsync(before);
+        await _test.WaitUntilPassedOnAsync(_session, before, TestEnd);
         Task<long> adding = Task.Run(() => AddManyAsync(EventCount), TestEnd);
 
         long seen = before;
@@ -189,33 +189,5 @@ public sealed class CatchUpTests : IAsyncLifetime
         await _test.Accounts.Database.WriteAsync(
             connection => EventLog.RemoveOld(connection, _test.Accounts.Clock.Now),
             TestEnd);
-    }
-
-    /// <summary>Waits until the feed has handled an event, because it runs beside the test.</summary>
-    private async Task WaitUntilPassedOnAsync(long eventId)
-    {
-        long startedAt = Environment.TickCount64;
-        TestApp app = await _test.ConnectAsync(_session, TestEnd);
-        await app.SayHelloAsync(TestEnd);
-        while (true)
-        {
-            await app.SendAsync(
-                new AppMessage { Signal = new AppSignal { SignOfLife = new AppSignOfLife() } },
-                TestEnd);
-            NodeMessage message;
-            do
-            {
-                message = await app.ReceiveAsync(TestEnd);
-            }
-            while (message.Signal is null);
-
-            if (message.Signal.SignOfLife.LastEventId >= (ulong)eventId)
-            {
-                app.Abort();
-                return;
-            }
-
-            Assert.True(Environment.TickCount64 - startedAt < 10_000);
-        }
     }
 }
