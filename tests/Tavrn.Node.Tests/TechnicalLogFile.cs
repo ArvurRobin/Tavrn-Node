@@ -22,16 +22,14 @@ internal static class TechnicalLogFile
     }
 
     /// <summary>Waits until the log contains the event that many times, and returns the log.</summary>
-    /// <exception cref="OperationCanceledException">The event did not appear in time.</exception>
+    /// <exception cref="TimeoutException">The event did not appear in time. Contains the log.</exception>
     public static async Task<string> WaitForAsync(
         string dataFolder,
         string eventName,
         CancellationToken cancellationToken,
         int times = 1)
     {
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(s_patience);
-
+        long startedAt = Environment.TickCount64;
         while (true)
         {
             string log = Read(dataFolder);
@@ -40,7 +38,12 @@ internal static class TechnicalLogFile
                 return log;
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(20), timeout.Token);
+            if (Environment.TickCount64 - startedAt > s_patience.TotalMilliseconds)
+            {
+                throw new TimeoutException($"{eventName} is missing in the log:\n{log}");
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
         }
     }
 }
