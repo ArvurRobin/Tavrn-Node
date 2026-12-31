@@ -5,9 +5,9 @@ Node holds the accounts and hosts any number of Tavrn Servers, each of them a co
 and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
-**Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. People can create
-accounts, log in with a second factor and manage their account, and Node Admins manage the Node in the browser. There
-are no Servers or chat features yet.
+**Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. People can
+create accounts, log in with a second factor and manage their account, and Node Admins manage the Node in the browser.
+There are no Servers or chat features yet.
 
 ## Build
 

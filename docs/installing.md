@@ -22,8 +22,8 @@ After the setup, log in at `/login/` and open "Manage this Node". There you can 
 invitations and approve accounts. You can also change how many connections one IP address can hold at once, which is 50
 at first.
 
-Without HTTPS, the setup and the login only work from the same machine, a home network or a VPN. If the Node runs on a rented server,
-use SSH to reach it as if it ran on your own computer, then open http://localhost:8080 there:
+Without HTTPS, the setup and the login only work from the same machine, a home network or a VPN. If the Node runs on a
+rented server, use SSH to reach it as if it ran on your own computer, then open http://localhost:8080 there:
 
 ```shell
 ssh -L 8080:localhost:8080 you@your-server
@@ -32,7 +32,8 @@ ssh -L 8080:localhost:8080 you@your-server
 If your VPN uses other addresses than home networks do, name them in `settings.json`, for example
 `"vpnNetworks": ["100.64.0.0/10"]`. Name only networks in which you trust everyone.
 
-A proxy in front of the Node, such as nginx, is not supported yet. The setup, the sign-up and the login refuse requests that come through one.
+A proxy in front of the Node, such as nginx, is not supported yet. The setup, the sign-up and the login refuse requests
+that come through one.
 
 ## Linux
 
