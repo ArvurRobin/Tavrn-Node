@@ -203,7 +203,7 @@ public sealed class NodeSignUpTests : IAsyncLifetime
     public void DefaultSettings_AreTheDocumentedOnes()
     {
         Assert.Equal(
-            new SignUpSettings(SignUpMode.InviteOnly, NeedsApproval: false, MinimumAge: 13),
+            new SignUpSettings(SignUpMode.InviteOnly, NeedsApproval: false, MinimumAge: 16),
             SignUpSettings.Default);
     }
 
