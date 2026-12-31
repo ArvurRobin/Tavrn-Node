@@ -9,6 +9,7 @@ internal sealed class LegalPage
 
     // Finished in memory, a few kilobytes. Strangers can ask for the page as often as they like, and it rarely changes.
     private volatile byte[] _html = [];
+    private volatile LegalInformation _information = new("", "", "", "", "");
 
     public LegalPage(Database database)
     {
@@ -17,10 +18,13 @@ internal sealed class LegalPage
 
     public ReadOnlyMemory<byte> Html => _html;
 
+    /// <summary>What the Node Admin has entered. The sign-up depends on it.</summary>
+    public LegalInformation Information => _information;
+
     /// <summary>Builds the page from the database. Must run before the first request arrives.</summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
-        _html = LegalPageTemplate.Fill(await _database.ReadAsync(LegalStore.Read, cancellationToken));
+        Show(await _database.ReadAsync(LegalStore.Read, cancellationToken));
     }
 
     /// <param name="information">Must be tidy, see <see cref="LegalInformation.Tidy"/>.</param>
@@ -28,6 +32,12 @@ internal sealed class LegalPage
     public async Task SaveAsync(LegalInformation information, CancellationToken cancellationToken)
     {
         await _database.WriteAsync(connection => LegalStore.Write(connection, information), cancellationToken);
+        Show(information);
+    }
+
+    private void Show(LegalInformation information)
+    {
         _html = LegalPageTemplate.Fill(information);
+        _information = information;
     }
 }

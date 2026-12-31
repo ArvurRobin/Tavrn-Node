@@ -143,6 +143,20 @@ public sealed class SetupTests : IAsyncLifetime
         Assert.Equal("invalidLegalInformation", await SendAndFailAsync("complete", request));
     }
 
+    [Theory]
+    [InlineData("mode", "open", "legalInformationIncomplete")]
+    [InlineData("mode", 7, "invalidSignUpSettings")]
+    [InlineData("mode", "everyone", "invalidRequest")]
+    [InlineData("minimumAge", 0, "invalidSignUpSettings")]
+    public async Task Complete_WithWrongSignUpSettings_IsRefused(string field, object value, string error)
+    {
+        await PrepareAndConfirmAuthenticatorAsync();
+        JsonObject request = Request();
+        request["signUp"]![field] = JsonValue.Create(value);
+
+        Assert.Equal(error, await SendAndFailAsync("complete", request));
+    }
+
     [Fact]
     public async Task LegalPage_ShowsWhatWasEnteredInTheSetup_AlsoAfterARestart()
     {
@@ -187,6 +201,12 @@ public sealed class SetupTests : IAsyncLifetime
                 ["email"] = "",
                 ["morePrivacy"] = "",
                 ["rules"] = "Be <b>kind</b>.",
+            },
+            ["signUp"] = new JsonObject
+            {
+                ["mode"] = "inviteOnly",
+                ["needsApproval"] = false,
+                ["minimumAge"] = 16,
             },
         };
     }

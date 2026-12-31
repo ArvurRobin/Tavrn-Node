@@ -9,6 +9,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Setup;
+using Tavrn.Node.SignUp;
 
 namespace Tavrn.Node.Web;
 
@@ -51,6 +52,7 @@ internal static class WebServer
         application.UseHealthChecks(HealthPath);
         application.UseSetupPage();
         application.MapSetup();
+        application.MapSignUp();
         application.MapLegalPage();
 
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);

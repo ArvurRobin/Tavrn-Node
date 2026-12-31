@@ -1,9 +1,8 @@
-using System.Text.Json;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Tavrn.Node.Accounts;
 using Tavrn.Node.Web;
 
 namespace Tavrn.Node.Setup;
@@ -68,13 +67,13 @@ internal static class SetupEndpoints
     private static Task AnswerStateAsync(HttpContext context, NodeSetup setup)
     {
         return setup.IsOpen
-            ? AnswerAsync(context, new SetupState(context.Request.IsHttps), SetupFormat.Default.SetupState)
+            ? JsonExchange.AnswerAsync(context, new SetupState(context.Request.IsHttps), SetupFormat.Default.SetupState)
             : RefuseAsync(context, SetupError.AlreadyDone);
     }
 
     private static async Task CheckCodeAsync(HttpContext context, NodeSetup setup)
     {
-        CheckCodeRequest? request = await ReadAsync(context, SetupFormat.Default.CheckCodeRequest);
+        CheckCodeRequest? request = await JsonExchange.ReadAsync(context, SetupFormat.Default.CheckCodeRequest);
         await ConfirmOrRefuseAsync(
             context,
             request is null ? SetupError.InvalidRequest : setup.CheckCode(request.SetupCode));
@@ -83,7 +82,7 @@ internal static class SetupEndpoints
     private static async Task PrepareAuthenticatorAsync(HttpContext context, NodeSetup setup)
     {
         PrepareAuthenticatorRequest? request =
-            await ReadAsync(context, SetupFormat.Default.PrepareAuthenticatorRequest);
+            await JsonExchange.ReadAsync(context, SetupFormat.Default.PrepareAuthenticatorRequest);
 
         (SetupError error, PreparedAuthenticator? prepared) = request is null
             ? (SetupError.InvalidRequest, null)
@@ -91,13 +90,13 @@ internal static class SetupEndpoints
 
         await (prepared is null
             ? RefuseAsync(context, error)
-            : AnswerAsync(context, prepared, SetupFormat.Default.PreparedAuthenticator));
+            : JsonExchange.AnswerAsync(context, prepared, SetupFormat.Default.PreparedAuthenticator));
     }
 
     private static async Task ConfirmAuthenticatorAsync(HttpContext context, NodeSetup setup)
     {
         ConfirmAuthenticatorRequest? request =
-            await ReadAsync(context, SetupFormat.Default.ConfirmAuthenticatorRequest);
+            await JsonExchange.ReadAsync(context, SetupFormat.Default.ConfirmAuthenticatorRequest);
 
         await ConfirmOrRefuseAsync(
             context,
@@ -108,7 +107,7 @@ internal static class SetupEndpoints
 
     private static async Task CompleteAsync(HttpContext context, NodeSetup setup)
     {
-        CompleteSetupRequest? request = await ReadAsync(context, SetupFormat.Default.CompleteSetupRequest);
+        CompleteSetupRequest? request = await JsonExchange.ReadAsync(context, SetupFormat.Default.CompleteSetupRequest);
 
         // Runs to its end even if the browser goes away, so that the setup is never left half done.
         (SetupError error, CompletedSetup? completed) = request is null
@@ -117,33 +116,7 @@ internal static class SetupEndpoints
 
         await (completed is null
             ? RefuseAsync(context, error)
-            : AnswerAsync(context, completed, SetupFormat.Default.CompletedSetup));
-    }
-
-    /// <summary>Returns the request, or nothing if it is not valid JSON of the expected form.</summary>
-    private static async Task<T?> ReadAsync<T>(HttpContext context, JsonTypeInfo<T> format)
-        where T : class
-    {
-        // Other websites cannot send this content type to the Node without its permission, which it never gives.
-        if (!context.Request.HasJsonContentType())
-        {
-            return null;
-        }
-
-        try
-        {
-            return await context.Request.ReadFromJsonAsync(format, context.RequestAborted);
-        }
-        catch (Exception error) when (error is JsonException or IOException)
-        {
-            // Not JSON, too large, or the visitor left halfway. Without this, strangers could fill the log with errors.
-            return null;
-        }
-    }
-
-    private static Task AnswerAsync<T>(HttpContext context, T answer, JsonTypeInfo<T> format)
-    {
-        return context.Response.WriteAsJsonAsync(answer, format, contentType: null, context.RequestAborted);
+            : JsonExchange.AnswerAsync(context, completed, SetupFormat.Default.CompletedSetup));
     }
 
     private static Task ConfirmOrRefuseAsync(HttpContext context, SetupError error)
@@ -163,6 +136,6 @@ internal static class SetupEndpoints
             ? StatusCodes.Status403Forbidden
             : StatusCodes.Status400BadRequest;
 
-        return AnswerAsync(context, new SetupRefusal(error), SetupFormat.Default.SetupRefusal);
+        return JsonExchange.AnswerAsync(context, new SetupRefusal(error), SetupFormat.Default.SetupRefusal);
     }
 }

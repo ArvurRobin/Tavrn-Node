@@ -31,7 +31,7 @@ label
   margin-top: 1.25rem;
 }
 
-input:not([type="checkbox"]),
+input:not([type="checkbox"], [type="radio"]),
 textarea
 {
   box-sizing: border-box;
@@ -123,6 +123,25 @@ code
   display: flex;
   gap: 0.6rem;
   align-items: baseline;
+}
+
+fieldset
+{
+  margin: 1.25rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+legend
+{
+  padding: 0;
+  font-weight: 600;
+}
+
+fieldset .check
+{
+  margin-top: 0.75rem;
+  font-weight: 400;
 }
 
 .codes

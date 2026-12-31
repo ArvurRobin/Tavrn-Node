@@ -33,7 +33,7 @@ public sealed class NodeHostTests : IDisposable
         string log = TechnicalLogFile.Read(_temporary.Path);
         Assert.Equal(ExitCode.Success, exitCode);
         Assert.Contains("INFO NodeStarting Starting version 0.1.0", started, StringComparison.Ordinal);
-        Assert.Contains("INFO DatabaseOpened Database is open at schema version 2.", started, StringComparison.Ordinal);
+        Assert.Contains("INFO DatabaseOpened Database is open at schema version 3.", started, StringComparison.Ordinal);
         Assert.EndsWith("INFO NodeStopped Stopped.", log.TrimEnd(), StringComparison.Ordinal);
         Assert.True(File.Exists(DatabaseFile));
         Assert.False(File.Exists(DatabaseFile + "-wal"), "A clean stop leaves only the database file.");
@@ -84,8 +84,10 @@ public sealed class NodeHostTests : IDisposable
     [Fact]
     public async Task Run_WithADatabaseOfANewerVersion_NeedsAttentionAndKeepsTheFile()
     {
-        var fromTheFuture = new SchemaChange(3, "from_the_future", "CREATE TABLE future (id INTEGER) STRICT");
-        SchemaChange[] newer = [.. SchemaChanges.FromAssembly(typeof(NodeHost).Assembly), fromTheFuture];
+        IReadOnlyList<SchemaChange> known = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
+        var fromTheFuture =
+            new SchemaChange(known.Count + 1, "from_the_future", "CREATE TABLE future (id INTEGER) STRICT");
+        SchemaChange[] newer = [.. known, fromTheFuture];
         Assert.True(Database.TryOpen(DatabaseFile, newer, TimeProvider.System, out Database? database));
         await database.DisposeAsync();
         byte[] before = await File.ReadAllBytesAsync(DatabaseFile, TestEnd);

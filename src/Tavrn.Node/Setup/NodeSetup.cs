@@ -1,10 +1,10 @@
 using System.Text;
-using Net.Codecrete.QrCodeGenerator;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
+using Tavrn.Node.SignUp;
 using Tavrn.Node.Storage;
 
 namespace Tavrn.Node.Setup;
@@ -14,14 +14,10 @@ namespace Tavrn.Node.Setup;
 /// </summary>
 internal sealed class NodeSetup : IDisposable
 {
-    private const int BackupCodeCount = 10;
-
-    // The QR code needs an empty border, or cameras do not find it.
-    private const int QrCodeBorder = 4;
-
     private readonly SetupInvitation _invitation;
     private readonly IAccounts _accounts;
     private readonly LegalPage _legalPage;
+    private readonly SignUpPolicy _signUpPolicy;
     private readonly Database _database;
     private readonly NodeKeys _keys;
     private readonly TimeProvider _time;
@@ -40,6 +36,7 @@ internal sealed class NodeSetup : IDisposable
         SetupInvitation invitation,
         IAccounts accounts,
         LegalPage legalPage,
+        SignUpPolicy signUpPolicy,
         Database database,
         NodeKeys keys,
         TimeProvider time)
@@ -47,6 +44,7 @@ internal sealed class NodeSetup : IDisposable
         _invitation = invitation;
         _accounts = accounts;
         _legalPage = legalPage;
+        _signUpPolicy = signUpPolicy;
         _database = database;
         _keys = keys;
         _time = time;
@@ -99,9 +97,8 @@ internal sealed class NodeSetup : IDisposable
             _authenticator = AuthenticatorSecret.Create();
             _confirmedStep = null;
 
-            string address = _authenticator.RevealAsAddress(NodeName.Tidy(request.NodeName)!, request.Username);
-            string qrCode = QrCode.EncodeText(address, QrCode.Ecc.Medium).ToSvgString(QrCodeBorder);
-            return (SetupError.None, new PreparedAuthenticator(_authenticator.Reveal(), qrCode));
+            string nodeName = NodeName.Tidy(request.NodeName)!;
+            return (SetupError.None, PreparedAuthenticator.Create(_authenticator, nodeName, request.Username));
         }
         finally
         {
@@ -166,6 +163,21 @@ internal sealed class NodeSetup : IDisposable
         _turn.Dispose();
     }
 
+    private static SetupError CheckSignUp(LegalInformation? legal, SignUpSettings signUp)
+    {
+        if (legal is null)
+        {
+            return SetupError.InvalidLegalInformation;
+        }
+
+        if (!signUp.IsAllowed())
+        {
+            return SetupError.InvalidSignUpSettings;
+        }
+
+        return signUp.FitsTo(legal) ? SetupError.None : SetupError.LegalInformationIncomplete;
+    }
+
     private SetupError CheckNames(string setupCode, string nodeName, string username)
     {
         SetupError error = CheckCode(setupCode);
@@ -200,9 +212,10 @@ internal sealed class NodeSetup : IDisposable
             return SetupError.InvalidRecoveryPassword;
         }
 
-        if (request.Legal.Tidy() is null)
+        error = CheckSignUp(request.Legal.Tidy(), request.SignUp);
+        if (error != SetupError.None)
         {
-            return SetupError.InvalidLegalInformation;
+            return error;
         }
 
         return _confirmedStep is null ? SetupError.WrongAuthenticatorCode : SetupError.None;
@@ -214,12 +227,13 @@ internal sealed class NodeSetup : IDisposable
     {
         // Everything that can fail comes before the account, because the account closes the setup.
         byte[] recoveryFile = _keys.CreateRecoveryFile(request.RecoveryPassword, _time);
-        OneTimeCode[] backupCodes = [.. Enumerable.Range(0, BackupCodeCount).Select(_ => OneTimeCode.Create())];
+        OneTimeCode[] backupCodes = BackupCodes.Create();
         string nodeName = NodeName.Tidy(request.NodeName)!;
         await _database.WriteAsync(
             connection => NodeSettingsTable.Write(connection, NodeSettingsTable.DisplayName, nodeName),
             cancellationToken);
         await _legalPage.SaveAsync(request.Legal.Tidy()!, cancellationToken);
+        await _signUpPolicy.SaveAsync(request.SignUp, cancellationToken);
 
         var account = new NewAccount(
             request.Username,
@@ -238,7 +252,7 @@ internal sealed class NodeSetup : IDisposable
         _authenticator!.Dispose();
         _authenticator = null;
 
-        string[] revealedCodes = [.. backupCodes.Select(code => code.Reveal())];
-        return (SetupError.None, new CompletedSetup(revealedCodes, Encoding.UTF8.GetString(recoveryFile)));
+        string recoveryFileText = Encoding.UTF8.GetString(recoveryFile);
+        return (SetupError.None, new CompletedSetup(BackupCodes.Reveal(backupCodes), recoveryFileText));
     }
 }

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Set up your Tavrn Node</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/steps.js" defer></script>
 <script src="setup.js" defer></script>
 </head>
 <body>
@@ -15,7 +16,7 @@
 <p class="error" id="error" role="alert" hidden></p>
 
 <form id="step-code" hidden>
-  <p class="hint">Step 1 of 5</p>
+  <p class="hint">Step 1 of 6</p>
   <h2>Setup code</h2>
   <p>It proves that this Node is yours. The Node shows it in its console and writes it to the file
     <code>setup-code.txt</code> in its data folder.</p>
@@ -27,7 +28,7 @@
 </form>
 
 <form id="step-account" hidden>
-  <p class="hint">Step 2 of 5</p>
+  <p class="hint">Step 2 of 6</p>
   <h2>Your Node and your account</h2>
   <label for="node-name">Name of the Node</label>
   <input id="node-name" required maxlength="64" autocomplete="off" aria-describedby="node-name-hint">
@@ -46,7 +47,7 @@
 </form>
 
 <form id="step-authenticator" hidden>
-  <p class="hint">Step 3 of 5</p>
+  <p class="hint">Step 3 of 6</p>
   <h2>Second factor</h2>
   <p>Scan this code with an authenticator app on your phone. Every such app works.</p>
   <img class="qr-code" id="qr-code" alt="QR code for your authenticator app">
@@ -58,7 +59,7 @@
 </form>
 
 <form id="step-legal" hidden>
-  <p class="hint">Step 4 of 5</p>
+  <p class="hint">Step 4 of 6</p>
   <h2>Legal information</h2>
   <p>Every Node has a public page at <code>/legal</code> with your contact, a privacy notice and your rules. You can
     leave fields empty for now, but people can only sign up by themselves once the page is complete.</p>
@@ -87,8 +88,31 @@ Whoever breaks these rules can lose access to the Node.</textarea>
   <button type="button" class="secondary" data-back="step-authenticator">Back</button>
 </form>
 
+<form id="step-sign-up" hidden>
+  <p class="hint">Step 5 of 6</p>
+  <h2>New accounts</h2>
+  <fieldset>
+    <legend>How do people get an account on this Node?</legend>
+    <label class="check"><input type="radio" name="sign-up-mode" id="mode-invite-only" value="inviteOnly" checked>
+      <span>By invitation. You send each person a link.</span></label>
+    <label class="check"><input type="radio" name="sign-up-mode" value="adminCreated">
+      <span>You create every account. You choose the username, and the person sets the password.</span></label>
+    <label class="check"><input type="radio" name="sign-up-mode" id="mode-open" value="open">
+      <span>Open sign-up. Everyone who can reach the Node can get an account.</span></label>
+  </fieldset>
+  <p class="hint" id="open-unavailable">Open sign-up needs complete legal information. Go back to fill it in.</p>
+  <label class="check" id="approval" hidden><input type="checkbox" id="needs-approval">
+    <span>I approve each new account before it can be used.</span></label>
+  <label for="minimum-age">Minimum age in years</label>
+  <input id="minimum-age" type="number" required min="1" max="99" value="16" aria-describedby="minimum-age-hint">
+  <p class="hint" id="minimum-age-hint">New users confirm that they are old enough. Nobody checks it. This is not legal
+    advice.</p>
+  <button>Continue</button>
+  <button type="button" class="secondary" data-back="step-legal">Back</button>
+</form>
+
 <form id="step-recovery" hidden>
-  <p class="hint">Step 5 of 5</p>
+  <p class="hint">Step 6 of 6</p>
   <h2>Recovery file</h2>
   <p>If this machine is ever lost, only the recovery file brings your Node and its backups back. It is protected by its
     own password.</p>
@@ -100,7 +124,7 @@ Whoever breaks these rules can lose access to the Node.</textarea>
   <label for="recovery-password-again">Password again</label>
   <input id="recovery-password-again" type="password" required maxlength="256" autocomplete="off">
   <button>Finish setup</button>
-  <button type="button" class="secondary" data-back="step-legal">Back</button>
+  <button type="button" class="secondary" data-back="step-sign-up">Back</button>
 </form>
 
 <form id="step-save" hidden>
