@@ -65,11 +65,33 @@
     <button>Use the new app</button>
   </form>
 </section>
+
+<section>
+  <h2>Email address</h2>
+  <p>It is optional. If you lose your login and the operator resets it, the Node can send you the link for a new
+    one.</p>
+  <p id="email-shown" hidden>Your address: <strong id="email"></strong></p>
+  <p id="email-unavailable" hidden>This Node cannot send emails, so you cannot add an address at the moment.</p>
+  <div id="remove-email"></div>
+  <form id="add-email" hidden>
+    <label for="new-email">New email address</label>
+    <input id="new-email" type="email" required maxlength="254" autocomplete="email">
+    <button>Send code</button>
+  </form>
+  <form id="confirm-email" hidden>
+    <label for="email-code">Code from the email</label>
+    <input id="email-code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"
+      aria-describedby="email-code-hint">
+    <p class="hint" id="email-code-hint">It works for 30 minutes. Look in your spam folder too.</p>
+    <button>Save address</button>
+  </form>
+</section>
 </div>
 
 <dialog id="confirm">
   <form method="dialog">
     <h2>Confirm it is you</h2>
+    <p id="confirm-text"></p>
     <label for="confirm-code">Current code of your authenticator app</label>
     <input id="confirm-code" maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
       aria-describedby="confirm-hint">

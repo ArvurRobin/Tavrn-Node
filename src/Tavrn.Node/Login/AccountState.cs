@@ -6,6 +6,8 @@ namespace Tavrn.Node.Login;
 /// <param name="Username">Their name on the Node.</param>
 /// <param name="NodeName">The display name of the Node.</param>
 /// <param name="IsNodeAdmin">Whether they can open the page for Node Admins.</param>
+/// <param name="Email">Their confirmed email address, or nothing.</param>
+/// <param name="CanAddEmail">Whether the Node can send emails, which confirming an address needs.</param>
 /// <param name="BackupCodeCount">How many unused backup codes are left.</param>
 /// <param name="CurrentSessionId">The session that asks.</param>
 /// <param name="Sessions">All devices on which they are logged in.</param>
@@ -13,6 +15,8 @@ internal sealed record AccountState(
     string Username,
     string NodeName,
     bool IsNodeAdmin,
+    string? Email,
+    bool CanAddEmail,
     long BackupCodeCount,
     long CurrentSessionId,
     IReadOnlyList<SessionInfo> Sessions);

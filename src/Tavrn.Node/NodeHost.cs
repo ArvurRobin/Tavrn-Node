@@ -17,6 +17,8 @@ using Tavrn.Node.Administration;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
+using Tavrn.Node.Mail;
+using Tavrn.Node.Reset;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
 using Tavrn.Node.Web;
@@ -95,6 +97,7 @@ internal static class NodeHost
         builder.Services.AddSingleton<PasswordHasher>();
         builder.Services.AddSingleton<IAccounts, AccountService>();
         builder.Services.AddHostedService<ExpiredEntryCleaner>();
+        builder.Services.AddSingleton<NodeMail>();
         builder.Services.AddSingleton<LegalPage>();
         builder.Services.AddSingleton<SignUpPolicy>();
         builder.Services.AddSingleton<AuthenticatorTicket>();
@@ -103,8 +106,13 @@ internal static class NodeHost
         builder.Services.AddSingleton<Sessions>();
         builder.Services.AddSingleton<NodeLogin>();
         builder.Services.AddSingleton<OwnAccount>();
+        builder.Services.AddSingleton<OwnEmail>();
+        builder.Services.AddSingleton<LoginReset>();
         builder.Services.AddSingleton<ApiGate>();
         builder.Services.AddSingleton<AccountAdministration>();
+        builder.Services.AddSingleton<AccountCare>();
+        builder.Services.AddSingleton<PersonalLinks>();
+        builder.Services.AddSingleton<MailAdministration>();
         builder.Services.AddSingleton<NodeAdministration>();
         builder.Services.AddSingleton<ConnectionRule>();
         builder.Services.AddSingleton<SetupInvitation>();
@@ -128,6 +136,7 @@ internal static class NodeHost
         await setup.LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<LegalPage>().LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<SignUpPolicy>().LoadAsync(cancellationToken);
+        await host.Services.GetRequiredService<NodeMail>().LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<ConnectionRule>().LoadAsync(cancellationToken);
         host.UseWebServer(logger);
 

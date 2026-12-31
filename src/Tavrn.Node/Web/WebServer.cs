@@ -10,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Tavrn.Node.Administration;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
+using Tavrn.Node.Reset;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
 
@@ -56,6 +57,7 @@ internal static class WebServer
         application.MapSetup();
         application.MapSignUp();
         application.MapLogin();
+        application.MapReset();
         application.MapAdministration();
         application.MapLegalPage();
 

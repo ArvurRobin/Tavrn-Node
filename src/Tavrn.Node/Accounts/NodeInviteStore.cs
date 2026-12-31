@@ -6,7 +6,8 @@ namespace Tavrn.Node.Accounts;
 internal static class NodeInviteStore
 {
     private const string AddSql = """
-        INSERT INTO node_invites (code_hash, username, expires_at) VALUES ($codeHash, $username, $expiresAt)
+        INSERT INTO node_invites (code_hash, username, email, expires_at)
+        VALUES ($codeHash, $username, $email, $expiresAt)
         """;
 
     private const string FindSql = """
@@ -19,17 +20,24 @@ internal static class NodeInviteStore
 
     private const string RemoveSql = "DELETE FROM node_invites WHERE code_hash = $codeHash";
     private const string ListSql = """
-        SELECT code_hash, username, expires_at FROM node_invites WHERE expires_at > $now ORDER BY expires_at LIMIT $most
+        SELECT code_hash, username, email, expires_at FROM node_invites
+        WHERE expires_at > $now ORDER BY expires_at LIMIT $most
         """;
 
     private const string RemoveExpiredSql = "DELETE FROM node_invites WHERE expires_at <= $now";
 
-    public static void Add(SqliteConnection connection, byte[] codeHash, string? username, long expiresAt)
+    public static void Add(
+        SqliteConnection connection,
+        byte[] codeHash,
+        string? username,
+        string? email,
+        long expiresAt)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = AddSql;
         command.Parameters.AddWithValue("$codeHash", codeHash);
         command.Parameters.AddWithValue("$username", (object?)username ?? DBNull.Value);
+        command.Parameters.AddWithValue("$email", (object?)email ?? DBNull.Value);
         command.Parameters.AddWithValue("$expiresAt", expiresAt);
         command.ExecuteNonQuery();
     }
@@ -71,7 +79,8 @@ internal static class NodeInviteStore
         while (reader.Read())
         {
             string? username = reader.IsDBNull(1) ? null : reader.GetString(1);
-            invites.Add(new OpenInvite(reader.GetFieldValue<byte[]>(0), username, reader.GetInt64(2)));
+            string? email = reader.IsDBNull(2) ? null : reader.GetString(2);
+            invites.Add(new OpenInvite(reader.GetFieldValue<byte[]>(0), username, email, reader.GetInt64(3)));
         }
 
         return invites;

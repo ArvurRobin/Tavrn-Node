@@ -1,9 +1,11 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging.Abstractions;
 using OtpNet;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
+using Tavrn.Node.Mail;
 using Tavrn.Testing;
 using Xunit;
 
@@ -33,6 +35,10 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public AccountAdministration Administration { get; private set; } = null!;
 
+    public AccountCare Care { get; private set; } = null!;
+
+    public NodeMail Mail { get; private set; } = null!;
+
     public SecondFactor SecondFactor { get; private set; } = null!;
 
     public Sessions Sessions { get; private set; } = null!;
@@ -50,6 +56,8 @@ internal sealed class TestAccounts : IAsyncDisposable
         Administration = new AccountAdministration(_database, Clock);
         SecondFactor = new SecondFactor(_database, _keys, Clock);
         Sessions = new Sessions(_database, Clock);
+        Care = new AccountCare(_database, SecondFactor, Clock);
+        Mail = new NodeMail(_database, _keys, Clock, NullLogger<NodeMail>.Instance);
     }
 
     public NewAccount NewAccount(string username)
@@ -70,6 +78,66 @@ internal sealed class TestAccounts : IAsyncDisposable
         return ShowCode();
     }
 
+    /// <summary>Creates an account that can be used at once.</summary>
+    public async Task<AccountId> SignUpAsync(string username, CancellationToken cancellationToken)
+    {
+        await Accounts.SignUpAsync(NewAccount(username), isWaiting: false, cancellationToken);
+        return await FindIdAsync(username, cancellationToken);
+    }
+
+    /// <summary>Creates the first Node Admin of the Node.</summary>
+    public async Task<AccountId> CreateNodeAdminAsync(string username, CancellationToken cancellationToken)
+    {
+        Assert.True(await Accounts.TryCreateFirstNodeAdminAsync(NewAccount(username), cancellationToken));
+        return await FindIdAsync(username, cancellationToken);
+    }
+
+    /// <summary>Logs an account in without a password, and returns its session.</summary>
+    public async Task<Session> StartSessionAsync(AccountId account, CancellationToken cancellationToken)
+    {
+        SessionKey key = await Database.WriteAsync(
+            connection => Sessions.Start(connection, account, "Test"),
+            cancellationToken);
+        return (await Sessions.FindAsync(key, cancellationToken)).Session!;
+    }
+
+    /// <summary>Lets the Node send emails through a mail server on this machine.</summary>
+    public async Task SetUpMailAsync(
+        int port,
+        string username,
+        string password,
+        MailEncryption encryption,
+        CancellationToken cancellationToken)
+    {
+        var settings = new MailSettings(
+            "localhost",
+            port,
+            encryption,
+            username,
+            "node@example.org",
+            "https://chat.example.org");
+        await Database.WriteAsync(
+            connection =>
+            {
+                Mail.Write(connection, settings, password);
+                return true;
+            },
+            cancellationToken);
+        await Mail.LoadAsync(cancellationToken);
+    }
+
+    public async Task<int> RunAsync(string sql, CancellationToken cancellationToken)
+    {
+        return await Database.WriteAsync(Run, cancellationToken);
+
+        int Run(SqliteConnection connection)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = sql;
+            return command.ExecuteNonQuery();
+        }
+    }
+
     public async Task<AccountId> FindIdAsync(string username, CancellationToken cancellationToken)
     {
         // Only names from tests, so they can be part of the text.
@@ -86,6 +154,23 @@ internal sealed class TestAccounts : IAsyncDisposable
             using SqliteCommand command = connection.CreateCommand();
             command.CommandText = sql;
             return command.ExecuteScalar()!;
+        }
+    }
+
+    /// <summary>Returns how SQLite would run the query, for example whether it uses an index.</summary>
+    public async Task<string> ExplainAsync(string sql, CancellationToken cancellationToken)
+    {
+        return await Database.ReadAsync(Explain, cancellationToken);
+
+        string Explain(SqliteConnection connection)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            command.Parameters.AddWithValue("$word", "");
+            command.Parameters.AddWithValue("$most", 1);
+            using SqliteDataReader reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            return reader.GetString(3);
         }
     }
 

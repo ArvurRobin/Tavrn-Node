@@ -4,4 +4,5 @@ namespace Tavrn.Node.Accounts;
 /// <param name="Id">The account.</param>
 /// <param name="PasswordHash">Never the password itself.</param>
 /// <param name="IsWaiting">Whether a Node Admin still has to approve the account.</param>
-internal sealed record LoginRow(AccountId Id, byte[] PasswordHash, bool IsWaiting);
+/// <param name="SuspensionReason">Nothing unless a Node Admin has suspended the account.</param>
+internal sealed record LoginRow(AccountId Id, byte[] PasswordHash, bool IsWaiting, string? SuspensionReason);

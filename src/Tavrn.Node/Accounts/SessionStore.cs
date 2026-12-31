@@ -25,6 +25,7 @@ internal static class SessionStore
     private const string SetLastUsedSql = "UPDATE sessions SET last_used_at = $now WHERE session_id = $sessionId";
     private const string RemoveSql = "DELETE FROM sessions WHERE session_id = $sessionId AND account_id = $id";
     private const string RemoveOthersSql = "DELETE FROM sessions WHERE account_id = $id AND session_id <> $sessionId";
+    private const string RemoveAllSql = "DELETE FROM sessions WHERE account_id = $id";
     private const string RemoveUnusedSql = "DELETE FROM sessions WHERE last_used_at <= $earliestUse";
 
     private const string RemoveOldestSql = """
@@ -111,6 +112,15 @@ internal static class SessionStore
     public static int RemoveOthers(SqliteConnection connection, AccountId account, long sessionId)
     {
         return RunFor(connection, RemoveOthersSql, account, sessionId);
+    }
+
+    /// <summary>Logs the account out on all devices.</summary>
+    public static void RemoveAll(SqliteConnection connection, AccountId account)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = RemoveAllSql;
+        command.Parameters.AddWithValue("$id", account.Value);
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Ends the sessions that were unused for the longest time, if there are too many.</summary>

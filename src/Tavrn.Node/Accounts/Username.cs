@@ -17,4 +17,10 @@ internal static class Username
         return username.Length is >= ShortestLength and <= LongestLength
             && !username.AsSpan().ContainsAnyExcept(s_allowed);
     }
+
+    /// <summary>Tells whether a username could begin with this word, which can be empty.</summary>
+    public static bool CanBeginWith(string word)
+    {
+        return word.Length <= LongestLength && !word.AsSpan().ContainsAnyExcept(s_allowed);
+    }
 }

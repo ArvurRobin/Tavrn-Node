@@ -77,6 +77,11 @@
         "resolved": "5.0.0",
         "contentHash": "dDoKi0PnDz31yAyETfRntsLArTlVAVzUzCIvvEDsDsucrl33Dl8pIJG06ePTJTI3tGpeyHS9Cq7Foc/s4EeKcg=="
       },
+      "MimeKit.Core": {
+        "type": "Transitive",
+        "resolved": "5.2.1",
+        "contentHash": "iMtY/O8Y68iLcd7zLmdMDyB/KVzzBpqbkWR9n65j5SykDRZG5zGt+iHDREuIw4wjLgGDauA1N3n9WDN23rlVVQ=="
+      },
       "SQLite": {
         "type": "Transitive",
         "resolved": "3.53.4",
@@ -191,6 +196,7 @@
       "tavrn.node": {
         "type": "Project",
         "dependencies": {
+          "MailKit": "[5.2.1, )",
           "Microsoft.Extensions.Hosting.Systemd": "[11.0.1, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[11.0.1, )",
           "Net.Codecrete.QrCodeGenerator": "[3.2.1, )",
@@ -199,6 +205,15 @@
       },
       "tavrn.testing": {
         "type": "Project"
+      },
+      "MailKit": {
+        "type": "CentralTransitive",
+        "requested": "[5.2.1, )",
+        "resolved": "5.2.1",
+        "contentHash": "z9+SvfkJUUMVZLJNZAFcNX/LXmaVpTui96o0CqNS+4oIh+hU0jlZMqLxpMxoAwwcrYYA6iWZNAmY7ZcAHbY6bQ==",
+        "dependencies": {
+          "MimeKit.Core": "5.2.1"
+        }
       },
       "Microsoft.Data.Sqlite": {
         "type": "CentralTransitive",

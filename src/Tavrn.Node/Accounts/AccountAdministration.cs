@@ -1,10 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Mail;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>What Node Admins do with the accounts of other people. Each action checks who asks for it.</summary>
+/// <summary>
+/// How Node Admins let people in: invitations and approval. Each action checks who asks for it.
+/// </summary>
 internal sealed class AccountAdministration
 {
     /// <summary>An unused invitation is deleted after this time.</summary>
@@ -28,16 +31,23 @@ internal sealed class AccountAdministration
     /// Creates the account under this name. Its owner chooses the password and the second factor with the
     /// invitation, so that nobody else ever knows them. Without a name, the person also chooses the name.
     /// </param>
+    /// <param name="email">Shows Node Admins later for whom it was. This does not send anything.</param>
     /// <param name="cancellationToken">Gives up waiting.</param>
     /// <returns>The code, which cannot be shown again, or the reason why there is none.</returns>
     public async Task<(AccountActionError Error, OneTimeCode? Code)> CreateInviteAsync(
         AccountId nodeAdmin,
         string? username,
+        string? email,
         CancellationToken cancellationToken)
     {
         if (username is not null && !Username.IsAllowed(username))
         {
             return (AccountActionError.InvalidUsername, null);
+        }
+
+        if (email is not null && !EmailAddress.IsAllowed(email))
+        {
+            return (AccountActionError.InvalidEmail, null);
         }
 
         var code = OneTimeCode.Create();
@@ -54,7 +64,7 @@ internal sealed class AccountAdministration
             }
 
             long expiresAt = (now + InviteLifetime).ToUnixTimeMilliseconds();
-            NodeInviteStore.Add(connection, code.Hash(), username, expiresAt);
+            NodeInviteStore.Add(connection, code.Hash(), username, email, expiresAt);
             return AccountActionError.None;
         }
     }

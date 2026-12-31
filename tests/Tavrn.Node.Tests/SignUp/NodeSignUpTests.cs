@@ -228,7 +228,8 @@ public sealed class NodeSignUpTests : IAsyncLifetime
     private async Task<string> InviteAsync(string? username)
     {
         AccountId nodeAdmin = await _test.FindIdAsync("Admin", TestEnd);
-        (_, OneTimeCode? code) = await _test.Administration.CreateInviteAsync(nodeAdmin, username, TestEnd);
+        (_, OneTimeCode? code) =
+            await _test.Administration.CreateInviteAsync(nodeAdmin, username, email: null, TestEnd);
         return code!.Reveal();
     }
 

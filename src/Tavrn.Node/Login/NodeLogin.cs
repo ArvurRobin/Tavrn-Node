@@ -75,20 +75,20 @@ internal sealed class NodeLogin
         LoginRow account,
         CancellationToken cancellationToken)
     {
-        (LoginError error, SessionKey? key) = await _database.WriteAsync(
+        (LoginProblem problem, SessionKey? key) = await _database.WriteAsync(
             connection => Decide(connection, request, account),
             cancellationToken);
 
-        if (error != LoginError.WrongLogin)
+        if (problem.Error != LoginError.WrongLogin)
         {
             _delay.Forget(request.Username);
         }
 
-        return (new LoginProblem(error), key);
+        return (problem, key);
     }
 
     /// <summary>Uses up the code and starts the session within one change.</summary>
-    private (LoginError Error, SessionKey? Key) Decide(
+    private (LoginProblem Problem, SessionKey? Key) Decide(
         SqliteConnection connection,
         LoginRequest request,
         LoginRow account)
@@ -99,17 +99,32 @@ internal sealed class NodeLogin
             || current.Id != account.Id
             || !current.PasswordHash.AsSpan().SequenceEqual(account.PasswordHash))
         {
-            return (LoginError.WrongLogin, null);
+            return (new LoginProblem(LoginError.WrongLogin), null);
         }
 
-        if (current.IsWaiting)
+        LoginProblem obstacle = FindObstacle(current);
+        if (obstacle.Error != LoginError.None)
         {
+            // Only the owner learns about it, so the code has to be right as well.
             bool isRight = _secondFactor.Matches(connection, current.Id, request.Code);
-            return (isRight ? LoginError.WaitingForApproval : LoginError.WrongLogin, null);
+            return (isRight ? obstacle : new LoginProblem(LoginError.WrongLogin), null);
         }
 
         return _secondFactor.TryUse(connection, current.Id, request.Code)
-            ? (LoginError.None, _sessions.Start(connection, current.Id, request.DeviceName))
-            : (LoginError.WrongLogin, null);
+            ? (LoginProblem.None, _sessions.Start(connection, current.Id, request.DeviceName))
+            : (new LoginProblem(LoginError.WrongLogin), null);
+    }
+
+    /// <summary>Returns what a Node Admin has decided against a login, if anything.</summary>
+    private static LoginProblem FindObstacle(LoginRow account)
+    {
+        if (account.IsWaiting)
+        {
+            return new LoginProblem(LoginError.WaitingForApproval);
+        }
+
+        return account.SuspensionReason is null
+            ? LoginProblem.None
+            : new LoginProblem(LoginError.Suspended, Reason: account.SuspensionReason);
     }
 }

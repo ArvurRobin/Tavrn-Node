@@ -1,9 +1,7 @@
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Tavrn.Hosting.Security;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Login;
 using Tavrn.Node.Web;
@@ -17,120 +15,116 @@ internal static class AdministrationEndpoints
 
     public static void MapAdministration(this WebApplication application)
     {
-        ApiGate gate = application.Services.GetRequiredService<ApiGate>();
-        NodeAdministration node = application.Services.GetRequiredService<NodeAdministration>();
-        AccountAdministration accounts = application.Services.GetRequiredService<AccountAdministration>();
+        IServiceProvider services = application.Services;
+        ApiGate gate = services.GetRequiredService<ApiGate>();
 
         RouteGroupBuilder api = application.MapGroup(ApiPath);
+        api.MapNode(gate, services.GetRequiredService<NodeAdministration>());
+        api.MapSignUps(gate, services.GetRequiredService<AccountAdministration>());
+        api.MapAccounts(gate, services.GetRequiredService<AccountCare>());
+        api.MapLinks(gate, services.GetRequiredService<PersonalLinks>());
+        api.MapMail(gate, services.GetRequiredService<MailAdministration>());
+    }
+
+    private static void MapNode(this RouteGroupBuilder api, ApiGate gate, NodeAdministration node)
+    {
         api.MapGet("", gate.ForNodeAdmins(async (context, _) => await JsonExchange.AnswerAsync(
             context,
             await node.ReadAsync(context.RequestAborted),
             AdministrationFormat.Default.AdministrationState)));
-
-        api.MapPost("/invites", gate.ForNodeAdmins((context, session) =>
-            CreateInviteAsync(context, session, accounts)));
-        api.MapPost("/invites/cancel", gate.ForNodeAdmins((context, session) => ChangeAsync(
-            context,
-            AdministrationFormat.Default.CancelInviteRequest,
-            async request => ToError(
-                await accounts.CancelInviteAsync(session.Account, request.Id, context.RequestAborted)))));
-        api.MapPost("/accounts/approve", gate.ForNodeAdmins((context, session) => ChangeAsync(
-            context,
-            AdministrationFormat.Default.WaitingAccountRequest,
-            async request => ToError(await accounts.ApproveAsync(
-                session.Account,
-                new AccountId(request.AccountId),
-                context.RequestAborted)))));
-        api.MapPost("/accounts/refuse", gate.ForNodeAdmins((context, session) => ChangeAsync(
-            context,
-            AdministrationFormat.Default.WaitingAccountRequest,
-            async request => ToError(await accounts.RefuseAsync(
-                session.Account,
-                new AccountId(request.AccountId),
-                context.RequestAborted)))));
-
-        api.MapPost("/sign-up", gate.ForNodeAdmins((context, _) => ChangeAsync(
+        api.MapPost("/sign-up", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.SignUpSettings,
             request => node.SaveSignUpAsync(request, context.RequestAborted))));
-        api.MapPost("/legal", gate.ForNodeAdmins((context, _) => ChangeAsync(
+        api.MapPost("/legal", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.LegalInformation,
             request => node.SaveLegalAsync(request, context.RequestAborted))));
-        api.MapPost("/connections", gate.ForNodeAdmins((context, _) => ChangeAsync(
+        api.MapPost("/connections", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.ConnectionLimitRequest,
             request => node.SaveConnectionLimitAsync(request.ConnectionsPerAddress, context.RequestAborted))));
     }
 
-    private static async Task CreateInviteAsync(
-        HttpContext context,
-        Session session,
-        AccountAdministration accounts)
+    private static void MapSignUps(this RouteGroupBuilder api, ApiGate gate, AccountAdministration accounts)
     {
-        CreateInviteRequest? request =
-            await JsonExchange.ReadAsync(context, AdministrationFormat.Default.CreateInviteRequest);
-        if (request is null)
-        {
-            await RefuseAsync(context, AdministrationError.InvalidRequest);
-            return;
-        }
-
-        (AccountActionError error, OneTimeCode? code) = await accounts.CreateInviteAsync(
-            session.Account,
-            request.Username == "" ? null : request.Username,
-            context.RequestAborted);
-
-        await (code is null
-            ? RefuseAsync(context, ToError(error))
-            : JsonExchange.AnswerAsync(
-                context,
-                new CreatedInvite(code.Reveal()),
-                AdministrationFormat.Default.CreatedInvite));
-    }
-
-    /// <summary>Reads a request, makes the change and answers without content.</summary>
-    private static async Task ChangeAsync<T>(
-        HttpContext context,
-        JsonTypeInfo<T> format,
-        Func<T, Task<AdministrationError>> change)
-        where T : class
-    {
-        T? request = await JsonExchange.ReadAsync(context, format);
-        AdministrationError error = request is null ? AdministrationError.InvalidRequest : await change(request);
-        if (error != AdministrationError.None)
-        {
-            await RefuseAsync(context, error);
-            return;
-        }
-
-        context.Response.StatusCode = StatusCodes.Status204NoContent;
-    }
-
-    private static AdministrationError ToError(AccountActionError error)
-    {
-        return error switch
-        {
-            AccountActionError.None => AdministrationError.None,
-            AccountActionError.NotAllowed => AdministrationError.NotAllowed,
-            AccountActionError.InvalidUsername => AdministrationError.InvalidUsername,
-            AccountActionError.UsernameTaken => AdministrationError.UsernameTaken,
-            _ => AdministrationError.NotFound,
-        };
-    }
-
-    private static Task RefuseAsync(HttpContext context, AdministrationError error)
-    {
-        context.Response.StatusCode = error switch
-        {
-            AdministrationError.NotAllowed => StatusCodes.Status403Forbidden,
-            AdministrationError.NotFound => StatusCodes.Status404NotFound,
-            _ => StatusCodes.Status400BadRequest,
-        };
-
-        return JsonExchange.AnswerAsync(
+        api.MapPost("/invites/cancel", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
             context,
-            new AdministrationRefusal(error),
-            AdministrationFormat.Default.AdministrationRefusal);
+            AdministrationFormat.Default.CancelInviteRequest,
+            async request => AdministrationProblem.From(
+                await accounts.CancelInviteAsync(session.Account, request.Id, context.RequestAborted)))));
+        api.MapPost("/accounts/approve", gate.ForNodeAdmins((context, session) => ChangeAccountAsync(
+            context,
+            account => accounts.ApproveAsync(session.Account, account, context.RequestAborted))));
+        api.MapPost("/accounts/refuse", gate.ForNodeAdmins((context, session) => ChangeAccountAsync(
+            context,
+            account => accounts.RefuseAsync(session.Account, account, context.RequestAborted))));
+    }
+
+    private static void MapAccounts(this RouteGroupBuilder api, ApiGate gate, AccountCare care)
+    {
+        api.MapGet("/accounts", gate.ForNodeAdmins((context, _) => SearchAccountsAsync(context, care)));
+        api.MapPost("/accounts/suspend", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
+            context,
+            AdministrationFormat.Default.SuspendAccountRequest,
+            async request => AdministrationProblem.From(await care.SuspendAsync(
+                session.Account,
+                new AccountId(request.AccountId),
+                request.Reason,
+                context.RequestAborted)))));
+        api.MapPost("/accounts/lift-suspension", gate.ForNodeAdmins((context, session) => ChangeAccountAsync(
+            context,
+            account => care.LiftSuspensionAsync(session.Account, account, context.RequestAborted))));
+    }
+
+    private static void MapLinks(this RouteGroupBuilder api, ApiGate gate, PersonalLinks links)
+    {
+        api.MapPost("/invites", gate.ForNodeAdmins((context, session) => AdministrationAnswer.AnswerAsync(
+            context,
+            AdministrationFormat.Default.CreateInviteRequest,
+            request => links.InviteAsync(session, request, context.RequestAborted),
+            AdministrationFormat.Default.CreatedLink)));
+        api.MapPost("/accounts/reset", gate.ForNodeAdmins((context, session) => AdministrationAnswer.AnswerAsync(
+            context,
+            AdministrationFormat.Default.ResetLoginRequest,
+            request => links.ResetLoginAsync(session, request, context.RequestAborted),
+            AdministrationFormat.Default.CreatedLink)));
+    }
+
+    private static void MapMail(this RouteGroupBuilder api, ApiGate gate, MailAdministration mail)
+    {
+        api.MapPost("/mail", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
+            context,
+            AdministrationFormat.Default.SaveMailRequest,
+            request => mail.SaveAsync(session, request, context.RequestAborted))));
+        api.MapPost("/mail/test", gate.ForNodeAdmins((context, _) => AdministrationAnswer.AnswerAsync(
+            context,
+            AdministrationFormat.Default.TestMailRequest,
+            request => mail.TestAsync(request, context.RequestAborted),
+            AdministrationFormat.Default.TestedMail)));
+        api.MapPost("/mail/remove", gate.ForNodeAdmins(async (context, _) =>
+        {
+            await mail.RemoveAsync(context.RequestAborted);
+            context.Response.StatusCode = StatusCodes.Status204NoContent;
+        }));
+    }
+
+    private static async Task SearchAccountsAsync(HttpContext context, AccountCare care)
+    {
+        (IReadOnlyList<AccountSummary> accounts, bool hasMore) =
+            await care.SearchAsync(context.Request.Query["name"].ToString(), context.RequestAborted);
+        await JsonExchange.AnswerAsync(
+            context,
+            new FoundAccounts(accounts, hasMore),
+            AdministrationFormat.Default.FoundAccounts);
+    }
+
+    /// <summary>For changes that need nothing but the account.</summary>
+    private static Task ChangeAccountAsync(HttpContext context, Func<AccountId, Task<AccountActionError>> change)
+    {
+        return AdministrationAnswer.ChangeAsync(
+            context,
+            AdministrationFormat.Default.AccountRequest,
+            async request => AdministrationProblem.From(await change(new AccountId(request.AccountId))));
     }
 }

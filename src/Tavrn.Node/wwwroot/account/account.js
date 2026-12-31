@@ -16,9 +16,13 @@ const errorTexts =
   authenticatorExpired: "This took too long. Start again and scan the new code. You can delete the old entry in your "
     + "authenticator app.",
   wrongAuthenticatorCode: "The code of the new entry is wrong or too old. Enter the newest one.",
+  invalidEmail: "This is not a valid email address.",
+  emailNotSent: "The Node could not send an email to this address. Check it, or try again later.",
+  wrongEmailCode: "The code from the email is wrong or too old.",
 };
 
 let ticket = null;
+let emailTicket = null;
 
 /** Asks for the second factor and makes the change. Returns null if it was not made. */
 async function change(path, request)
@@ -103,6 +107,49 @@ onSubmit("change-authenticator", async () =>
   }
 });
 
+onSubmit("add-email", async () =>
+{
+  const prepared = await change("account/prepare-email", { email: valueOf("new-email").trim() });
+  if (prepared)
+  {
+    emailTicket = prepared.ticket;
+    byId("email-code").value = "";
+    byId("confirm-email").hidden = false;
+    byId("email-code").focus();
+    showNotice("The code is on its way.");
+  }
+});
+
+onSubmit("confirm-email", async () =>
+{
+  if (await ask("account/email", { ticket: emailTicket, emailCode: valueOf("email-code") }))
+  {
+    emailTicket = null;
+    byId("confirm-email").hidden = true;
+    byId("new-email").value = "";
+    await refresh();
+    showNotice("Your email address is saved.");
+  }
+});
+
+async function removeEmail()
+{
+  if (await change("account/remove-email", {}))
+  {
+    await refresh();
+    showNotice("Your email address is deleted.");
+  }
+}
+
+function showEmail(state)
+{
+  byId("email").textContent = state.email ?? "";
+  byId("email-shown").hidden = !state.email;
+  byId("remove-email").hidden = !state.email;
+  byId("add-email").hidden = !state.canAddEmail;
+  byId("email-unavailable").hidden = state.canAddEmail;
+}
+
 async function logOut()
 {
   if (await ask("logout", {}))
@@ -124,10 +171,12 @@ async function refresh()
   byId("node-admin").hidden = !state.isNodeAdmin;
   byId("backup-code-count").textContent = state.backupCodeCount;
   showSessions(state);
+  showEmail(state);
   byId("account").hidden = false;
 }
 
 byId("log-out").append(createButton("Log out", logOut));
+byId("remove-email").append(createButton("Delete address", removeEmail));
 byId("end-others").append(createButton("Log out all other devices", () => endSessions(null)));
 byId("replace-backup-codes").append(createButton("Create new backup codes", replaceBackupCodes));
 byId("prepare-authenticator").append(createButton("Set up a new authenticator app", prepareAuthenticator));

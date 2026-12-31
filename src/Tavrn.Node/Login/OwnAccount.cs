@@ -2,6 +2,7 @@ using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
+using Tavrn.Node.Mail;
 using Tavrn.Node.Storage;
 
 namespace Tavrn.Node.Login;
@@ -18,6 +19,7 @@ internal sealed class OwnAccount
     private readonly Sessions _sessions;
     private readonly AuthenticatorTicket _ticket;
     private readonly AuthenticatorSafe _safe;
+    private readonly NodeMail _mail;
     private readonly TimeProvider _time;
 
     public OwnAccount(
@@ -27,6 +29,7 @@ internal sealed class OwnAccount
         Sessions sessions,
         AuthenticatorTicket ticket,
         NodeKeys keys,
+        NodeMail mail,
         TimeProvider time)
     {
         _database = database;
@@ -35,14 +38,16 @@ internal sealed class OwnAccount
         _sessions = sessions;
         _ticket = ticket;
         _safe = new AuthenticatorSafe(keys);
+        _mail = mail;
         _time = time;
     }
 
     public async Task<AccountState> ReadAsync(Session session, CancellationToken cancellationToken)
     {
-        (string nodeName, long backupCodes) = await _database.ReadAsync(
+        (string nodeName, string? email, long backupCodes) = await _database.ReadAsync(
             connection => (
                 NodeSettingsTable.ReadDisplayName(connection),
+                AccountEmailStore.Read(connection, session.Account),
                 AccountStore.CountBackupCodes(connection, session.Account)),
             cancellationToken);
 
@@ -50,6 +55,8 @@ internal sealed class OwnAccount
             session.Username,
             nodeName,
             session.IsNodeAdmin,
+            email,
+            _mail.Settings is not null,
             backupCodes,
             session.Id,
             await _sessions.ListAsync(session.Account, cancellationToken));

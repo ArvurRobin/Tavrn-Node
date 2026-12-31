@@ -1,5 +1,6 @@
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Legal;
+using Tavrn.Node.Mail;
 using Tavrn.Node.SignUp;
 using Tavrn.Node.Web;
 
@@ -11,17 +12,20 @@ internal sealed class NodeAdministration
     private readonly AccountAdministration _accounts;
     private readonly SignUpPolicy _signUp;
     private readonly LegalPage _legalPage;
+    private readonly NodeMail _mail;
     private readonly ConnectionRule _connections;
 
     public NodeAdministration(
         AccountAdministration accounts,
         SignUpPolicy signUp,
         LegalPage legalPage,
+        NodeMail mail,
         ConnectionRule connections)
     {
         _accounts = accounts;
         _signUp = signUp;
         _legalPage = legalPage;
+        _mail = mail;
         _connections = connections;
     }
 
@@ -32,6 +36,7 @@ internal sealed class NodeAdministration
             await _accounts.ListInvitesAsync(cancellationToken),
             _signUp.Current,
             _legalPage.Information,
+            _mail.Settings,
             _connections.MostPerAddress);
     }
 

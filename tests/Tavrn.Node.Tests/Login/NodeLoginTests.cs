@@ -106,6 +106,25 @@ public sealed class NodeLoginTests : IAsyncLifetime
         Assert.Equal(0L, await _test.ReadAsync("SELECT COUNT(*) FROM sessions", TestEnd));
     }
 
+    [Fact]
+    public async Task LogIn_WhileSuspended_ShowsTheReasonOnlyToTheOwnerAndKeepsTheCode()
+    {
+        AccountId admin = await _test.FindIdAsync("Admin", TestEnd);
+        AccountId anna = await _test.FindIdAsync("anna", TestEnd);
+        await _test.Care.SuspendAsync(admin, anna, "Spam", TestEnd);
+        string code = _test.BackupCodes[0].Reveal();
+
+        Assert.Equal(LoginError.WrongLogin, await TryLogInAsync("anna", "wrong horse battery", code));
+        Assert.Equal(LoginError.WrongLogin, await TryLogInAsync("anna", TestAccounts.Password, "000000"));
+        LoginRequest request = CreateRequest("anna", TestAccounts.Password, code);
+        (LoginProblem problem, SessionKey? key) = await _login!.LogInAsync(request, s_address, TestEnd);
+        Assert.Equal(new LoginProblem(LoginError.Suspended, Reason: "Spam"), problem);
+        Assert.Null(key);
+
+        await _test.Care.LiftSuspensionAsync(admin, anna, TestEnd);
+        await LogInAsync("anna", code);
+    }
+
     [Theory]
     [InlineData("anna")]
     [InlineData("nobody")]

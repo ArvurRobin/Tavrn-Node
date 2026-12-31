@@ -38,4 +38,30 @@ internal enum AdministrationError
 
     [JsonStringEnumMemberName("invalidConnectionLimit")]
     InvalidConnectionLimit,
+
+    [JsonStringEnumMemberName("invalidEmail")]
+    InvalidEmail,
+
+    [JsonStringEnumMemberName("invalidMailSettings")]
+    InvalidMailSettings,
+
+    /// <summary>The stored password only belongs to the mail server and username that were saved with it.</summary>
+    [JsonStringEnumMemberName("mailPasswordNeeded")]
+    MailPasswordNeeded,
+
+    /// <summary>Suspending an account needs a reason, which must not be too long.</summary>
+    [JsonStringEnumMemberName("invalidReason")]
+    InvalidReason,
+
+    /// <summary>Node Admins cannot suspend or reset themselves.</summary>
+    [JsonStringEnumMemberName("ownAccount")]
+    OwnAccount,
+
+    /// <summary>The code that should confirm the change is wrong or was used before.</summary>
+    [JsonStringEnumMemberName("wrongCode")]
+    WrongCode,
+
+    /// <summary>The next try is only possible after a waiting time.</summary>
+    [JsonStringEnumMemberName("tooManyTries")]
+    TooManyTries,
 }

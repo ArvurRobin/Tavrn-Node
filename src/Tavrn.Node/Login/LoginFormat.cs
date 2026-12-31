@@ -23,4 +23,8 @@ namespace Tavrn.Node.Login;
 [JsonSerializable(typeof(NewBackupCodes))]
 [JsonSerializable(typeof(NewAuthenticator))]
 [JsonSerializable(typeof(ChangeAuthenticatorRequest))]
+[JsonSerializable(typeof(AddEmailRequest))]
+[JsonSerializable(typeof(PreparedEmail))]
+[JsonSerializable(typeof(ConfirmEmailRequest))]
+[JsonSerializable(typeof(RemoveEmailRequest))]
 internal sealed partial class LoginFormat : JsonSerializerContext;

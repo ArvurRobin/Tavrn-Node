@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
+using Tavrn.Node.Tests.Mail;
 using Xunit;
 
 namespace Tavrn.Node.Tests.Login;
@@ -8,6 +9,23 @@ namespace Tavrn.Node.Tests.Login;
 /// <summary>Uses the REST API of the finished program, the way the pages and apps do.</summary>
 public sealed class RestApiTests : IAsyncLifetime
 {
+    private static readonly string[] s_adminPaths =
+    [
+        "invites",
+        "invites/cancel",
+        "accounts/approve",
+        "accounts/refuse",
+        "accounts/suspend",
+        "accounts/lift-suspension",
+        "accounts/reset",
+        "sign-up",
+        "legal",
+        "connections",
+        "mail",
+        "mail/test",
+        "mail/remove",
+    ];
+
     private readonly RunningNode _node = new();
     private string[] _backupCodes = [];
 
@@ -82,6 +100,9 @@ public sealed class RestApiTests : IAsyncLifetime
     [InlineData("POST", "/api/account/backup-codes")]
     [InlineData("POST", "/api/account/prepare-authenticator")]
     [InlineData("POST", "/api/account/authenticator")]
+    [InlineData("POST", "/api/account/prepare-email")]
+    [InlineData("POST", "/api/account/email")]
+    [InlineData("POST", "/api/account/remove-email")]
     [InlineData("GET", "/api/admin")]
     public async Task Everything_WithoutLogin_IsRefused(string method, string path)
     {
@@ -107,8 +128,8 @@ public sealed class RestApiTests : IAsyncLifetime
         string user = await LogInAppAsync("anna", codes[0]);
         Assert.Equal(HttpStatusCode.OK, await SendForStatusAsync("GET", "/api/account", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin", user));
-        foreach (string path in (string[])
-            ["invites", "invites/cancel", "accounts/approve", "accounts/refuse", "sign-up", "legal", "connections"])
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/accounts", user));
+        foreach (string path in s_adminPaths)
         {
             Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("POST", $"/api/admin/{path}", user));
         }
@@ -163,12 +184,121 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, throughProxy.StatusCode);
     }
 
-    private async Task<HttpResponseMessage> LogInAsync(string username, string code, bool isBrowser)
+    [Fact]
+    public async Task SuspendedPerson_IsLoggedOutAndReadsTheReason()
+    {
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        (string[] codes, long anna) = await SignUpAndApproveAsync("anna", admin);
+        string user = await LogInAppAsync("anna", codes[0]);
+
+        var suspension = new JsonObject { ["accountId"] = anna, ["reason"] = "Spam in the lobby" };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/admin/accounts/suspend", admin, suspension));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendForStatusAsync("GET", "/api/account", user));
+        using HttpResponseMessage login = await LogInAsync("anna", codes[1], isBrowser: false);
+        Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
+        Assert.Equal("Spam in the lobby", (string)(await ReadAsync(login))["reason"]!);
+        Assert.DoesNotContain("lobby", _node.ReadLog(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LostLogin_IsResetWithALinkFromAnEmail()
+    {
+        await using var mailServer = new TestMailServer();
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        (string[] codes, long anna) = await SignUpAndApproveAsync("anna", admin);
+        string user = await LogInAppAsync("anna", codes[0]);
+
+        JsonObject mail = CreateMailSettings(mailServer.Port, _backupCodes[1]);
+        Assert.Equal(HttpStatusCode.NoContent, await SendForStatusAsync("POST", "/api/admin/mail", admin, mail));
+
+        // Anna confirms her address with the code from the first email.
+        var address = new JsonObject { ["email"] = "anna@example.org", ["code"] = codes[1] };
+        using HttpResponseMessage prepared = await SendAsync("POST", "/api/account/prepare-email", user, address);
+        var confirmation = new JsonObject
+        {
+            ["ticket"] = (string)(await ReadAsync(prepared))["ticket"]!,
+            ["emailCode"] = mailServer.FindCode(),
+        };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/account/email", user, confirmation));
+
+        // The Node Admin resets her login, and the link goes to her only.
+        var reset = new JsonObject { ["accountId"] = anna, ["code"] = _backupCodes[2] };
+        using HttpResponseMessage resetAnswer = await SendAsync("POST", "/api/admin/accounts/reset", admin, reset);
+        Assert.Equal("""{"code":null,"mail":"sent"}""", await resetAnswer.Content.ReadAsStringAsync(TestEnd));
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendForStatusAsync("GET", "/api/account", user));
+        Assert.Contains("https://chat.example.org/reset/#code=", mailServer.Messages[^1], StringComparison.Ordinal);
+
+        string[] newCodes = await _node.ChooseNewLoginAsync(mailServer.FindCode(), "a completely new one", TestEnd);
+
+        using HttpResponseMessage oldLogin = await LogInAsync("anna", codes[2], isBrowser: false);
+        Assert.Equal(HttpStatusCode.Unauthorized, oldLogin.StatusCode);
+        using HttpResponseMessage newLogin =
+            await LogInAsync("anna", newCodes[0], isBrowser: false, "a completely new one");
+        Assert.Equal(HttpStatusCode.OK, newLogin.StatusCode);
+        Assert.DoesNotContain("example.org", _node.ReadLog(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Invitation_WhoseEmailCannotBeSent_ShowsTheLinkToTheNodeAdmin()
+    {
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        var request = new JsonObject { ["username"] = "", ["email"] = "anna@example.org" };
+
+        using HttpResponseMessage response = await SendAsync("POST", "/api/admin/invites", admin, request);
+
+        JsonNode link = await ReadAsync(response);
+        Assert.Equal("notSetUp", (string)link["mail"]!);
+        Assert.Equal(19, ((string)link["code"]!).Length);
+    }
+
+    private static JsonObject CreateMailSettings(int port, string code)
+    {
+        return new JsonObject
+        {
+            ["settings"] = new JsonObject
+            {
+                ["host"] = "127.0.0.1",
+                ["port"] = port,
+                ["encryption"] = "none",
+                ["username"] = TestMailServer.Username,
+                ["sender"] = "node@example.org",
+                ["nodeAddress"] = "https://chat.example.org",
+            },
+            ["password"] = TestMailServer.Password,
+            ["code"] = code,
+        };
+    }
+
+    private static async Task<JsonNode> ReadAsync(HttpResponseMessage response)
+    {
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(TestEnd))!;
+    }
+
+    private async Task<(string[] BackupCodes, long AccountId)> SignUpAndApproveAsync(string username, string admin)
+    {
+        string[] codes = await _node.SignUpAsync(username, TestEnd);
+        using HttpResponseMessage page = await SendAsync("GET", "/api/admin", admin);
+        long account = (long)(await ReadAsync(page))["waitingAccounts"]![0]!["accountId"]!;
+        var approval = new JsonObject { ["accountId"] = account };
+        await SendForStatusAsync("POST", "/api/admin/accounts/approve", admin, approval);
+        return (codes, account);
+    }
+
+    private async Task<HttpResponseMessage> LogInAsync(
+        string username,
+        string code,
+        bool isBrowser,
+        string password = RunningNode.Password)
     {
         var request = new JsonObject
         {
             ["username"] = username,
-            ["password"] = RunningNode.Password,
+            ["password"] = password,
             ["code"] = code,
             ["deviceName"] = "Test",
             ["isBrowser"] = isBrowser,

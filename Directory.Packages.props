@@ -9,6 +9,8 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="11.0.1" />
     <!-- MIT, needs no other library. Draws the QR code for authenticator apps. -->
     <PackageVersion Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
+    <!-- MIT, brings MimeKit.Core (MIT) by the same author. Sends emails through the mail server of the Node Admin. -->
+    <PackageVersion Include="MailKit" Version="5.2.1" />
   </ItemGroup>
 
 </Project>

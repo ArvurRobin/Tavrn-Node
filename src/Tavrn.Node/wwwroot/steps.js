@@ -76,7 +76,9 @@ async function ask(path, request)
     }
 
     const text = errorTexts[answer.error] ?? errorTexts.invalidRequest;
-    showError(text.replace("{wait}", describeWait(answer.waitSeconds)));
+    showError(text
+      .replace("{wait}", () => describeWait(answer.waitSeconds))
+      .replace("{reason}", () => answer.reason));
   }
   catch
   {
@@ -130,22 +132,27 @@ function clearPasswords()
   }
 }
 
-/**
- * Asks for the second factor in a dialog of the page, before a sensitive change. Returns null if the person cancels.
- */
-function askForCode()
+/** Opens a dialog of the page with one field, and returns what was entered. Returns null if the person cancels. */
+function askInDialog(dialogId, fieldId)
 {
-  const dialog = byId("confirm");
-  byId("confirm-code").value = "";
+  const dialog = byId(dialogId);
+  byId(fieldId).value = "";
   dialog.returnValue = "";
   dialog.showModal();
   return new Promise((resolve) =>
   {
     dialog.addEventListener(
       "close",
-      () => resolve(dialog.returnValue === "confirmed" ? valueOf("confirm-code") : null),
+      () => resolve(dialog.returnValue === "confirmed" ? valueOf(fieldId) : null),
       { once: true });
   });
+}
+
+/** Asks for the second factor before a sensitive change. The text says what the change does, if that is not clear. */
+function askForCode(text = "")
+{
+  byId("confirm-text").textContent = text;
+  return askInDialog("confirm", "confirm-code");
 }
 
 function showNotice(text)
@@ -167,6 +174,13 @@ function createElement(name, ...content)
   const element = document.createElement(name);
   element.append(...content);
   return element;
+}
+
+/** Fills a list, and shows another element while the list is empty. */
+function showList(listId, emptyId, items)
+{
+  byId(listId).replaceChildren(...items);
+  byId(emptyId).hidden = items.length > 0;
 }
 
 function createButton(text, action)

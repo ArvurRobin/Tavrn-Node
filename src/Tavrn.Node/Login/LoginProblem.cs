@@ -5,7 +5,8 @@ namespace Tavrn.Node.Login;
 /// <summary>The result of a try: no error, or the reason why it was refused.</summary>
 /// <param name="Error">The reason.</param>
 /// <param name="Wait">How long to wait before the next try. Zero unless there were too many.</param>
-internal readonly record struct LoginProblem(LoginError Error, TimeSpan Wait = default)
+/// <param name="Reason">Why a Node Admin has suspended the account. Nothing for every other error.</param>
+internal readonly record struct LoginProblem(LoginError Error, TimeSpan Wait = default, string? Reason = null)
 {
     public static LoginProblem None => new(LoginError.None);
 

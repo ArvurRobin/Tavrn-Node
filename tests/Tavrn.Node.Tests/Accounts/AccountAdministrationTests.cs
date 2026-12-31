@@ -101,9 +101,32 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
         await InviteAsync("Anna");
 
         (AccountActionError actual, OneTimeCode? code) =
-            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, TestEnd);
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, email: null, TestEnd);
 
         Assert.Equal(error, actual);
+        Assert.Null(code);
+    }
+
+    [Fact]
+    public async Task CreateInvite_WithAnEmailAddress_ForgetsItOnceTheInvitationIsUsed()
+    {
+        (_, OneTimeCode? code) =
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username: null, "anna@example.org", TestEnd);
+        Assert.Equal("anna@example.org", Assert.Single(await _test.Administration.ListInvitesAsync(TestEnd)).Email);
+
+        await SignUpAsync("anna", code!);
+
+        Assert.Empty(await _test.Administration.ListInvitesAsync(TestEnd));
+        Assert.Equal(0L, await _test.ReadAsync("SELECT COUNT(email) FROM accounts", TestEnd));
+    }
+
+    [Fact]
+    public async Task CreateInvite_WithAWrongEmailAddress_IsRefused()
+    {
+        (AccountActionError error, OneTimeCode? code) =
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username: null, "anna", TestEnd);
+
+        Assert.Equal(AccountActionError.InvalidEmail, error);
         Assert.Null(code);
     }
 
@@ -149,7 +172,8 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
         AccountId user = await _test.FindIdAsync("anna", TestEnd);
         AccountId waiting = await SignUpAndWaitAsync("bert");
 
-        (AccountActionError error, _) = await _test.Administration.CreateInviteAsync(user, username: null, TestEnd);
+        (AccountActionError error, _) =
+            await _test.Administration.CreateInviteAsync(user, username: null, email: null, TestEnd);
         Assert.Equal(AccountActionError.NotAllowed, error);
         Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.ApproveAsync(user, waiting, TestEnd));
         Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.RefuseAsync(user, waiting, TestEnd));
@@ -190,7 +214,7 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
     private async Task<OneTimeCode> InviteAsync(string? username)
     {
         (AccountActionError error, OneTimeCode? code) =
-            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, TestEnd);
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, email: null, TestEnd);
         Assert.Equal(AccountActionError.None, error);
         return code!;
     }
