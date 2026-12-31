@@ -20,6 +20,9 @@
   <ItemGroup>
     <!-- The numbered schema changes are built into the program, so an update always brings its own. -->
     <EmbeddedResource Include="Database/Changes/*.sql" LogicalName="%(Filename)%(Extension)" />
+
+    <!-- The Node fills in this page itself, so it does not lie with the files for the browser. -->
+    <EmbeddedResource Include="Legal/legal-page.html" LogicalName="legal-page.html" />
   </ItemGroup>
 
   <ItemGroup>

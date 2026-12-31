@@ -31,7 +31,8 @@ label
   margin-top: 1.25rem;
 }
 
-input:not([type="checkbox"])
+input:not([type="checkbox"]),
+textarea
 {
   box-sizing: border-box;
   width: 100%;
@@ -40,6 +41,23 @@ input:not([type="checkbox"])
   border: 1px solid var(--line);
   border-radius: 6px;
   font: inherit;
+}
+
+textarea
+{
+  resize: vertical;
+}
+
+a
+{
+  color: var(--accent);
+}
+
+/* Text of the Node Admin, with the line breaks as entered. */
+.lines
+{
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 button

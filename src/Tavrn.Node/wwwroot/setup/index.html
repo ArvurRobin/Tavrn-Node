@@ -15,7 +15,7 @@
 <p class="error" id="error" role="alert" hidden></p>
 
 <form id="step-code" hidden>
-  <p class="hint">Step 1 of 4</p>
+  <p class="hint">Step 1 of 5</p>
   <h2>Setup code</h2>
   <p>It proves that this Node is yours. The Node shows it in its console and writes it to the file
     <code>setup-code.txt</code> in its data folder.</p>
@@ -27,7 +27,7 @@
 </form>
 
 <form id="step-account" hidden>
-  <p class="hint">Step 2 of 4</p>
+  <p class="hint">Step 2 of 5</p>
   <h2>Your Node and your account</h2>
   <label for="node-name">Name of the Node</label>
   <input id="node-name" required maxlength="64" autocomplete="off" aria-describedby="node-name-hint">
@@ -46,7 +46,7 @@
 </form>
 
 <form id="step-authenticator" hidden>
-  <p class="hint">Step 3 of 4</p>
+  <p class="hint">Step 3 of 5</p>
   <h2>Second factor</h2>
   <p>Scan this code with an authenticator app on your phone. Every such app works.</p>
   <img class="qr-code" id="qr-code" alt="QR code for your authenticator app">
@@ -57,8 +57,38 @@
   <button type="button" class="secondary" data-back="step-account">Back</button>
 </form>
 
+<form id="step-legal" hidden>
+  <p class="hint">Step 4 of 5</p>
+  <h2>Legal information</h2>
+  <p>Every Node has a public page at <code>/legal</code> with your contact, a privacy notice and your rules. You can
+    leave fields empty for now, but people can only sign up by themselves once the page is complete.</p>
+  <div class="box">Everyone who can reach your Node can read this page. In the EU, the operator of a public Node usually
+    has to give a name and an address. This is not legal advice.</div>
+  <label for="operator-name">Your name or the name of your group</label>
+  <input id="operator-name" maxlength="100" autocomplete="name">
+  <label for="postal-address">Postal address</label>
+  <textarea id="postal-address" rows="3" maxlength="500" autocomplete="street-address"></textarea>
+  <label for="email">Email address for questions and complaints</label>
+  <input id="email" type="email" maxlength="254" autocomplete="email">
+  <label for="rules">Rules for everyone on the Node</label>
+  <textarea id="rules" rows="8" maxlength="8000" aria-describedby="rules-hint">
+1. Treat others with respect. No insults, threats or harassment.
+2. Nothing illegal. Do not share content that breaks the law or the rights of others.
+3. Do not share private information about other people without their consent.
+4. No spam, and no attempts to disturb or break the Node.
+
+Whoever breaks these rules can lose access to the Node.</textarea>
+  <p class="hint" id="rules-hint">A suggestion that you can change.</p>
+  <label for="more-privacy">Addition to the privacy notice (optional)</label>
+  <textarea id="more-privacy" rows="3" maxlength="4000" aria-describedby="more-privacy-hint"></textarea>
+  <p class="hint" id="more-privacy-hint">The page already says what the Node stores. If you rent the machine, name the
+    hosting company here.</p>
+  <button>Continue</button>
+  <button type="button" class="secondary" data-back="step-authenticator">Back</button>
+</form>
+
 <form id="step-recovery" hidden>
-  <p class="hint">Step 4 of 4</p>
+  <p class="hint">Step 5 of 5</p>
   <h2>Recovery file</h2>
   <p>If this machine is ever lost, only the recovery file brings your Node and its backups back. It is protected by its
     own password.</p>
@@ -70,7 +100,7 @@
   <label for="recovery-password-again">Password again</label>
   <input id="recovery-password-again" type="password" required maxlength="256" autocomplete="off">
   <button>Finish setup</button>
-  <button type="button" class="secondary" data-back="step-authenticator">Back</button>
+  <button type="button" class="secondary" data-back="step-legal">Back</button>
 </form>
 
 <form id="step-save" hidden>

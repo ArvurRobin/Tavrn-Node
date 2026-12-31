@@ -134,6 +134,30 @@ public sealed class SetupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Complete_WithWrongLegalInformation_IsRefused()
+    {
+        await PrepareAndConfirmAuthenticatorAsync();
+        JsonObject request = Request();
+        request["legal"]!["email"] = "not an address";
+
+        Assert.Equal("invalidLegalInformation", await SendAndFailAsync("complete", request));
+    }
+
+    [Fact]
+    public async Task LegalPage_ShowsWhatWasEnteredInTheSetup_AlsoAfterARestart()
+    {
+        const string Rules = "Be &lt;b&gt;kind&lt;/b&gt;.";
+        Assert.DoesNotContain(Rules, await _browser.GetStringAsync("/legal", TestEnd), StringComparison.Ordinal);
+
+        await PrepareAndConfirmAuthenticatorAsync();
+        await SendAsync("complete", Request());
+        Assert.Contains(Rules, await _browser.GetStringAsync("/legal", TestEnd), StringComparison.Ordinal);
+
+        await RestartAsync();
+        Assert.Contains(Rules, await _browser.GetStringAsync("/legal", TestEnd), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Request_ThatIsNotJson_IsRefused()
     {
         using var asForm = new StringContent(Request().ToJsonString(), Encoding.UTF8, "text/plain");
@@ -156,6 +180,14 @@ public sealed class SetupTests : IAsyncLifetime
             ["password"] = "correct horse battery",
             ["recoveryPassword"] = RecoveryPassword,
             ["authenticatorCode"] = "000000",
+            ["legal"] = new JsonObject
+            {
+                ["operatorName"] = "Example Group",
+                ["postalAddress"] = "",
+                ["email"] = "",
+                ["morePrivacy"] = "",
+                ["rules"] = "Be <b>kind</b>.",
+            },
         };
     }
 

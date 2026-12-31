@@ -1,3 +1,5 @@
+using Tavrn.Node.Legal;
+
 namespace Tavrn.Node.Setup;
 
 /// <summary>Last step: everything together. In between, the Node only keeps the authenticator.</summary>
@@ -6,4 +8,5 @@ internal sealed record CompleteSetupRequest(
     string NodeName,
     string Username,
     string Password,
-    string RecoveryPassword);
+    string RecoveryPassword,
+    LegalInformation Legal);
