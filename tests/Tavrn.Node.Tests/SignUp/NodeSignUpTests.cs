@@ -200,6 +200,14 @@ public sealed class NodeSignUpTests : IAsyncLifetime
     }
 
     [Fact]
+    public void DefaultSettings_AreTheDocumentedOnes()
+    {
+        Assert.Equal(
+            new SignUpSettings(SignUpMode.InviteOnly, NeedsApproval: false, MinimumAge: 13),
+            SignUpSettings.Default);
+    }
+
+    [Fact]
     public async Task Policy_IsReadAgainAfterARestart()
     {
         var chosen = new SignUpSettings(SignUpMode.AdminCreated, NeedsApproval: true, MinimumAge: 18);

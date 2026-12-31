@@ -15,7 +15,7 @@ internal sealed record SignUpSettings(SignUpMode Mode, bool NeedsApproval, int M
 
     /// <summary>Used until the Node Admin chooses. No stranger can sign up with it.</summary>
     public static SignUpSettings Default { get; } =
-        new(SignUpMode.InviteOnly, NeedsApproval: false, MinimumAge: 16);
+        new(SignUpMode.InviteOnly, NeedsApproval: false, MinimumAge: 13);
 
     public bool IsAllowed()
     {
