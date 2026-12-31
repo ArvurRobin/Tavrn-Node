@@ -57,13 +57,18 @@ internal sealed class ApiGate
         context.Response.StatusCode = problem.Error switch
         {
             LoginError.NotLoggedIn or LoginError.WrongLogin => StatusCodes.Status401Unauthorized,
-            LoginError.HttpsNeeded or LoginError.NotAllowed or LoginError.WaitingForApproval =>
-                StatusCodes.Status403Forbidden,
+            LoginError.HttpsNeeded
+                or LoginError.NotAllowed
+                or LoginError.WaitingForApproval
+                or LoginError.Suspended => StatusCodes.Status403Forbidden,
             LoginError.TooManyTries => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };
 
-        var refusal = new LoginRefusal(problem.Error, (int)Math.Ceiling(problem.Wait.TotalSeconds));
+        var refusal = new LoginRefusal(
+            problem.Error,
+            (int)Math.Ceiling(problem.Wait.TotalSeconds),
+            problem.Reason);
         return JsonExchange.AnswerAsync(context, refusal, LoginFormat.Default.LoginRefusal);
     }
 

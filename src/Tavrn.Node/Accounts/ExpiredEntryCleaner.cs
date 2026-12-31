@@ -4,7 +4,7 @@ using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>Deletes expired invitations and sessions once a day, because they can contain personal data.</summary>
+/// <summary>Deletes expired invitations, resets and sessions once a day, as they can contain personal data.</summary>
 internal sealed class ExpiredEntryCleaner : BackgroundService
 {
     private static readonly TimeSpan s_pause = TimeSpan.FromDays(1);
@@ -39,6 +39,7 @@ internal sealed class ExpiredEntryCleaner : BackgroundService
     {
         DateTimeOffset now = _time.GetUtcNow();
         return NodeInviteStore.RemoveExpired(connection, now.ToUnixTimeMilliseconds())
+            + AccountCareStore.RemoveExpiredResets(connection, now.ToUnixTimeMilliseconds())
             + SessionStore.RemoveUnusedSince(connection, Sessions.FindEarliestUse(now));
     }
 }

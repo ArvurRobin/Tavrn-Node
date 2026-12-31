@@ -27,6 +27,7 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
             _test.Administration,
             new SignUpPolicy(_test.Database),
             new LegalPage(_test.Database),
+            _test.Mail,
             new ConnectionRule(_test.Database));
     }
 

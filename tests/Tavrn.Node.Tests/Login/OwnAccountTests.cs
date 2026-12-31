@@ -32,6 +32,7 @@ public sealed class OwnAccountTests : IAsyncLifetime
             _test.Sessions,
             new AuthenticatorTicket(_test.Keys, _test.Clock),
             _test.Keys,
+            _test.Mail,
             _test.Clock);
     }
 

@@ -73,6 +73,23 @@ internal sealed class RunningNode : IDisposable
         return [.. completed["backupCodes"]!.AsArray().Select(code => (string)code!)];
     }
 
+    /// <summary>Sets a new password and authenticator after a reset, and returns the new backup codes.</summary>
+    public async Task<string[]> ChooseNewLoginAsync(
+        string resetCode,
+        string password,
+        CancellationToken cancellationToken)
+    {
+        var request = new JsonObject { ["resetCode"] = resetCode };
+        await SendAsync("/reset/api/start", request, cancellationToken);
+        JsonNode prepared = await SendAsync("/reset/api/authenticator", request, cancellationToken);
+        request["password"] = password;
+        request["ticket"] = (string)prepared["ticket"]!;
+        request["authenticatorCode"] = ComputeCode(prepared["authenticator"]!);
+
+        JsonNode completed = await SendAsync("/reset/api/complete", request, cancellationToken);
+        return [.. completed["backupCodes"]!.AsArray().Select(code => (string)code!)];
+    }
+
     /// <summary>Sends a request that must succeed.</summary>
     public async Task<JsonNode> SendAsync(string path, JsonObject request, CancellationToken cancellationToken)
     {

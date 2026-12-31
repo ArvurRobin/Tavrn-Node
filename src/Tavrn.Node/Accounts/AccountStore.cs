@@ -3,7 +3,10 @@ using Microsoft.Data.Sqlite;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>The only place with SQL for the tables of the accounts.</summary>
+/// <summary>
+/// SQL for the accounts and their logins. <see cref="AccountCareStore"/> and <see cref="AccountEmailStore"/> have the
+/// rest of it.
+/// </summary>
 internal static class AccountStore
 {
     private const int FewestDigits = 7;
@@ -35,14 +38,18 @@ internal static class AccountStore
         DELETE FROM accounts WHERE account_id = $id AND is_waiting = 1 RETURNING account_id;
         """;
 
+    // Only those who can log in. Otherwise two Node Admins who suspend each other at the same moment would both
+    // succeed, and nobody could run the Node any more.
     private const string IsNodeAdminSql = """
-        SELECT EXISTS (SELECT 1 FROM accounts WHERE account_id = $id AND is_node_admin = 1)
+        SELECT EXISTS (
+            SELECT 1 FROM accounts
+            WHERE account_id = $id AND is_node_admin = 1 AND suspended_at IS NULL AND password_hash IS NOT NULL)
         """;
 
     private const string HasUsernameSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $username)";
 
     private const string FindLoginSql = """
-        SELECT account_id, password_hash, is_waiting FROM accounts
+        SELECT account_id, password_hash, is_waiting, suspension_reason FROM accounts
         WHERE username = $username AND password_hash IS NOT NULL
         """;
 
@@ -110,6 +117,7 @@ internal static class AccountStore
         return digits;
     }
 
+    /// <summary>Tells whether this account can run the Node at the moment.</summary>
     public static bool IsNodeAdmin(SqliteConnection connection, AccountId id)
     {
         return IsTrue(connection, IsNodeAdminSql, id);
@@ -187,7 +195,11 @@ internal static class AccountStore
         command.Parameters.AddWithValue("$username", username);
         using SqliteDataReader reader = command.ExecuteReader();
         return reader.Read()
-            ? new LoginRow(new AccountId(reader.GetInt64(0)), reader.GetFieldValue<byte[]>(1), reader.GetInt64(2) == 1)
+            ? new LoginRow(
+                new AccountId(reader.GetInt64(0)),
+                reader.GetFieldValue<byte[]>(1),
+                reader.GetInt64(2) == 1,
+                reader.IsDBNull(3) ? null : reader.GetString(3))
             : null;
     }
 

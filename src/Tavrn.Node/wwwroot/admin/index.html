@@ -25,6 +25,25 @@
 </section>
 
 <section>
+  <h2>Accounts</h2>
+  <form id="search-accounts">
+    <label for="account-name">Username begins with</label>
+    <input id="account-name" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <button>Search</button>
+  </form>
+  <div class="box" id="reset-link-box" hidden>
+    <p>The login of <strong id="reset-username"></strong> is reset. Send this link to the person in a way that nobody
+      else can read. Whoever opens it can take over the account. It works for 3 days, and the Node will not show it
+      again.</p>
+    <p><code id="reset-link"></code></p>
+    <div id="copy-reset"></div>
+  </div>
+  <p id="no-found-accounts">There is no such account.</p>
+  <ul class="entries" id="found-accounts"></ul>
+  <p class="hint" id="more-accounts" hidden>There are more accounts. Enter more of the name to find them.</p>
+</section>
+
+<section>
   <h2>Invitations</h2>
   <p>An invitation is for one person and works for 30 days.</p>
   <form id="create-invite">
@@ -32,6 +51,12 @@
     <input id="invite-username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="off"
       autocapitalize="none" spellcheck="false" aria-describedby="invite-hint">
     <p class="hint" id="invite-hint">Creates the account under this name. Leave it empty to let the person choose.</p>
+    <div id="invite-by-email" hidden>
+      <label for="invite-email">Email address (optional)</label>
+      <input id="invite-email" type="email" maxlength="254" autocomplete="off" aria-describedby="invite-email-hint">
+      <p class="hint" id="invite-email-hint">The Node sends the invitation there. Leave it empty to get a link that you
+        send yourself.</p>
+    </div>
     <button>Create invitation</button>
   </form>
   <div class="box" id="new-invite" hidden>
@@ -66,6 +91,48 @@
 </section>
 
 <section>
+  <h2>Sending emails</h2>
+  <p>Optional. With a mail server, the Node can send invitations and links for a new login. You find the details at your
+    email provider, often under "SMTP". Name the provider in the addition to the privacy notice below.</p>
+  <form id="mail">
+    <label for="mail-host">Mail server</label>
+    <input id="mail-host" required maxlength="255" placeholder="smtp.example.org" autocomplete="off"
+      autocapitalize="none" spellcheck="false">
+    <label for="mail-encryption">Encryption</label>
+    <select id="mail-encryption">
+      <option value="tls">TLS from the start (usually port 465)</option>
+      <option value="startTls">STARTTLS (usually port 587)</option>
+      <option value="none">None, only for a mail server on this machine</option>
+    </select>
+    <label for="mail-port">Port</label>
+    <input id="mail-port" type="number" required min="1" max="65535" value="465">
+    <label for="mail-username">Username at the mail server</label>
+    <input id="mail-username" maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <label for="mail-password">Password at the mail server</label>
+    <input id="mail-password" type="password" maxlength="1000" autocomplete="new-password"
+      aria-describedby="mail-password-hint">
+    <p class="hint" id="mail-password-hint">The Node stores it encrypted and never shows it again. Leave it empty to
+      keep the saved one.</p>
+    <label for="mail-sender">Sender address</label>
+    <input id="mail-sender" type="email" required maxlength="254" autocomplete="off">
+    <label for="node-address">Address of this Node</label>
+    <input id="node-address" type="url" required maxlength="300" autocomplete="off"
+      aria-describedby="node-address-hint">
+    <p class="hint" id="node-address-hint">Links in emails begin with it, so it must be the one that other people use,
+      not "localhost".</p>
+    <button>Save</button>
+  </form>
+  <div id="mail-in-use" hidden>
+    <form id="test-mail">
+      <label for="test-recipient">Send a test email to</label>
+      <input id="test-recipient" type="email" required maxlength="254" autocomplete="off">
+      <button>Send test email</button>
+    </form>
+    <div id="remove-mail"></div>
+  </div>
+</section>
+
+<section>
   <h2>Legal information</h2>
   <p>Everyone who can reach your Node can read the <a href="/legal" target="_blank">legal information page</a>.</p>
   <form id="legal">
@@ -95,6 +162,31 @@
   </form>
 </section>
 </div>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h2>Confirm it is you</h2>
+    <p id="confirm-text"></p>
+    <label for="confirm-code">Current code of your authenticator app</label>
+    <input id="confirm-code" maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+      aria-describedby="confirm-hint">
+    <p class="hint" id="confirm-hint">Or a backup code. Each code works only once.</p>
+    <button value="confirmed">Confirm</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="suspend">
+  <form method="dialog">
+    <h2>Suspend <span id="suspend-username"></span></h2>
+    <p>The account is logged out everywhere and cannot be used until you lift the suspension.</p>
+    <label for="suspend-reason">Reason</label>
+    <textarea id="suspend-reason" rows="4" maxlength="500" aria-describedby="suspend-hint"></textarea>
+    <p class="hint" id="suspend-hint">The person sees it at the next login.</p>
+    <button value="confirmed">Suspend</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
 </main>
 </body>
 </html>

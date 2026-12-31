@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Tavrn.Node.Mail;
 
 namespace Tavrn.Node;
 
@@ -25,6 +26,9 @@ internal static partial class NodeLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "The folder with the web files is missing.")]
     public static partial void WebFilesMissing(ILogger logger);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "An email could not be sent: {Result}.")]
+    public static partial void MailFailed(ILogger logger, MailResult result);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopped.")]
     public static partial void NodeStopped(ILogger logger);

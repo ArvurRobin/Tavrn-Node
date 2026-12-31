@@ -22,6 +22,7 @@ internal static class LoginEndpoints
         NodeLogin login = services.GetRequiredService<NodeLogin>();
         Sessions sessions = services.GetRequiredService<Sessions>();
         OwnAccount account = services.GetRequiredService<OwnAccount>();
+        OwnEmail email = services.GetRequiredService<OwnEmail>();
         Database database = services.GetRequiredService<Database>();
 
         application.MapGet("/api/login", gate.ForEveryone(context => AnswerStateAsync(context, database)));
@@ -52,6 +53,16 @@ internal static class LoginEndpoints
             context,
             LoginFormat.Default.ChangeAuthenticatorRequest,
             request => account.ChangeAuthenticatorAsync(session, request, context.RequestAborted))));
+        own.MapPost("/prepare-email", gate.ForUsers((context, session) =>
+            PrepareEmailAsync(context, session, email)));
+        own.MapPost("/email", gate.ForUsers((context, session) => ChangeAsync(
+            context,
+            LoginFormat.Default.ConfirmEmailRequest,
+            request => email.ConfirmAsync(session, request, context.RequestAborted))));
+        own.MapPost("/remove-email", gate.ForUsers((context, session) => ChangeAsync(
+            context,
+            LoginFormat.Default.RemoveEmailRequest,
+            request => email.RemoveAsync(session, request, context.RequestAborted))));
     }
 
     private static async Task AnswerStateAsync(HttpContext context, Database database)
@@ -107,6 +118,19 @@ internal static class LoginEndpoints
         await (codes is null
             ? ApiGate.RefuseAsync(context, problem)
             : JsonExchange.AnswerAsync(context, codes, LoginFormat.Default.NewBackupCodes));
+    }
+
+    private static async Task PrepareEmailAsync(HttpContext context, Session session, OwnEmail email)
+    {
+        AddEmailRequest? request = await JsonExchange.ReadAsync(context, LoginFormat.Default.AddEmailRequest);
+
+        (LoginProblem problem, PreparedEmail? prepared) = request is null
+            ? (new LoginProblem(LoginError.InvalidRequest), null)
+            : await email.PrepareAsync(session, request, context.RequestAborted);
+
+        await (prepared is null
+            ? ApiGate.RefuseAsync(context, problem)
+            : JsonExchange.AnswerAsync(context, prepared, LoginFormat.Default.PreparedEmail));
     }
 
     /// <summary>Reads a request, makes the change and answers without content.</summary>

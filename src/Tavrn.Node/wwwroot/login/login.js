@@ -11,6 +11,8 @@ const errorTexts =
   wrongLogin: "The username, the password or the code is wrong. Each code works only once, so wait for the next one "
     + "before you try again.",
   waitingForApproval: "The operator of the Node still has to approve your account. Please try again later.",
+  suspended: "The operator of the Node has suspended your account. Reason: {reason}\nIf you disagree, contact the "
+    + "operator. The address is in the legal information below.",
   tooManyTries: "There were too many tries. Please try again in {wait}.",
 };
 

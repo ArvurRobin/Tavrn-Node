@@ -35,6 +35,10 @@ internal enum LoginError
     [JsonStringEnumMemberName("waitingForApproval")]
     WaitingForApproval,
 
+    /// <summary>Everything was right, but a Node Admin has suspended the account.</summary>
+    [JsonStringEnumMemberName("suspended")]
+    Suspended,
+
     /// <summary>The next try is only possible after a waiting time.</summary>
     [JsonStringEnumMemberName("tooManyTries")]
     TooManyTries,
@@ -53,4 +57,15 @@ internal enum LoginError
     /// <summary>The code of the new authenticator is wrong.</summary>
     [JsonStringEnumMemberName("wrongAuthenticatorCode")]
     WrongAuthenticatorCode,
+
+    [JsonStringEnumMemberName("invalidEmail")]
+    InvalidEmail,
+
+    /// <summary>The code could not be sent to the email address.</summary>
+    [JsonStringEnumMemberName("emailNotSent")]
+    EmailNotSent,
+
+    /// <summary>The code from the email is wrong or too old.</summary>
+    [JsonStringEnumMemberName("wrongEmailCode")]
+    WrongEmailCode,
 }

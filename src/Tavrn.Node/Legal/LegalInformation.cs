@@ -1,3 +1,5 @@
+using Tavrn.Node.Mail;
+
 namespace Tavrn.Node.Legal;
 
 /// <summary>What the Node Admin adds to the legal information page. Parts that are not given yet are empty.</summary>
@@ -15,7 +17,6 @@ internal sealed record LegalInformation(
 {
     private const int LongestName = 100;
     private const int LongestAddress = 500;
-    private const int LongestEmail = 254;
     private const int LongestMorePrivacy = 4_000;
     private const int LongestRules = 8_000;
 
@@ -34,7 +35,7 @@ internal sealed record LegalInformation(
 
         bool isAllowed = IsLine(tidy.OperatorName, LongestName)
             && IsText(tidy.PostalAddress, LongestAddress)
-            && IsEmail(tidy.Email)
+            && (tidy.Email == "" || EmailAddress.IsAllowed(tidy.Email))
             && IsText(tidy.MorePrivacy, LongestMorePrivacy)
             && IsText(tidy.Rules, LongestRules);
 
@@ -54,12 +55,5 @@ internal sealed record LegalInformation(
     private static bool IsText(string text, int longest)
     {
         return text.Length <= longest && !text.Any(letter => char.IsControl(letter) && letter is not '\n' and not '\t');
-    }
-
-    /// <summary>Only catches mix-ups, such as a name in the wrong field.</summary>
-    private static bool IsEmail(string text)
-    {
-        bool looksLikeOne = text.Contains('@') && !text.StartsWith('@') && !text.EndsWith('@') && !text.Contains(' ');
-        return text == "" || (looksLikeOne && IsLine(text, LongestEmail));
     }
 }
