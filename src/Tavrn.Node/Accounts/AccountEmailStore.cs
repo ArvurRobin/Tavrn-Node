@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
@@ -11,10 +12,7 @@ internal static class AccountEmailStore
     /// <summary>Returns the address, or nothing if the account has none.</summary>
     public static string? Read(SqliteConnection connection, AccountId id)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ReadSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        return command.ExecuteScalar() as string;
+        return connection.ReadValue(ReadSql, ("$id", id.Value)) as string;
     }
 
     /// <param name="connection">The connection of the change.</param>
@@ -23,10 +21,6 @@ internal static class AccountEmailStore
     /// <returns>How many rows changed.</returns>
     public static int Write(SqliteConnection connection, AccountId id, string? email)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = WriteSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.Parameters.AddWithValue("$email", (object?)email ?? DBNull.Value);
-        return command.ExecuteNonQuery();
+        return connection.Run(WriteSql, ("$id", id.Value), ("$email", email));
     }
 }

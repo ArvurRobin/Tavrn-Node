@@ -48,7 +48,7 @@ internal sealed class OwnAccount
             connection => (
                 NodeSettingsTable.ReadDisplayName(connection),
                 AccountEmailStore.Read(connection, session.Account),
-                AccountStore.CountBackupCodes(connection, session.Account)),
+                SecondFactorStore.CountBackupCodes(connection, session.Account)),
             cancellationToken);
 
         return new AccountState(
@@ -144,11 +144,8 @@ internal sealed class OwnAccount
             request.Code,
             connection =>
             {
-                AccountStore.RemoveBackupCodes(connection, session.Account);
-                foreach (OneTimeCode code in codes)
-                {
-                    AccountStore.AddBackupCode(connection, session.Account, code.Hash());
-                }
+                SecondFactorStore.RemoveBackupCodes(connection, session.Account);
+                SecondFactorStore.AddBackupCodes(connection, session.Account, codes);
             },
             cancellationToken);
         return confirmation.IsConfirmed
@@ -191,8 +188,8 @@ internal sealed class OwnAccount
                 request.Code,
                 connection =>
                 {
-                    AccountStore.RemoveAuthenticator(connection, session.Account);
-                    AccountStore.AddAuthenticator(connection, session.Account, sealedSecret, usedStep);
+                    SecondFactorStore.RemoveAuthenticator(connection, session.Account);
+                    SecondFactorStore.AddAuthenticator(connection, session.Account, sealedSecret, usedStep);
                 },
                 cancellationToken);
             return LoginProblem.From(confirmation);

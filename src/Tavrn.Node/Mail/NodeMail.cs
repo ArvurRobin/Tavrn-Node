@@ -108,6 +108,47 @@ internal sealed class NodeMail
         return settings.Sender[(settings.Sender.IndexOf('@', StringComparison.Ordinal) + 1)..];
     }
 
+    private static SmtpClient CreateClient(MailSettings settings)
+    {
+        return new SmtpClient
+        {
+            // Mail servers write this into the email. The library would take the name or address of the machine.
+            LocalDomain = FindDomain(settings),
+
+            // The certificate itself is always checked. This would only ask its issuer whether it was withdrawn, and
+            // no email could be sent whenever the issuer does not answer. .NET leaves it off as well.
+            CheckCertificateRevocation = false,
+        };
+    }
+
+    private static Task ConnectAsync(SmtpClient client, MailSettings settings, CancellationToken cancellationToken)
+    {
+        SecureSocketOptions encryption = settings.Encryption switch
+        {
+            MailEncryption.Tls => SecureSocketOptions.SslOnConnect,
+            // Fails if the server does not offer it, instead of going on without encryption.
+            MailEncryption.StartTls => SecureSocketOptions.StartTls,
+            _ => SecureSocketOptions.None,
+        };
+        return client.ConnectAsync(settings.Host, settings.Port, encryption, cancellationToken);
+    }
+
+    /// <returns>False for errors that no mail server can cause. They are faults of the Node.</returns>
+    private static bool TryExplain(Exception error, [NotNullWhen(true)] out MailResult? result)
+    {
+        result = error switch
+        {
+            // The library reports a missing STARTTLS this way.
+            SslHandshakeException or NotSupportedException => MailResult.NotEncrypted,
+            AuthenticationException => MailResult.LoginRefused,
+            SmtpCommandException => MailResult.Refused,
+            SocketException or IOException or SmtpProtocolException or OperationCanceledException =>
+                MailResult.Unreachable,
+            _ => null,
+        };
+        return result is not null;
+    }
+
     private MimeMessage Pack(MailMessage content, MailSettings settings, string nodeName)
     {
         var message = new MimeMessage
@@ -153,31 +194,6 @@ internal sealed class NodeMail
         }
     }
 
-    private static SmtpClient CreateClient(MailSettings settings)
-    {
-        return new SmtpClient
-        {
-            // Mail servers write this into the email. The library would take the name or address of the machine.
-            LocalDomain = FindDomain(settings),
-
-            // The certificate itself is always checked. This would only ask its issuer whether it was withdrawn, and
-            // no email could be sent whenever the issuer does not answer. .NET leaves it off as well.
-            CheckCertificateRevocation = false,
-        };
-    }
-
-    private static Task ConnectAsync(SmtpClient client, MailSettings settings, CancellationToken cancellationToken)
-    {
-        SecureSocketOptions encryption = settings.Encryption switch
-        {
-            MailEncryption.Tls => SecureSocketOptions.SslOnConnect,
-            // Fails if the server does not offer it, instead of going on without encryption.
-            MailEncryption.StartTls => SecureSocketOptions.StartTls,
-            _ => SecureSocketOptions.None,
-        };
-        return client.ConnectAsync(settings.Host, settings.Port, encryption, cancellationToken);
-    }
-
     private async Task<bool> TryLogInAsync(
         SmtpClient client,
         MailSettings settings,
@@ -198,21 +214,5 @@ internal sealed class NodeMail
                 cancellationToken);
             return true;
         }
-    }
-
-    /// <returns>False for errors that no mail server can cause. They are faults of the Node.</returns>
-    private static bool TryExplain(Exception error, [NotNullWhen(true)] out MailResult? result)
-    {
-        result = error switch
-        {
-            // The library reports a missing STARTTLS this way.
-            SslHandshakeException or NotSupportedException => MailResult.NotEncrypted,
-            AuthenticationException => MailResult.LoginRefused,
-            SmtpCommandException => MailResult.Refused,
-            SocketException or IOException or SmtpProtocolException or OperationCanceledException =>
-                MailResult.Unreachable,
-            _ => null,
-        };
-        return result is not null;
     }
 }

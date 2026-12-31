@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
@@ -69,40 +70,29 @@ internal static class AccountDeletionStore
     /// <summary>Tells whether nobody could run the Node any more without this account.</summary>
     public static bool IsLastNodeAdmin(SqliteConnection connection, AccountId account)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = IsLastNodeAdminSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        return (long)command.ExecuteScalar()! == 1;
+        return connection.ReadAnswer(IsLastNodeAdminSql, ("$id", account.Value));
     }
 
     /// <returns>False if there is no such account, or if it is already deleted.</returns>
     public static bool Archive(SqliteConnection connection, AccountId account, bool deletesMessages, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ArchiveSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$deletesMessages", deletesMessages ? 1 : 0);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery() == 1;
+        return connection.Run(
+            ArchiveSql,
+            ("$id", account.Value),
+            ("$deletesMessages", deletesMessages ? 1 : 0),
+            ("$now", now)) == 1;
     }
 
     /// <returns>False if there is no such account in the archive.</returns>
     public static bool Restore(SqliteConnection connection, AccountId account, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RestoreSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery() == 1;
+        return connection.Run(RestoreSql, ("$id", account.Value), ("$now", now)) == 1;
     }
 
     /// <summary>Lists the accounts that came into the archive at this time or earlier.</summary>
     public static List<AccountId> ListArchived(SqliteConnection connection, long latest)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ListArchivedSql;
-        command.Parameters.AddWithValue("$latest", latest);
-        return ReadIds(command);
+        return connection.ReadAll(ListArchivedSql, ReadId, ("$latest", latest));
     }
 
     /// <summary>Removes everything about the person. Only the number of the account stays.</summary>
@@ -110,81 +100,42 @@ internal static class AccountDeletionStore
     {
         SessionStore.RemoveAll(connection, account);
         ReservedUsernameStore.RemoveAll(connection, account);
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = EmptySql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.ExecuteNonQuery();
+        connection.Run(EmptySql, ("$id", account.Value));
     }
 
     /// <summary>Remembers that the owner has used the account today.</summary>
     public static void SetLastUsed(SqliteConnection connection, AccountId account, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = SetLastUsedSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$now", now);
-        command.ExecuteNonQuery();
+        connection.Run(SetLastUsedSql, ("$id", account.Value), ("$now", now));
     }
 
     /// <summary>Lists accounts without use since this time whose owners do not know yet what will happen.</summary>
     public static List<AccountOwner> ListToWarn(SqliteConnection connection, long lastUse, int most)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ListToWarnSql;
-        command.Parameters.AddWithValue("$lastUse", lastUse);
-        command.Parameters.AddWithValue("$most", most);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var owners = new List<AccountOwner>();
-        while (reader.Read())
-        {
-            owners.Add(new AccountOwner(
-                new AccountId(reader.GetInt64(0)),
-                reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetString(2)));
-        }
-
-        return owners;
+        return connection.ReadAll(ListToWarnSql, AccountCareStore.ReadOwner, ("$lastUse", lastUse), ("$most", most));
     }
 
     /// <summary>Remembers that the owner was told, unless the account was used in the meantime.</summary>
     /// <returns>How many rows changed.</returns>
     public static int SetWarned(SqliteConnection connection, AccountId account, long lastUse, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = SetWarnedSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$lastUse", lastUse);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery();
+        return connection.Run(SetWarnedSql, ("$id", account.Value), ("$lastUse", lastUse), ("$now", now));
     }
 
     /// <summary>Lets the Node tell all owners again.</summary>
     public static void ForgetWarnings(SqliteConnection connection)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ForgetWarningsSql;
-        command.ExecuteNonQuery();
+        connection.Run(ForgetWarningsSql);
     }
 
     /// <summary>Lists accounts without use since this time whose owners were told early enough.</summary>
     public static List<AccountId> ListUnused(SqliteConnection connection, long lastUse, long lastWarning)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ListUnusedSql;
-        command.Parameters.AddWithValue("$lastUse", lastUse);
-        command.Parameters.AddWithValue("$lastWarning", lastWarning);
-        return ReadIds(command);
+        return connection.ReadAll(ListUnusedSql, ReadId, ("$lastUse", lastUse), ("$lastWarning", lastWarning));
     }
 
-    private static List<AccountId> ReadIds(SqliteCommand command)
+    private static AccountId ReadId(SqliteDataReader reader)
     {
-        using SqliteDataReader reader = command.ExecuteReader();
-        var accounts = new List<AccountId>();
-        while (reader.Read())
-        {
-            accounts.Add(new AccountId(reader.GetInt64(0)));
-        }
-
-        return accounts;
+        return new AccountId(reader.GetInt64(0));
     }
 }

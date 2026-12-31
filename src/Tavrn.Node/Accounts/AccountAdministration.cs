@@ -51,7 +51,7 @@ internal sealed class AccountAdministration
         }
 
         var code = OneTimeCode.Create();
-        AccountActionError error = await RunAsync(nodeAdmin, AddInvite, cancellationToken);
+        AccountActionError error = await _database.WriteForNodeAdminAsync(nodeAdmin, AddInvite, cancellationToken);
         return error == AccountActionError.None ? (error, code) : (error, null);
 
         AccountActionError AddInvite(SqliteConnection connection)
@@ -96,11 +96,9 @@ internal sealed class AccountAdministration
         byte[] invite,
         CancellationToken cancellationToken)
     {
-        return RunAsync(
+        return _database.WriteForNodeAdminAsync(
             nodeAdmin,
-            connection => NodeInviteStore.Remove(connection, invite)
-                ? AccountActionError.None
-                : AccountActionError.NotFound,
+            connection => NodeInviteStore.Remove(connection, invite),
             cancellationToken);
     }
 
@@ -110,11 +108,9 @@ internal sealed class AccountAdministration
         AccountId account,
         CancellationToken cancellationToken)
     {
-        return RunAsync(
+        return _database.WriteForNodeAdminAsync(
             nodeAdmin,
-            connection => AccountStore.Approve(connection, account)
-                ? AccountActionError.None
-                : AccountActionError.NotFound,
+            connection => AccountStore.Approve(connection, account),
             cancellationToken);
     }
 
@@ -124,24 +120,9 @@ internal sealed class AccountAdministration
         AccountId account,
         CancellationToken cancellationToken)
     {
-        return RunAsync(
+        return _database.WriteForNodeAdminAsync(
             nodeAdmin,
-            connection => AccountStore.RemoveWaiting(connection, account)
-                ? AccountActionError.None
-                : AccountActionError.NotFound,
-            cancellationToken);
-    }
-
-    /// <summary>Checks the right within the change itself, so it cannot be lost in between.</summary>
-    private async Task<AccountActionError> RunAsync(
-        AccountId nodeAdmin,
-        Func<SqliteConnection, AccountActionError> action,
-        CancellationToken cancellationToken)
-    {
-        return await _database.WriteAsync(
-            connection => AccountStore.IsNodeAdmin(connection, nodeAdmin)
-                ? action(connection)
-                : AccountActionError.NotAllowed,
+            connection => AccountStore.RemoveWaiting(connection, account),
             cancellationToken);
     }
 }

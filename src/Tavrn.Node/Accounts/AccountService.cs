@@ -125,11 +125,8 @@ internal sealed class AccountService : IAccounts
         AccountStore.AddAccount(
             connection,
             new AccountRow(id, account.Username, passwordHash, isNodeAdmin, isWaiting, GetNow()));
-        AccountStore.AddAuthenticator(connection, id, _safe.Seal(account.Authenticator, id), account.UsedStep);
-        foreach (OneTimeCode code in account.BackupCodes)
-        {
-            AccountStore.AddBackupCode(connection, id, code.Hash());
-        }
+        SecondFactorStore.AddAuthenticator(connection, id, _safe.Seal(account.Authenticator, id), account.UsedStep);
+        SecondFactorStore.AddBackupCodes(connection, id, account.BackupCodes);
     }
 
     private long GetNow()

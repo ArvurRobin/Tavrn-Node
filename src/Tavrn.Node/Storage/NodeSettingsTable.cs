@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Storage;
 
@@ -21,10 +22,7 @@ internal static class NodeSettingsTable
     /// <summary>Returns the value, or nothing if it was never set.</summary>
     public static string? Read(SqliteConnection connection, string key)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ReadSql;
-        command.Parameters.AddWithValue("$key", key);
-        return (string?)command.ExecuteScalar();
+        return (string?)connection.ReadValue(ReadSql, ("$key", key));
     }
 
     /// <summary>Returns the name that the Node Admin gave the Node during the setup.</summary>
@@ -37,19 +35,12 @@ internal static class NodeSettingsTable
     /// <returns>How many rows changed, which is always one.</returns>
     public static int Write(SqliteConnection connection, string key, string value)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = WriteSql;
-        command.Parameters.AddWithValue("$key", key);
-        command.Parameters.AddWithValue("$value", value);
-        return command.ExecuteNonQuery();
+        return connection.Run(WriteSql, ("$key", key), ("$value", value));
     }
 
     /// <returns>How many rows were deleted.</returns>
     public static int Remove(SqliteConnection connection, string key)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveSql;
-        command.Parameters.AddWithValue("$key", key);
-        return command.ExecuteNonQuery();
+        return connection.Run(RemoveSql, ("$key", key));
     }
 }

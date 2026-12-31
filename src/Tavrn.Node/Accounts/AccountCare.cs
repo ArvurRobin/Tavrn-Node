@@ -70,64 +70,42 @@ internal sealed class AccountCare
             return AccountActionError.OwnAccount;
         }
 
-        return await _database.WriteAsync(
+        return await _database.WriteForNodeAdminAsync(
+            nodeAdmin,
             connection =>
             {
-                if (!AccountStore.IsNodeAdmin(connection, nodeAdmin))
-                {
-                    return AccountActionError.NotAllowed;
-                }
-
                 if (!AccountCareStore.Suspend(connection, account, tidyReason, GetNow()))
                 {
-                    return AccountActionError.NotFound;
+                    return false;
                 }
 
                 SessionStore.RemoveAll(connection, account);
-                return AccountActionError.None;
+                return true;
             },
             cancellationToken);
     }
 
     /// <summary>Lets the owner of a suspended account log in again.</summary>
-    public async Task<AccountActionError> LiftSuspensionAsync(
+    public Task<AccountActionError> LiftSuspensionAsync(
         AccountId nodeAdmin,
         AccountId account,
         CancellationToken cancellationToken)
     {
-        return await _database.WriteAsync(
-            connection =>
-            {
-                if (!AccountStore.IsNodeAdmin(connection, nodeAdmin))
-                {
-                    return AccountActionError.NotAllowed;
-                }
-
-                return AccountCareStore.LiftSuspension(connection, account)
-                    ? AccountActionError.None
-                    : AccountActionError.NotFound;
-            },
+        return _database.WriteForNodeAdminAsync(
+            nodeAdmin,
+            connection => AccountCareStore.LiftSuspension(connection, account),
             cancellationToken);
     }
 
     /// <summary>Brings a deleted account back from the archive. Only right if its owner has asked for it.</summary>
-    public async Task<AccountActionError> RestoreAsync(
+    public Task<AccountActionError> RestoreAsync(
         AccountId nodeAdmin,
         AccountId account,
         CancellationToken cancellationToken)
     {
-        return await _database.WriteAsync(
-            connection =>
-            {
-                if (!AccountStore.IsNodeAdmin(connection, nodeAdmin))
-                {
-                    return AccountActionError.NotAllowed;
-                }
-
-                return AccountDeletionStore.Restore(connection, account, GetNow())
-                    ? AccountActionError.None
-                    : AccountActionError.NotFound;
-            },
+        return _database.WriteForNodeAdminAsync(
+            nodeAdmin,
+            connection => AccountDeletionStore.Restore(connection, account, GetNow()),
             cancellationToken);
     }
 

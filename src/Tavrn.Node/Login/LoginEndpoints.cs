@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -15,6 +14,9 @@ namespace Tavrn.Node.Login;
 /// <summary>The part of the REST API for the login and the own account.</summary>
 internal static class LoginEndpoints
 {
+    private static readonly JsonAnswers<LoginProblem> s_answers =
+        new(new LoginProblem(LoginError.InvalidRequest), ApiGate.RefuseAsync);
+
     public static void MapLogin(this WebApplication application)
     {
         IServiceProvider services = application.Services;
@@ -35,39 +37,45 @@ internal static class LoginEndpoints
             context,
             await account.ReadAsync(session, context.RequestAborted),
             LoginFormat.Default.AccountState)));
-        own.MapPost("/end-sessions", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/end-sessions", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.EndSessionsRequest,
             request => account.EndSessionsAsync(session, request, context.RequestAborted))));
-        own.MapPost("/username", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/username", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.ChangeUsernameRequest,
             request => account.ChangeUsernameAsync(session, request, context.RequestAborted))));
-        own.MapPost("/password", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/password", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.ChangePasswordRequest,
             request => account.ChangePasswordAsync(session, request, context.RequestAborted))));
-        own.MapPost("/backup-codes", gate.ForUsers((context, session) =>
-            ReplaceBackupCodesAsync(context, session, account)));
+        own.MapPost("/backup-codes", gate.ForUsers((context, session) => s_answers.AnswerAsync(
+            context,
+            LoginFormat.Default.NewBackupCodesRequest,
+            request => account.ReplaceBackupCodesAsync(session, request, context.RequestAborted),
+            LoginFormat.Default.NewBackupCodes)));
         own.MapPost("/prepare-authenticator", gate.ForUsers(async (context, session) => await JsonExchange.AnswerAsync(
             context,
             await account.PrepareAuthenticatorAsync(session, context.RequestAborted),
             LoginFormat.Default.NewAuthenticator)));
-        own.MapPost("/authenticator", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/authenticator", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.ChangeAuthenticatorRequest,
             request => account.ChangeAuthenticatorAsync(session, request, context.RequestAborted))));
-        own.MapPost("/prepare-email", gate.ForUsers((context, session) =>
-            PrepareEmailAsync(context, session, email)));
-        own.MapPost("/email", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/prepare-email", gate.ForUsers((context, session) => s_answers.AnswerAsync(
+            context,
+            LoginFormat.Default.AddEmailRequest,
+            request => email.PrepareAsync(session, request, context.RequestAborted),
+            LoginFormat.Default.PreparedEmail)));
+        own.MapPost("/email", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.ConfirmEmailRequest,
             request => email.ConfirmAsync(session, request, context.RequestAborted))));
-        own.MapPost("/remove-email", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/remove-email", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.RemoveEmailRequest,
             request => email.RemoveAsync(session, request, context.RequestAborted))));
-        own.MapPost("/delete", gate.ForUsers((context, session) => ChangeAsync(
+        own.MapPost("/delete", gate.ForUsers((context, session) => s_answers.ChangeAsync(
             context,
             LoginFormat.Default.DeleteAccountRequest,
             request => DeleteAccountAsync(context, session, request, account))));
@@ -127,53 +135,5 @@ internal static class LoginEndpoints
         }
 
         return problem;
-    }
-
-    private static async Task ReplaceBackupCodesAsync(HttpContext context, Session session, OwnAccount account)
-    {
-        NewBackupCodesRequest? request =
-            await JsonExchange.ReadAsync(context, LoginFormat.Default.NewBackupCodesRequest);
-
-        (LoginProblem problem, NewBackupCodes? codes) = request is null
-            ? (new LoginProblem(LoginError.InvalidRequest), null)
-            : await account.ReplaceBackupCodesAsync(session, request, context.RequestAborted);
-
-        await (codes is null
-            ? ApiGate.RefuseAsync(context, problem)
-            : JsonExchange.AnswerAsync(context, codes, LoginFormat.Default.NewBackupCodes));
-    }
-
-    private static async Task PrepareEmailAsync(HttpContext context, Session session, OwnEmail email)
-    {
-        AddEmailRequest? request = await JsonExchange.ReadAsync(context, LoginFormat.Default.AddEmailRequest);
-
-        (LoginProblem problem, PreparedEmail? prepared) = request is null
-            ? (new LoginProblem(LoginError.InvalidRequest), null)
-            : await email.PrepareAsync(session, request, context.RequestAborted);
-
-        await (prepared is null
-            ? ApiGate.RefuseAsync(context, problem)
-            : JsonExchange.AnswerAsync(context, prepared, LoginFormat.Default.PreparedEmail));
-    }
-
-    /// <summary>Reads a request, makes the change and answers without content.</summary>
-    private static async Task ChangeAsync<T>(
-        HttpContext context,
-        JsonTypeInfo<T> format,
-        Func<T, Task<LoginProblem>> change)
-        where T : class
-    {
-        T? request = await JsonExchange.ReadAsync(context, format);
-        LoginProblem problem = request is null
-            ? new LoginProblem(LoginError.InvalidRequest)
-            : await change(request);
-
-        if (problem.Error != LoginError.None)
-        {
-            await ApiGate.RefuseAsync(context, problem);
-            return;
-        }
-
-        context.Response.StatusCode = StatusCodes.Status204NoContent;
     }
 }

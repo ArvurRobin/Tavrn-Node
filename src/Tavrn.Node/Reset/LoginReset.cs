@@ -138,12 +138,8 @@ internal sealed class LoginReset
                 AccountCareStore.RemoveReset(connection, owner.Id);
                 AccountStore.SetPassword(connection, owner.Id, passwordHash);
                 byte[] sealedSecret = _safe.Seal(login.Authenticator, owner.Id);
-                AccountStore.AddAuthenticator(connection, owner.Id, sealedSecret, login.UsedStep);
-                foreach (OneTimeCode backupCode in login.BackupCodes)
-                {
-                    AccountStore.AddBackupCode(connection, owner.Id, backupCode.Hash());
-                }
-
+                SecondFactorStore.AddAuthenticator(connection, owner.Id, sealedSecret, login.UsedStep);
+                SecondFactorStore.AddBackupCodes(connection, owner.Id, login.BackupCodes);
                 return true;
             },
             cancellationToken);

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
@@ -24,57 +25,38 @@ internal static class ReservedUsernameStore
     /// <summary>Returns the account that had this name, or nothing if the name is not reserved.</summary>
     public static AccountId? FindOwner(SqliteConnection connection, string username, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = FindOwnerSql;
-        command.Parameters.AddWithValue("$username", username);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteScalar() is long id ? new AccountId(id) : null;
+        return connection.ReadValue(
+            FindOwnerSql,
+            ("$username", username),
+            ("$now", now)) is long id ? new AccountId(id) : null;
     }
 
     /// <summary>Tells how many names are reserved for this account.</summary>
     public static long Count(SqliteConnection connection, AccountId account, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = CountSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$now", now);
-        return (long)command.ExecuteScalar()!;
+        return (long)connection.ReadValue(CountSql, ("$id", account.Value), ("$now", now))!;
     }
 
     /// <summary>Reserves a name. Expired reservations must be removed before.</summary>
     public static void Add(SqliteConnection connection, string username, AccountId account, long expiresAt)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = AddSql;
-        command.Parameters.AddWithValue("$username", username);
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$expiresAt", expiresAt);
-        command.ExecuteNonQuery();
+        connection.Run(AddSql, ("$username", username), ("$id", account.Value), ("$expiresAt", expiresAt));
     }
 
     /// <returns>False if the name was not reserved.</returns>
     public static bool Remove(SqliteConnection connection, string username)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveSql;
-        command.Parameters.AddWithValue("$username", username);
-        return command.ExecuteNonQuery() == 1;
+        return connection.Run(RemoveSql, ("$username", username)) == 1;
     }
 
     public static void RemoveAll(SqliteConnection connection, AccountId account)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveAllSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.ExecuteNonQuery();
+        connection.Run(RemoveAllSql, ("$id", account.Value));
     }
 
     /// <returns>How many reservations were deleted.</returns>
     public static int RemoveExpired(SqliteConnection connection, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveExpiredSql;
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery();
+        return connection.Run(RemoveExpiredSql, ("$now", now));
     }
 }
