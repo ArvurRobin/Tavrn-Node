@@ -5,10 +5,24 @@ This is the manual way while Tavrn has no release yet. A later version installs 
 First build the native program as described in the [readme](../README.md). The result is in the folder `publish`.
 
 The Node listens on port 8080 until you change `port` in the file `settings.json` in its data folder. It has no
-HTTPS and no accounts yet, so do not open the port to the internet.
+HTTPS yet, so do not open the port to the internet.
 
-On each start, the Node shows a new setup code in its console and writes it to `setup-code.txt` in its data folder. The
-setup page that will ask for it does not exist yet.
+## Setting it up
+
+Open the address of the Node in a browser and follow the setup page. It asks for the setup code, which the Node shows in
+its console and writes to `setup-code.txt` in its data folder. Each start makes a new code until the setup is done.
+
+Without HTTPS, the setup only works from the same machine, a home network or a VPN. If the Node runs on a rented server,
+use SSH to reach it as if it ran on your own computer, then open http://localhost:8080 there:
+
+```shell
+ssh -L 8080:localhost:8080 you@your-server
+```
+
+If your VPN uses other addresses than home networks do, name them in `settings.json`, for example
+`"vpnNetworks": ["100.64.0.0/10"]`. Name only networks in which you trust everyone.
+
+A proxy in front of the Node, such as nginx, is not supported yet. The setup refuses requests that come through one.
 
 ## Linux
 

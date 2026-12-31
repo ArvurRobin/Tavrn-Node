@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Tavrn.Node.Setup;
 
 namespace Tavrn.Node.Web;
 
@@ -39,12 +41,15 @@ internal static class WebServer
 
         // Would write one line for each connection above the limit, which is most of all during an attack.
         builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Connections", LogLevel.Error);
+        builder.Services.AddRoutingCore();
         builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database");
     }
 
     public static void UseWebServer(this WebApplication application, ILogger logger)
     {
         application.UseHealthChecks(HealthPath);
+        application.UseSetupPage();
+        application.MapSetup();
 
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);
         if (!Directory.Exists(folder))
@@ -60,8 +65,7 @@ internal static class WebServer
         application.UseStaticFiles(new StaticFileOptions
         {
             FileProvider = files,
-            // Stops browsers from guessing a file type other than the one the Node names.
-            OnPrepareResponse = response => response.Context.Response.Headers.XContentTypeOptions = "nosniff",
+            OnPrepareResponse = response => AddProtection(response.Context.Response.Headers),
         });
     }
 
@@ -74,6 +78,17 @@ internal static class WebServer
     {
         using var probe = new TcpListener(IPAddress.Any, port);
         probe.Start();
+    }
+
+    private static void AddProtection(IHeaderDictionary headers)
+    {
+        // Stops browsers from guessing a file type other than the one the Node names.
+        headers.XContentTypeOptions = "nosniff";
+
+        // The pages may only load what this Node delivers, and no other website may show them inside its own.
+        // Small images inside a page ("data:") are allowed for the QR code of the setup.
+        headers.ContentSecurityPolicy =
+            "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
     }
 
     private static void Configure(KestrelServerOptions kestrel, int port)

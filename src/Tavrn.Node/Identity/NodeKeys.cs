@@ -6,7 +6,11 @@ namespace Tavrn.Node.Identity;
 /// <param name="NodeId">The name that follows from the Node's first key.</param>
 /// <param name="SigningKey">Proves to apps and other Nodes that they talk to this Node.</param>
 /// <param name="BackupKey">Encrypts the backups. Without a recovery file, nobody can open them elsewhere.</param>
-internal sealed record NodeKeys(NodeId NodeId, SigningKey SigningKey, Secret BackupKey) : IDisposable
+/// <param name="SecretsKey">
+/// Encrypts secrets inside the database, such as authenticator setups. Backups will contain it, so it is not in the
+/// recovery file.
+/// </param>
+internal sealed record NodeKeys(NodeId NodeId, SigningKey SigningKey, Secret BackupKey, Secret SecretsKey) : IDisposable
 {
     /// <summary>Creates the content of the recovery file that the Node Admin keeps in a safe place.</summary>
     public byte[] CreateRecoveryFile(string password, TimeProvider time)
@@ -20,5 +24,6 @@ internal sealed record NodeKeys(NodeId NodeId, SigningKey SigningKey, Secret Bac
     {
         SigningKey.Dispose();
         BackupKey.Dispose();
+        SecretsKey.Dispose();
     }
 }

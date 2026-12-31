@@ -1,3 +1,5 @@
+using System.Net;
+
 namespace Tavrn.Node;
 
 /// <summary>
@@ -17,6 +19,12 @@ internal sealed class NodeSettings
     /// <summary>Files of the technical log older than this many days are deleted.</summary>
     public int KeepLogDays { get; set; } = 14;
 
+    /// <summary>
+    /// Networks from which people may log in without HTTPS, besides this machine and home networks. Meant for a VPN,
+    /// for example "100.64.0.0/10".
+    /// </summary>
+    public IReadOnlyList<string> VpnNetworks { get; set; } = [];
+
     /// <summary>Returns what is wrong with the values, or nothing if they can be used.</summary>
     public string? FindProblem()
     {
@@ -30,6 +38,9 @@ internal sealed class NodeSettings
             return $"port must be between {LowestPort} and {HighestPort}.";
         }
 
-        return null;
+        string? wrongNetwork = VpnNetworks.FirstOrDefault(network => !IPNetwork.TryParse(network, out _));
+        return wrongNetwork is null
+            ? null
+            : $"vpnNetworks contains '{wrongNetwork}', which is not a network like 100.64.0.0/10.";
     }
 }

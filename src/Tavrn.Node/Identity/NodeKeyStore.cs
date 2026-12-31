@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
-using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Storage;
 
 namespace Tavrn.Node.Identity;
 
@@ -14,19 +14,19 @@ namespace Tavrn.Node.Identity;
 /// </remarks>
 internal sealed class NodeKeyStore
 {
-    private const int BackupKeyBytes = 32;
+    private const string SigningKeyName = "node.key";
+    private const string BackupKeyName = "backup.key";
+    private const string SecretsKeyName = "secrets.key";
+    private const int SymmetricKeyBytes = 32;
 
-    private const string ReadNodeIdSql = "SELECT value FROM node_settings WHERE key = 'node_id'";
-    private const string AddNodeIdSql = "INSERT INTO node_settings (key, value) VALUES ('node_id', $nodeId)";
+    private static readonly string[] s_allNames = [SigningKeyName, BackupKeyName, SecretsKeyName];
 
-    private readonly string _signingKeyFile;
-    private readonly string _backupKeyFile;
+    private readonly DataFolder _dataFolder;
     private readonly Database _database;
 
     public NodeKeyStore(DataFolder dataFolder, Database database)
     {
-        _signingKeyFile = Path.Combine(dataFolder.Path, "node.key");
-        _backupKeyFile = Path.Combine(dataFolder.Path, "backup.key");
+        _dataFolder = dataFolder;
         _database = database;
     }
 
@@ -35,17 +35,20 @@ internal sealed class NodeKeyStore
     /// <exception cref="UnauthorizedAccessException">The Node has no right to use a key file.</exception>
     public async Task<NodeKeysResult> OpenAsync(CancellationToken cancellationToken)
     {
-        string? knownNodeId = await _database.ReadAsync(ReadNodeId, cancellationToken);
+        string? knownNodeId = await _database.ReadAsync(
+            connection => NodeSettingsTable.Read(connection, NodeSettingsTable.NodeId),
+            cancellationToken);
+
         if (knownNodeId is not null)
         {
             return Load(new NodeId(knownNodeId));
         }
 
-        if (File.Exists(_signingKeyFile) || File.Exists(_backupKeyFile))
+        if (s_allNames.Any(name => File.Exists(PathOf(name))))
         {
             return NodeKeysResult.Failed(
                 "It contains the keys of a Node, but the database does not know them. If the database was lost, "
-                + "restore a backup. To start as a new Node instead, first move node.key and backup.key away.");
+                + $"restore a backup. To start as a new Node, first move {string.Join(", ", s_allNames)} away.");
         }
 
         return await CreateAsync(cancellationToken);
@@ -53,44 +56,56 @@ internal sealed class NodeKeyStore
 
     private NodeKeysResult Load(NodeId knownNodeId)
     {
-        if (!File.Exists(_signingKeyFile) || !File.Exists(_backupKeyFile))
+        string? missing = s_allNames.FirstOrDefault(name => !File.Exists(PathOf(name)));
+        if (missing is not null)
         {
-            return NodeKeysResult.Failed("node.key or backup.key is missing. Put the file back from a copy.");
+            return NodeKeysResult.Failed($"{missing} is missing. Put the file back from a copy.");
         }
 
-        byte[] exported = File.ReadAllBytes(_signingKeyFile);
+        byte[] exported = File.ReadAllBytes(PathOf(SigningKeyName));
         bool isUsable = SigningKey.TryImport(exported, out SigningKey? signingKey);
         CryptographicOperations.ZeroMemory(exported);
         if (!isUsable || signingKey is null)
         {
-            return NodeKeysResult.Failed("node.key is damaged. Put the file back from a copy.");
+            return Damaged(SigningKeyName);
         }
 
         var keys = new NodeKeys(
             NodeId.From(signingKey.PublicKey),
             signingKey,
-            new Secret(File.ReadAllBytes(_backupKeyFile)));
+            new Secret(File.ReadAllBytes(PathOf(BackupKeyName))),
+            new Secret(File.ReadAllBytes(PathOf(SecretsKeyName))));
 
-        string? problem = FindProblem(keys, knownNodeId);
-        if (problem is null)
+        NodeKeysResult result = Check(keys, knownNodeId);
+        if (result.Keys is null)
         {
-            return new NodeKeysResult(keys, null);
+            keys.Dispose();
         }
 
-        keys.Dispose();
-        return NodeKeysResult.Failed(problem);
+        return result;
     }
 
-    private static string? FindProblem(NodeKeys keys, NodeId knownNodeId)
+    private static NodeKeysResult Check(NodeKeys keys, NodeId knownNodeId)
     {
         if (keys.NodeId != knownNodeId)
         {
-            return "node.key belongs to another Node than the database. Put the right file back from a copy.";
+            return NodeKeysResult.Failed(
+                $"{SigningKeyName} belongs to another Node than the database. Put the right file back from a copy.");
         }
 
-        return keys.BackupKey.Bytes.Length == BackupKeyBytes
-            ? null
-            : "backup.key is damaged. Put the file back from a copy.";
+        if (keys.BackupKey.Bytes.Length != SymmetricKeyBytes)
+        {
+            return Damaged(BackupKeyName);
+        }
+
+        return keys.SecretsKey.Bytes.Length == SymmetricKeyBytes
+            ? new NodeKeysResult(keys, null)
+            : Damaged(SecretsKeyName);
+    }
+
+    private static NodeKeysResult Damaged(string name)
+    {
+        return NodeKeysResult.Failed($"{name} is damaged. Put the file back from a copy.");
     }
 
     private async Task<NodeKeysResult> CreateAsync(CancellationToken cancellationToken)
@@ -99,21 +114,28 @@ internal sealed class NodeKeyStore
         var keys = new NodeKeys(
             NodeId.From(signingKey.PublicKey),
             signingKey,
-            Secret.CreateRandom(BackupKeyBytes));
+            Secret.CreateRandom(SymmetricKeyBytes),
+            Secret.CreateRandom(SymmetricKeyBytes));
 
         try
         {
             SaveFiles(keys);
 
             // Last, so that the database never knows keys that were not saved.
-            await _database.WriteAsync(connection => AddNodeId(connection, keys.NodeId), cancellationToken);
+            await _database.WriteAsync(
+                connection => NodeSettingsTable.Write(connection, NodeSettingsTable.NodeId, keys.NodeId.Text),
+                cancellationToken);
+
             return new NodeKeysResult(keys, null);
         }
         catch
         {
             // For example a full disk. Without this, the next start would find keys that the database does not know.
-            File.Delete(_signingKeyFile);
-            File.Delete(_backupKeyFile);
+            foreach (string name in s_allNames)
+            {
+                File.Delete(PathOf(name));
+            }
+
             keys.Dispose();
             throw;
         }
@@ -122,22 +144,13 @@ internal sealed class NodeKeyStore
     private void SaveFiles(NodeKeys keys)
     {
         using Secret exported = keys.SigningKey.Export();
-        DurableFile.Create(_signingKeyFile, exported.Bytes);
-        DurableFile.Create(_backupKeyFile, keys.BackupKey.Bytes);
+        DurableFile.Create(PathOf(SigningKeyName), exported.Bytes);
+        DurableFile.Create(PathOf(BackupKeyName), keys.BackupKey.Bytes);
+        DurableFile.Create(PathOf(SecretsKeyName), keys.SecretsKey.Bytes);
     }
 
-    private static string? ReadNodeId(SqliteConnection connection)
+    private string PathOf(string name)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ReadNodeIdSql;
-        return (string?)command.ExecuteScalar();
-    }
-
-    private static int AddNodeId(SqliteConnection connection, NodeId nodeId)
-    {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = AddNodeIdSql;
-        command.Parameters.AddWithValue("$nodeId", nodeId.Text);
-        return command.ExecuteNonQuery();
+        return Path.Combine(_dataFolder.Path, name);
     }
 }

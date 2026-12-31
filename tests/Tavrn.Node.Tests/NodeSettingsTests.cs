@@ -38,4 +38,14 @@ public sealed class NodeSettingsTests
 
         Assert.Contains("keepLogDays", settings.FindProblem(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void FindProblem_WithSomethingElseThanAVpnNetwork_NamesIt()
+    {
+        var right = new NodeSettings { VpnNetworks = ["100.64.0.0/10", "fd00::/8"] };
+        var wrong = new NodeSettings { VpnNetworks = ["100.64.0.0/10", "my VPN"] };
+
+        Assert.Null(right.FindProblem());
+        Assert.Contains("'my VPN'", wrong.FindProblem(), StringComparison.Ordinal);
+    }
 }

@@ -51,11 +51,13 @@ public sealed class NodeKeyStoreTests : IAsyncLifetime
         Assert.Equal(first.NodeId, second.NodeId);
         Assert.Equal(first.SigningKey.PublicKey.ToArray(), second.SigningKey.PublicKey.ToArray());
         Assert.Equal(first.BackupKey.Bytes.ToArray(), second.BackupKey.Bytes.ToArray());
+        Assert.Equal(first.SecretsKey.Bytes.ToArray(), second.SecretsKey.Bytes.ToArray());
     }
 
     [Theory]
     [InlineData("node.key")]
     [InlineData("backup.key")]
+    [InlineData("secrets.key")]
     public async Task Open_WhenAKeyIsMissing_IsRefusedAndCreatesNoNewOne(string fileName)
     {
         (await OpenSuccessfullyAsync()).Dispose();
@@ -70,6 +72,7 @@ public sealed class NodeKeyStoreTests : IAsyncLifetime
     [Theory]
     [InlineData("node.key")]
     [InlineData("backup.key")]
+    [InlineData("secrets.key")]
     public async Task Open_WhenAKeyIsDamaged_IsRefused(string fileName)
     {
         (await OpenSuccessfullyAsync()).Dispose();

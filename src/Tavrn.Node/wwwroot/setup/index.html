@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up your Tavrn Node</title>
+<link rel="stylesheet" href="/style.css">
+<script src="setup.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Set up your Tavrn Node</h1>
+<noscript><p class="error">The setup needs JavaScript. Please switch it on for this page.</p></noscript>
+
+<p class="error" id="error" role="alert" hidden></p>
+
+<form id="step-code" hidden>
+  <p class="hint">Step 1 of 4</p>
+  <h2>Setup code</h2>
+  <p>It proves that this Node is yours. The Node shows it in its console and writes it to the file
+    <code>setup-code.txt</code> in its data folder.</p>
+  <div class="box" id="unencrypted" hidden>This connection is not encrypted. That is fine on this machine or in your
+    home network, but others in the same network could read what you type.</div>
+  <label for="setup-code">Setup code</label>
+  <input id="setup-code" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+  <button>Continue</button>
+</form>
+
+<form id="step-account" hidden>
+  <p class="hint">Step 2 of 4</p>
+  <h2>Your Node and your account</h2>
+  <label for="node-name">Name of the Node</label>
+  <input id="node-name" required maxlength="64" autocomplete="off" aria-describedby="node-name-hint">
+  <p class="hint" id="node-name-hint">Everyone on the Node sees it. You can choose freely.</p>
+  <label for="username">Your username</label>
+  <input id="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"
+    autocapitalize="none" spellcheck="false" aria-describedby="username-hint">
+  <p class="hint" id="username-hint">3 to 32 characters: A to Z, digits, hyphen and underscore.</p>
+  <label for="password">Password</label>
+  <input id="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"
+    aria-describedby="password-hint">
+  <p class="hint" id="password-hint">At least 12 characters. Several random words are easy to remember.</p>
+  <label for="password-again">Password again</label>
+  <input id="password-again" type="password" required maxlength="256" autocomplete="new-password">
+  <button>Continue</button>
+</form>
+
+<form id="step-authenticator" hidden>
+  <p class="hint">Step 3 of 4</p>
+  <h2>Second factor</h2>
+  <p>Scan this code with an authenticator app on your phone. Every such app works.</p>
+  <img class="qr-code" id="qr-code" alt="QR code for your authenticator app">
+  <p>If you cannot scan it, enter this key in the app: <code id="authenticator-secret"></code></p>
+  <label for="authenticator-code">The six digits that the app shows now</label>
+  <input id="authenticator-code" required inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code">
+  <button>Continue</button>
+  <button type="button" class="secondary" data-back="step-account">Back</button>
+</form>
+
+<form id="step-recovery" hidden>
+  <p class="hint">Step 4 of 4</p>
+  <h2>Recovery file</h2>
+  <p>If this machine is ever lost, only the recovery file brings your Node and its backups back. It is protected by its
+    own password.</p>
+  <label for="recovery-password">Password for the recovery file</label>
+  <input id="recovery-password" type="password" required minlength="12" maxlength="256" autocomplete="off"
+    aria-describedby="recovery-hint">
+  <p class="hint" id="recovery-hint">At least 12 characters, and not the password of your account. You may need it only
+    in years, so write it down.</p>
+  <label for="recovery-password-again">Password again</label>
+  <input id="recovery-password-again" type="password" required maxlength="256" autocomplete="off">
+  <button>Finish setup</button>
+  <button type="button" class="secondary" data-back="step-authenticator">Back</button>
+</form>
+
+<form id="step-save" hidden>
+  <h2>Save these two things now</h2>
+  <p>Your Node is set up. It will not show the following again.</p>
+  <h3>Recovery file</h3>
+  <p>Keep it away from this machine, for example on a USB stick.</p>
+  <button type="button" id="save-recovery-file">Save recovery file</button>
+  <h3>Backup codes</h3>
+  <p>If you lose your phone, each of these codes replaces the authenticator app once.</p>
+  <ul class="codes box" id="backup-codes"></ul>
+  <button type="button" class="secondary" id="save-backup-codes">Save as text file</button>
+  <label class="check"><input type="checkbox" required> I have saved the recovery file and the backup codes.</label>
+  <button>Done</button>
+</form>
+</main>
+</body>
+</html>

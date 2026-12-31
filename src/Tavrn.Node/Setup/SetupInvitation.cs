@@ -11,31 +11,53 @@ namespace Tavrn.Node.Setup;
 internal sealed class SetupInvitation
 {
     private readonly string _file;
+    private readonly OneTimeCode _code = OneTimeCode.Create();
 
     public SetupInvitation(DataFolder dataFolder)
     {
         _file = Path.Combine(dataFolder.Path, "setup-code.txt");
     }
 
-    /// <summary>The setup page asks for this code.</summary>
-    public SetupCode Code { get; } = SetupCode.Create();
+    public bool IsCode(string entered)
+    {
+        return _code.Matches(entered);
+    }
 
     /// <summary>
     /// Shows the code in the console, and writes it to a file for a Node that runs as a service without one.
     /// </summary>
     /// <remarks>Never uses the technical log, because its files are kept for days.</remarks>
-    public void Announce()
+    public void Announce(int port)
     {
-        Console.Out.WriteLine($"This Node is not set up yet. Its setup code is {Code.Reveal()}");
+        // One call, so that lines of the log cannot come in between.
+        Console.Out.WriteLine($"""
+
+            This Node is not set up yet. Open its address in a browser, on this machine http://localhost:{port}
+            Then enter the setup code {_code.Reveal()}
+            It is also in the file '{_file}'.
+
+            """);
         try
         {
-            DurableFile.Replace(_file, Encoding.UTF8.GetBytes(Code.Reveal() + Environment.NewLine));
-            Console.Out.WriteLine($"The code is also in the file '{_file}'.");
+            DurableFile.Replace(_file, Encoding.UTF8.GetBytes(_code.Reveal() + Environment.NewLine));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             // The console has already shown the code, so this must not stop the Node.
             Console.Error.WriteLine($"The setup code could not be written to '{_file}': {error.Message}");
+        }
+    }
+
+    /// <summary>Deletes the file once nobody needs the code any more.</summary>
+    public void Withdraw()
+    {
+        try
+        {
+            File.Delete(_file);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // Harmless: a Node that is set up accepts no setup code. The next start tries again.
         }
     }
 }

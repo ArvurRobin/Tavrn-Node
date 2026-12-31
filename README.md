@@ -5,9 +5,8 @@ Node holds the accounts and hosts any number of Tavrn Servers, each of them a co
 and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
-**Status:** early. The program frame exists: settings, database, technical log, service and a web server with a
-placeholder page. The Node also creates its own keys and a setup code, but the setup page that asks for the code is
-still missing. There are no accounts, Servers or chat features yet.
+**Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. Nobody can log
+in or sign up yet, and there are no Servers or chat features.
 
 ## Build
 
@@ -32,12 +31,16 @@ Ctrl+C:
 dotnet run --project src/Tavrn.Node -- --data-folder data
 ```
 
-Then open http://localhost:8080 in a browser. The port can be changed in `settings.json` in the data folder, and
-http://localhost:8080/health tells whether the Node is healthy.
+Then open http://localhost:8080 in a browser. The setup page asks for the setup code, which the Node shows in its
+console, and creates the first Node Admin. You need an authenticator app for it. To start over, stop the Node and
+delete the data folder.
 
-On the first start, the Node creates `node.key` and `backup.key` in the data folder. They belong together with the
-database: if one of them is missing or belongs to another Node, the Node does not start and says why. Never give these
-files to anyone.
+The port can be changed in `settings.json` in the data folder, and http://localhost:8080/health tells whether the Node
+is healthy.
+
+On the first start, the Node creates `node.key`, `backup.key` and `secrets.key` in the data folder. They belong together
+with the database: if one of them is missing or belongs to another Node, the Node does not start and says why. Never
+give these files to anyone.
 
 Without `--data-folder`, the Node uses `/var/lib/tavrn-node` on Linux and `C:\ProgramData\Tavrn\tavrn-node` on
 Windows.
