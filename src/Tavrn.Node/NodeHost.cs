@@ -16,6 +16,7 @@ using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Setup;
+using Tavrn.Node.SignUp;
 using Tavrn.Node.Web;
 
 namespace Tavrn.Node;
@@ -91,7 +92,11 @@ internal static class NodeHost
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<PasswordHasher>();
         builder.Services.AddSingleton<IAccounts, AccountService>();
+        builder.Services.AddHostedService<ExpiredInviteCleaner>();
         builder.Services.AddSingleton<LegalPage>();
+        builder.Services.AddSingleton<SignUpPolicy>();
+        builder.Services.AddSingleton<AuthenticatorTicket>();
+        builder.Services.AddSingleton<NodeSignUp>();
         builder.Services.AddSingleton<SetupInvitation>();
         builder.Services.AddSingleton<NodeSetup>();
         builder.Services.AddSingleton(new PlainHttpRule(settings.VpnNetworks.Select(IPNetwork.Parse)));
@@ -112,6 +117,7 @@ internal static class NodeHost
         NodeSetup setup = host.Services.GetRequiredService<NodeSetup>();
         await setup.LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<LegalPage>().LoadAsync(cancellationToken);
+        await host.Services.GetRequiredService<SignUpPolicy>().LoadAsync(cancellationToken);
         host.UseWebServer(logger);
 
         string version = GetVersion();

@@ -1,0 +1,178 @@
+using Tavrn.Hosting.Security;
+using Tavrn.Node.Accounts;
+using Xunit;
+
+namespace Tavrn.Node.Tests.Accounts;
+
+public sealed class AccountAdministrationTests : IAsyncLifetime
+{
+    private readonly TestAccounts _test = new();
+    private AccountId _nodeAdmin;
+
+    private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _test.OpenAsync(TestEnd);
+        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), TestEnd);
+        _nodeAdmin = await _test.FindIdAsync("Admin", TestEnd);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        return _test.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task CreateInvite_CanBeUsedOnce()
+    {
+        OneTimeCode code = await InviteAsync(username: null);
+
+        Assert.Equal(SignUpResult.Created, await SignUpAsync("anna", code));
+        Assert.Equal(SignUpResult.InvalidInvite, await SignUpAsync("bert", code));
+        Assert.Null(await _test.Accounts.FindInviteAsync(code, TestEnd));
+    }
+
+    [Fact]
+    public async Task Invite_UsedByTwoPeopleAtOnce_CreatesOnlyOneAccount()
+    {
+        OneTimeCode code = await InviteAsync(username: null);
+
+        SignUpResult[] results = await Task.WhenAll(SignUpAsync("anna", code), SignUpAsync("bert", code));
+
+        Assert.Single(results, SignUpResult.Created);
+        Assert.Single(results, SignUpResult.InvalidInvite);
+    }
+
+    [Fact]
+    public async Task CreateInvite_WithUsername_KeepsTheNameForItsOwner()
+    {
+        OneTimeCode code = await InviteAsync("Anna");
+
+        Assert.False(await _test.Accounts.IsUsernameFreeAsync("ANNA", TestEnd));
+        Assert.Equal(
+            SignUpResult.UsernameTaken,
+            await _test.Accounts.SignUpAsync(_test.NewAccount("anna"), isWaiting: false, TestEnd));
+        Assert.Equal(SignUpResult.InvalidInvite, await SignUpAsync("bert", code));
+        Assert.Equal(SignUpResult.Created, await SignUpAsync("Anna", code));
+    }
+
+    [Fact]
+    public async Task Invite_AfterThirtyDays_IsInvalidAndItsNameIsFreeAgain()
+    {
+        OneTimeCode code = await InviteAsync("Anna");
+
+        _test.Clock.Now += AccountAdministration.InviteLifetime;
+
+        Assert.Null(await _test.Accounts.FindInviteAsync(code, TestEnd));
+        Assert.Equal(SignUpResult.InvalidInvite, await SignUpAsync("Anna", code));
+        Assert.True(await _test.Accounts.IsUsernameFreeAsync("Anna", TestEnd));
+        await InviteAsync("Anna");
+        Assert.Equal(1L, await _test.ReadAsync("SELECT COUNT(*) FROM node_invites", TestEnd));
+    }
+
+    [Fact]
+    public async Task ExpiredInviteCleaner_DeletesOnlyExpiredInvitations()
+    {
+        await InviteAsync("Anna");
+        _test.Clock.Now += AccountAdministration.InviteLifetime - TimeSpan.FromDays(1);
+        await InviteAsync("Bert");
+        _test.Clock.Now += TimeSpan.FromDays(1);
+
+        using var cleaner = new ExpiredInviteCleaner(_test.Database, _test.Clock);
+        await cleaner.StartAsync(TestEnd);
+
+        // It works in the background. If it never deletes anything, the time limit of the tests ends this.
+        while ((long)await _test.ReadAsync("SELECT COUNT(*) FROM node_invites", TestEnd) == 2)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(5), TestEnd);
+        }
+
+        Assert.Equal("Bert", await _test.ReadAsync("SELECT group_concat(username) FROM node_invites", TestEnd));
+        await cleaner.StopAsync(TestEnd);
+    }
+
+    [Theory]
+    [InlineData("a b", AccountActionError.InvalidUsername)]
+    [InlineData("ADMIN", AccountActionError.UsernameTaken)]
+    [InlineData("anna", AccountActionError.UsernameTaken)]
+    public async Task CreateInvite_WithAWrongUsername_IsRefused(string username, object error)
+    {
+        await InviteAsync("Anna");
+
+        (AccountActionError actual, OneTimeCode? code) =
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, TestEnd);
+
+        Assert.Equal(error, actual);
+        Assert.Null(code);
+    }
+
+    [Fact]
+    public async Task Approve_LetsTheAccountBeUsed()
+    {
+        AccountId waiting = await SignUpAndWaitAsync("anna");
+
+        Assert.Equal(AccountActionError.None, await _test.Administration.ApproveAsync(_nodeAdmin, waiting, TestEnd));
+
+        Assert.Equal(0L, await _test.ReadAsync("SELECT SUM(is_waiting) FROM accounts", TestEnd));
+        Assert.Equal(
+            AccountActionError.NotFound,
+            await _test.Administration.ApproveAsync(_nodeAdmin, waiting, TestEnd));
+    }
+
+    [Fact]
+    public async Task Refuse_DeletesEverythingAboutTheAccountButNothingElse()
+    {
+        AccountId waiting = await SignUpAndWaitAsync("anna");
+
+        Assert.Equal(AccountActionError.None, await _test.Administration.RefuseAsync(_nodeAdmin, waiting, TestEnd));
+
+        Assert.Equal("Admin", await _test.ReadAsync("SELECT group_concat(username) FROM accounts", TestEnd));
+        Assert.Equal(1L, await _test.ReadAsync("SELECT COUNT(*) FROM authenticators", TestEnd));
+        Assert.Equal(2L, await _test.ReadAsync("SELECT COUNT(*) FROM backup_codes", TestEnd));
+    }
+
+    [Fact]
+    public async Task Refuse_AnAccountInUse_IsNotFoundAndChangesNothing()
+    {
+        Assert.Equal(
+            AccountActionError.NotFound,
+            await _test.Administration.RefuseAsync(_nodeAdmin, _nodeAdmin, TestEnd));
+
+        Assert.Equal(2L, await _test.ReadAsync("SELECT COUNT(*) FROM backup_codes", TestEnd));
+    }
+
+    [Fact]
+    public async Task EveryAction_BySomeoneElseThanANodeAdmin_IsRefused()
+    {
+        await _test.Accounts.SignUpAsync(_test.NewAccount("anna"), isWaiting: false, TestEnd);
+        AccountId user = await _test.FindIdAsync("anna", TestEnd);
+        AccountId waiting = await SignUpAndWaitAsync("bert");
+
+        (AccountActionError error, _) = await _test.Administration.CreateInviteAsync(user, username: null, TestEnd);
+        Assert.Equal(AccountActionError.NotAllowed, error);
+        Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.ApproveAsync(user, waiting, TestEnd));
+        Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.RefuseAsync(user, waiting, TestEnd));
+    }
+
+    private async Task<OneTimeCode> InviteAsync(string? username)
+    {
+        (AccountActionError error, OneTimeCode? code) =
+            await _test.Administration.CreateInviteAsync(_nodeAdmin, username, TestEnd);
+        Assert.Equal(AccountActionError.None, error);
+        return code!;
+    }
+
+    private Task<SignUpResult> SignUpAsync(string username, OneTimeCode invite)
+    {
+        return _test.Accounts.SignUpWithInviteAsync(_test.NewAccount(username), invite, TestEnd);
+    }
+
+    private async Task<AccountId> SignUpAndWaitAsync(string username)
+    {
+        SignUpResult result =
+            await _test.Accounts.SignUpAsync(_test.NewAccount(username), isWaiting: true, TestEnd);
+        Assert.Equal(SignUpResult.Created, result);
+        return await _test.FindIdAsync(username, TestEnd);
+    }
+}

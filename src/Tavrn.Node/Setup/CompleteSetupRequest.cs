@@ -1,4 +1,5 @@
 using Tavrn.Node.Legal;
+using Tavrn.Node.SignUp;
 
 namespace Tavrn.Node.Setup;
 
@@ -9,4 +10,5 @@ internal sealed record CompleteSetupRequest(
     string Username,
     string Password,
     string RecoveryPassword,
-    LegalInformation Legal);
+    LegalInformation Legal,
+    SignUpSettings SignUp);

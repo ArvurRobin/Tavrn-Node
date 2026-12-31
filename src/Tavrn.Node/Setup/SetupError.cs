@@ -39,6 +39,13 @@ internal enum SetupError
     [JsonStringEnumMemberName("invalidLegalInformation")]
     InvalidLegalInformation,
 
+    [JsonStringEnumMemberName("invalidSignUpSettings")]
+    InvalidSignUpSettings,
+
+    /// <summary>Open sign-up was chosen, but the legal information page is not complete.</summary>
+    [JsonStringEnumMemberName("legalInformationIncomplete")]
+    LegalInformationIncomplete,
+
     [JsonStringEnumMemberName("wrongAuthenticatorCode")]
     WrongAuthenticatorCode,
 }

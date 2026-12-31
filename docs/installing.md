@@ -13,8 +13,13 @@ Open the address of the Node in a browser and follow the setup page. It asks for
 its console and writes to `setup-code.txt` in its data folder. Each start makes a new code until the setup is done.
 
 The setup also asks for your contact and the rules of your Node. They appear on the public page `/legal`, together with
-a privacy notice. You can leave them empty, but later versions allow open sign-up only once the page is complete. The
-page cannot be changed after the setup yet, because that needs the login.
+a privacy notice. You can leave them empty, but open sign-up is possible only once the page is complete.
+
+The setup also asks how people get an account: by invitation, only from you, or by open sign-up at `/sign-up/`. With
+open sign-up, you can choose to approve each account.
+
+These choices cannot be changed after the setup yet, because that needs the login. Until then, you also cannot create
+invitations or approve accounts.
 
 Without HTTPS, the setup only works from the same machine, a home network or a VPN. If the Node runs on a rented server,
 use SSH to reach it as if it ran on your own computer, then open http://localhost:8080 there:
