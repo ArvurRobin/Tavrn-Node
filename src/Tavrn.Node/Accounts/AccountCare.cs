@@ -5,8 +5,8 @@ using Tavrn.Hosting.Storage;
 namespace Tavrn.Node.Accounts;
 
 /// <summary>
-/// What Node Admins do with accounts in use: they find them, suspend them, and reset the login of people who lost it.
-/// Each change checks who asks for it.
+/// What Node Admins do with the accounts of others: they find and suspend them, reset the login of people who lost it,
+/// and restore deleted accounts. Each change checks who asks for it.
 /// </summary>
 internal sealed class AccountCare
 {
@@ -29,7 +29,7 @@ internal sealed class AccountCare
         _time = time;
     }
 
-    /// <summary>Lists accounts in use whose username begins with a word.</summary>
+    /// <summary>Lists accounts, also deleted ones in the archive, whose username begins with a word.</summary>
     /// <remarks>Only for Node Admins. Whoever shows the list checks that.</remarks>
     /// <returns>The accounts, and whether there are more than these.</returns>
     public async Task<(IReadOnlyList<AccountSummary> Accounts, bool HasMore)> SearchAsync(
@@ -104,6 +104,27 @@ internal sealed class AccountCare
                 }
 
                 return AccountCareStore.LiftSuspension(connection, account)
+                    ? AccountActionError.None
+                    : AccountActionError.NotFound;
+            },
+            cancellationToken);
+    }
+
+    /// <summary>Brings a deleted account back from the archive. Only right if its owner has asked for it.</summary>
+    public async Task<AccountActionError> RestoreAsync(
+        AccountId nodeAdmin,
+        AccountId account,
+        CancellationToken cancellationToken)
+    {
+        return await _database.WriteAsync(
+            connection =>
+            {
+                if (!AccountStore.IsNodeAdmin(connection, nodeAdmin))
+                {
+                    return AccountActionError.NotAllowed;
+                }
+
+                return AccountDeletionStore.Restore(connection, account, GetNow())
                     ? AccountActionError.None
                     : AccountActionError.NotFound;
             },

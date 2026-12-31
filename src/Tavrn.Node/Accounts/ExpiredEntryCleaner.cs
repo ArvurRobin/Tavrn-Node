@@ -4,17 +4,22 @@ using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>Deletes expired invitations, resets and sessions once a day, as they can contain personal data.</summary>
+/// <summary>
+/// Deletes once a day what has expired and can contain personal data: invitations, resets, sessions, earlier
+/// usernames, and accounts that were deleted or that nobody uses.
+/// </summary>
 internal sealed class ExpiredEntryCleaner : BackgroundService
 {
     private static readonly TimeSpan s_pause = TimeSpan.FromDays(1);
 
     private readonly Database _database;
+    private readonly InactiveAccounts _inactiveAccounts;
     private readonly TimeProvider _time;
 
-    public ExpiredEntryCleaner(Database database, TimeProvider time)
+    public ExpiredEntryCleaner(Database database, InactiveAccounts inactiveAccounts, TimeProvider time)
     {
         _database = database;
+        _inactiveAccounts = inactiveAccounts;
         _time = time;
     }
 
@@ -26,6 +31,7 @@ internal sealed class ExpiredEntryCleaner : BackgroundService
             try
             {
                 await _database.WriteAsync(RemoveExpired, stoppingToken);
+                await _inactiveAccounts.WarnAsync(stoppingToken);
             }
             catch (SqliteException)
             {
@@ -38,8 +44,12 @@ internal sealed class ExpiredEntryCleaner : BackgroundService
     private int RemoveExpired(SqliteConnection connection)
     {
         DateTimeOffset now = _time.GetUtcNow();
-        return NodeInviteStore.RemoveExpired(connection, now.ToUnixTimeMilliseconds())
-            + AccountCareStore.RemoveExpiredResets(connection, now.ToUnixTimeMilliseconds())
-            + SessionStore.RemoveUnusedSince(connection, Sessions.FindEarliestUse(now));
+        long nowMs = now.ToUnixTimeMilliseconds();
+        return NodeInviteStore.RemoveExpired(connection, nowMs)
+            + AccountCareStore.RemoveExpiredResets(connection, nowMs)
+            + SessionStore.RemoveUnusedSince(connection, Sessions.FindEarliestUse(now))
+            + ReservedUsernameStore.RemoveExpired(connection, nowMs)
+            + AccountArchive.Empty(connection, now)
+            + InactiveAccounts.Archive(connection, now);
     }
 }

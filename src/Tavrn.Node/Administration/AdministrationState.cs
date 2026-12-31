@@ -12,10 +12,12 @@ namespace Tavrn.Node.Administration;
 /// <param name="Legal">What the Node Admin has added to the legal information page.</param>
 /// <param name="Mail">How the Node sends emails, without the password. Nothing if it does not.</param>
 /// <param name="ConnectionsPerAddress">How many connections one IP address can hold at once.</param>
+/// <param name="InactiveMonths">After how many months without use an account is deleted.</param>
 internal sealed record AdministrationState(
     IReadOnlyList<WaitingAccount> WaitingAccounts,
     IReadOnlyList<OpenInvite> Invites,
     SignUpSettings SignUp,
     LegalInformation Legal,
     MailSettings? Mail,
-    int ConnectionsPerAddress);
+    int ConnectionsPerAddress,
+    int InactiveMonths);

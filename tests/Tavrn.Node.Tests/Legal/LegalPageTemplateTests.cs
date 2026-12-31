@@ -40,6 +40,6 @@ public sealed class LegalPageTemplateTests
 
     private static string Fill(LegalInformation information)
     {
-        return Encoding.UTF8.GetString(LegalPageTemplate.Fill(information));
+        return Encoding.UTF8.GetString(LegalPageTemplate.Fill(information, inactiveMonths: 24));
     }
 }

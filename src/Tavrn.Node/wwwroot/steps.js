@@ -53,8 +53,11 @@ function showStep(id)
   byId(id)?.querySelector("input, textarea")?.focus();
 }
 
-/** Sends a request and returns the answer. Shows the reason and returns null if the Node refuses. */
-async function ask(path, request)
+/**
+ * Sends a request and returns the answer. If the Node refuses, it returns null and shows the reason, unless there is a
+ * function for this error among the reactions.
+ */
+async function ask(path, request, reactions = {})
 {
   const options = request === undefined
     ? {}
@@ -72,6 +75,12 @@ async function ask(path, request)
     if (answer.error === "notLoggedIn")
     {
       location.replace("/login/");
+      return null;
+    }
+
+    if (reactions[answer.error])
+    {
+      reactions[answer.error](answer);
       return null;
     }
 

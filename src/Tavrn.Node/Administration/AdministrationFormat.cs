@@ -27,6 +27,7 @@ namespace Tavrn.Node.Administration;
 [JsonSerializable(typeof(TestMailRequest))]
 [JsonSerializable(typeof(TestedMail))]
 [JsonSerializable(typeof(ConnectionLimitRequest))]
+[JsonSerializable(typeof(InactivityRequest))]
 [JsonSerializable(typeof(SignUpSettings))]
 [JsonSerializable(typeof(LegalInformation))]
 internal sealed partial class AdministrationFormat : JsonSerializerContext;

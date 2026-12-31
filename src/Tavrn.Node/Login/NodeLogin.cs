@@ -21,6 +21,7 @@ internal sealed class NodeLogin
     private readonly Sessions _sessions;
     private readonly AddressLimit _addressLimit;
     private readonly LoginDelay _delay;
+    private readonly TimeProvider _time;
 
     public NodeLogin(
         Database database,
@@ -35,6 +36,7 @@ internal sealed class NodeLogin
         _sessions = sessions;
         _addressLimit = new AddressLimit(MostTriesPerAddress, s_period, time);
         _delay = new LoginDelay(time);
+        _time = time;
     }
 
     /// <summary>Checks everything and logs the device in.</summary>
@@ -102,7 +104,7 @@ internal sealed class NodeLogin
             return (new LoginProblem(LoginError.WrongLogin), null);
         }
 
-        LoginProblem obstacle = FindObstacle(current);
+        LoginProblem obstacle = FindObstacle(current, request.RestoresAccount);
         if (obstacle.Error != LoginError.None)
         {
             // Only the owner learns about it, so the code has to be right as well.
@@ -110,21 +112,36 @@ internal sealed class NodeLogin
             return (isRight ? obstacle : new LoginProblem(LoginError.WrongLogin), null);
         }
 
-        return _secondFactor.TryUse(connection, current.Id, request.Code)
-            ? (LoginProblem.None, _sessions.Start(connection, current.Id, request.DeviceName))
-            : (new LoginProblem(LoginError.WrongLogin), null);
+        if (!_secondFactor.TryUse(connection, current.Id, request.Code))
+        {
+            return (new LoginProblem(LoginError.WrongLogin), null);
+        }
+
+        if (current.DeletedAt is not null)
+        {
+            AccountDeletionStore.Restore(connection, current.Id, _time.GetUtcNow().ToUnixTimeMilliseconds());
+        }
+
+        return (LoginProblem.None, _sessions.Start(connection, current.Id, request.DeviceName));
     }
 
-    /// <summary>Returns what a Node Admin has decided against a login, if anything.</summary>
-    private static LoginProblem FindObstacle(LoginRow account)
+    /// <summary>Returns what stands against a login even with the right password and code, if anything.</summary>
+    private static LoginProblem FindObstacle(LoginRow account, bool restoresAccount)
     {
         if (account.IsWaiting)
         {
             return new LoginProblem(LoginError.WaitingForApproval);
         }
 
-        return account.SuspensionReason is null
-            ? LoginProblem.None
-            : new LoginProblem(LoginError.Suspended, Reason: account.SuspensionReason);
+        if (account.SuspensionReason is not null)
+        {
+            return new LoginProblem(LoginError.Suspended, Reason: account.SuspensionReason);
+        }
+
+        return account.DeletedAt is long deletedAt && !restoresAccount
+            ? new LoginProblem(
+                LoginError.AccountDeleted,
+                RestorableUntil: deletedAt + (long)AccountArchive.Lifetime.TotalMilliseconds)
+            : LoginProblem.None;
     }
 }

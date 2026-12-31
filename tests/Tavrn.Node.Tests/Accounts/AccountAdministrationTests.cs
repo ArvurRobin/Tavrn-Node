@@ -79,17 +79,9 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
         await InviteAsync("Bert");
         _test.Clock.Now += TimeSpan.FromDays(1);
 
-        using var cleaner = new ExpiredEntryCleaner(_test.Database, _test.Clock);
-        await cleaner.StartAsync(TestEnd);
-
-        // It works in the background. If it never deletes anything, the time limit of the tests ends this.
-        while ((long)await _test.ReadAsync("SELECT COUNT(*) FROM node_invites", TestEnd) == 2)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(5), TestEnd);
-        }
+        await _test.CleanUpUntilAsync("SELECT COUNT(*) FROM node_invites", TestEnd);
 
         Assert.Equal("Bert", await _test.ReadAsync("SELECT group_concat(username) FROM node_invites", TestEnd));
-        await cleaner.StopAsync(TestEnd);
     }
 
     [Theory]

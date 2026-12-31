@@ -14,19 +14,22 @@ internal sealed class NodeAdministration
     private readonly LegalPage _legalPage;
     private readonly NodeMail _mail;
     private readonly ConnectionRule _connections;
+    private readonly InactiveAccounts _inactiveAccounts;
 
     public NodeAdministration(
         AccountAdministration accounts,
         SignUpPolicy signUp,
         LegalPage legalPage,
         NodeMail mail,
-        ConnectionRule connections)
+        ConnectionRule connections,
+        InactiveAccounts inactiveAccounts)
     {
         _accounts = accounts;
         _signUp = signUp;
         _legalPage = legalPage;
         _mail = mail;
         _connections = connections;
+        _inactiveAccounts = inactiveAccounts;
     }
 
     public async Task<AdministrationState> ReadAsync(CancellationToken cancellationToken)
@@ -37,7 +40,8 @@ internal sealed class NodeAdministration
             _signUp.Current,
             _legalPage.Information,
             _mail.Settings,
-            _connections.MostPerAddress);
+            _connections.MostPerAddress,
+            await _inactiveAccounts.ReadMonthsAsync(cancellationToken));
     }
 
     public async Task<AdministrationError> SaveSignUpAsync(
@@ -87,6 +91,21 @@ internal sealed class NodeAdministration
         }
 
         await _connections.SaveAsync(mostPerAddress, cancellationToken);
+        return AdministrationError.None;
+    }
+
+    /// <summary>Changes after how many months without use an account is deleted.</summary>
+    public async Task<AdministrationError> SaveInactivityAsync(int months, CancellationToken cancellationToken)
+    {
+        if (!InactivityRule.IsAllowed(months))
+        {
+            return AdministrationError.InvalidInactivity;
+        }
+
+        await _inactiveAccounts.SaveMonthsAsync(months, cancellationToken);
+
+        // The privacy notice names the number.
+        await _legalPage.LoadAsync(cancellationToken);
         return AdministrationError.None;
     }
 }

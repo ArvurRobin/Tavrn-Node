@@ -111,8 +111,7 @@ internal sealed class AccountService : IAccounts
 
     private bool IsFree(SqliteConnection connection, string username)
     {
-        return !AccountStore.HasUsername(connection, username)
-            && !NodeInviteStore.IsReserved(connection, username, GetNow());
+        return Usernames.IsFree(connection, username, GetNow());
     }
 
     private void Add(

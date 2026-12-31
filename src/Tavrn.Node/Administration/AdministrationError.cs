@@ -39,6 +39,9 @@ internal enum AdministrationError
     [JsonStringEnumMemberName("invalidConnectionLimit")]
     InvalidConnectionLimit,
 
+    [JsonStringEnumMemberName("invalidInactivity")]
+    InvalidInactivity,
+
     [JsonStringEnumMemberName("invalidEmail")]
     InvalidEmail,
 

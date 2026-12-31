@@ -18,9 +18,11 @@ public sealed class RestApiTests : IAsyncLifetime
         "accounts/suspend",
         "accounts/lift-suspension",
         "accounts/reset",
+        "accounts/restore",
         "sign-up",
         "legal",
         "connections",
+        "inactivity",
         "mail",
         "mail/test",
         "mail/remove",
@@ -96,6 +98,7 @@ public sealed class RestApiTests : IAsyncLifetime
     [InlineData("GET", "/api/account")]
     [InlineData("POST", "/api/logout")]
     [InlineData("POST", "/api/account/end-sessions")]
+    [InlineData("POST", "/api/account/username")]
     [InlineData("POST", "/api/account/password")]
     [InlineData("POST", "/api/account/backup-codes")]
     [InlineData("POST", "/api/account/prepare-authenticator")]
@@ -103,6 +106,7 @@ public sealed class RestApiTests : IAsyncLifetime
     [InlineData("POST", "/api/account/prepare-email")]
     [InlineData("POST", "/api/account/email")]
     [InlineData("POST", "/api/account/remove-email")]
+    [InlineData("POST", "/api/account/delete")]
     [InlineData("GET", "/api/admin")]
     public async Task Everything_WithoutLogin_IsRefused(string method, string path)
     {
@@ -201,6 +205,45 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
         Assert.Equal("Spam in the lobby", (string)(await ReadAsync(login))["reason"]!);
         Assert.DoesNotContain("lobby", _node.ReadLog(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DeletedAccount_IsLoggedOutAndComesBackWithTheNextLogin()
+    {
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        (string[] codes, _) = await SignUpAndApproveAsync("anna", admin);
+        string user = await LogInAppAsync("anna", codes[0]);
+        var rename = new JsonObject { ["newUsername"] = "anna-b", ["code"] = codes[1] };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/account/username", user, rename));
+
+        var deletion = new JsonObject { ["deletesMessages"] = true, ["code"] = codes[2] };
+        using HttpResponseMessage deleted = await SendAsync("POST", "/api/account/delete", user, deletion);
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Contains("tavrn", deleted.Headers.GetValues("Set-Cookie").Single(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Unauthorized, await SendForStatusAsync("GET", "/api/account", user));
+        using HttpResponseMessage login = await LogInAsync("anna-b", codes[3], isBrowser: false);
+        Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
+        JsonNode refusal = await ReadAsync(login);
+        Assert.Equal("accountDeleted", (string)refusal["error"]!);
+        var restorableUntil = DateTimeOffset.FromUnixTimeMilliseconds((long)refusal["restorableUntil"]!);
+        TimeSpan timeLeft = restorableUntil - TimeProvider.System.GetUtcNow();
+        Assert.InRange(timeLeft, TimeSpan.FromDays(29), TimeSpan.FromDays(30));
+
+        var restore = new JsonObject
+        {
+            ["username"] = "anna-b",
+            ["password"] = RunningNode.Password,
+            ["code"] = codes[3],
+            ["deviceName"] = "Test",
+            ["isBrowser"] = false,
+            ["restoresAccount"] = true,
+        };
+        user = (string)(await _node.SendAsync("/api/login", restore, TestEnd))["sessionKey"]!;
+        Assert.Equal(HttpStatusCode.OK, await SendForStatusAsync("GET", "/api/account", user));
+        Assert.DoesNotContain("anna", _node.ReadLog(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

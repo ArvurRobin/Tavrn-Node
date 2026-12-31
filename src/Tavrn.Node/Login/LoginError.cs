@@ -39,6 +39,10 @@ internal enum LoginError
     [JsonStringEnumMemberName("suspended")]
     Suspended,
 
+    /// <summary>Everything was right, but the account is deleted. Its owner can still restore it.</summary>
+    [JsonStringEnumMemberName("accountDeleted")]
+    AccountDeleted,
+
     /// <summary>The next try is only possible after a waiting time.</summary>
     [JsonStringEnumMemberName("tooManyTries")]
     TooManyTries,
@@ -46,6 +50,20 @@ internal enum LoginError
     /// <summary>The code that should confirm a change is wrong or was used before.</summary>
     [JsonStringEnumMemberName("wrongCode")]
     WrongCode,
+
+    [JsonStringEnumMemberName("invalidUsername")]
+    InvalidUsername,
+
+    [JsonStringEnumMemberName("usernameTaken")]
+    UsernameTaken,
+
+    /// <summary>The username was changed too often within a short time.</summary>
+    [JsonStringEnumMemberName("tooManyUsernames")]
+    TooManyUsernames,
+
+    /// <summary>Nobody could run the Node any more without this account.</summary>
+    [JsonStringEnumMemberName("lastNodeAdmin")]
+    LastNodeAdmin,
 
     [JsonStringEnumMemberName("invalidPassword")]
     InvalidPassword,

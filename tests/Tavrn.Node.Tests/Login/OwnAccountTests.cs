@@ -25,15 +25,7 @@ public sealed class OwnAccountTests : IAsyncLifetime
         await _test.Accounts.SignUpAsync(_test.NewAccount("bert"), isWaiting: false, TestEnd);
         _anna = await _test.FindIdAsync("anna", TestEnd);
         _bert = await _test.FindIdAsync("bert", TestEnd);
-        _account = new OwnAccount(
-            _test.Database,
-            _test.Passwords,
-            _test.SecondFactor,
-            _test.Sessions,
-            new AuthenticatorTicket(_test.Keys, _test.Clock),
-            _test.Keys,
-            _test.Mail,
-            _test.Clock);
+        _account = _test.CreateOwnAccount();
     }
 
     public ValueTask DisposeAsync()

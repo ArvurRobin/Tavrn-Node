@@ -58,7 +58,7 @@ internal sealed class AccountAdministration
         {
             DateTimeOffset now = _time.GetUtcNow();
             NodeInviteStore.RemoveExpired(connection, now.ToUnixTimeMilliseconds());
-            if (username is not null && IsTaken(connection, username, now.ToUnixTimeMilliseconds()))
+            if (username is not null && !Usernames.IsFree(connection, username, now.ToUnixTimeMilliseconds()))
             {
                 return AccountActionError.UsernameTaken;
             }
@@ -130,12 +130,6 @@ internal sealed class AccountAdministration
                 ? AccountActionError.None
                 : AccountActionError.NotFound,
             cancellationToken);
-    }
-
-    private static bool IsTaken(SqliteConnection connection, string username, long now)
-    {
-        return AccountStore.HasUsername(connection, username)
-            || NodeInviteStore.IsReserved(connection, username, now);
     }
 
     /// <summary>Checks the right within the change itself, so it cannot be lost in between.</summary>

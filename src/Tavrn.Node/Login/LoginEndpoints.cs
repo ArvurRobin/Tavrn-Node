@@ -39,6 +39,10 @@ internal static class LoginEndpoints
             context,
             LoginFormat.Default.EndSessionsRequest,
             request => account.EndSessionsAsync(session, request, context.RequestAborted))));
+        own.MapPost("/username", gate.ForUsers((context, session) => ChangeAsync(
+            context,
+            LoginFormat.Default.ChangeUsernameRequest,
+            request => account.ChangeUsernameAsync(session, request, context.RequestAborted))));
         own.MapPost("/password", gate.ForUsers((context, session) => ChangeAsync(
             context,
             LoginFormat.Default.ChangePasswordRequest,
@@ -63,6 +67,10 @@ internal static class LoginEndpoints
             context,
             LoginFormat.Default.RemoveEmailRequest,
             request => email.RemoveAsync(session, request, context.RequestAborted))));
+        own.MapPost("/delete", gate.ForUsers((context, session) => ChangeAsync(
+            context,
+            LoginFormat.Default.DeleteAccountRequest,
+            request => DeleteAccountAsync(context, session, request, account))));
     }
 
     private static async Task AnswerStateAsync(HttpContext context, Database database)
@@ -104,6 +112,21 @@ internal static class LoginEndpoints
         await sessions.EndAsync(session, context.RequestAborted);
         SessionCookie.Remove(context);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    private static async Task<LoginProblem> DeleteAccountAsync(
+        HttpContext context,
+        Session session,
+        DeleteAccountRequest request,
+        OwnAccount account)
+    {
+        LoginProblem problem = await account.DeleteAsync(session, request, context.RequestAborted);
+        if (problem.Error == LoginError.None)
+        {
+            SessionCookie.Remove(context);
+        }
+
+        return problem;
     }
 
     private static async Task ReplaceBackupCodesAsync(HttpContext context, Session session, OwnAccount account)

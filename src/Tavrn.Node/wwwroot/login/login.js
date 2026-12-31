@@ -29,7 +29,7 @@ function nameDevice()
   return system ? `${browser} on ${system}` : browser;
 }
 
-onSubmit("step-login", async () =>
+async function logIn(restoresAccount)
 {
   const completed = await ask("login",
   {
@@ -38,13 +38,44 @@ onSubmit("step-login", async () =>
     code: valueOf("code"),
     deviceName: nameDevice(),
     isBrowser: true,
-  });
+    restoresAccount,
+  }, { accountDeleted: offerToRestore });
 
-  byId("code").value = "";
   if (completed)
   {
     clearPasswords();
     location.replace("/account/");
+  }
+
+  return completed;
+}
+
+/** The Node has not used up the code yet, so it still works for the next step. */
+function offerToRestore({ restorableUntil })
+{
+  byId("restorable-until").textContent = showDate(restorableUntil);
+  showStep("step-restore");
+}
+
+onSubmit("step-login", async () =>
+{
+  await logIn(false);
+  if (byId("step-restore").hidden)
+  {
+    byId("code").value = "";
+  }
+});
+
+onSubmit("step-restore", async () =>
+{
+  if (!await logIn(true))
+  {
+    // Usually the code is too old by now. The person enters a new one, and gets here again.
+    const problem = byId("error").textContent;
+    showStep("step-login");
+    showError(problem);
+    byId("code").value = "";
+    byId("code").focus();
   }
 });
 
@@ -56,6 +87,11 @@ async function start()
     byId("node-name").textContent = state.nodeName;
     byId("unencrypted").hidden = state.isEncrypted;
     showStep("step-login");
+    if (location.hash === "#deleted")
+    {
+      history.replaceState(null, "", location.pathname);
+      showNotice("Your account is deleted. If you change your mind, log in here within 30 days.");
+    }
   }
 }
 

@@ -60,7 +60,8 @@ internal sealed class ApiGate
             LoginError.HttpsNeeded
                 or LoginError.NotAllowed
                 or LoginError.WaitingForApproval
-                or LoginError.Suspended => StatusCodes.Status403Forbidden,
+                or LoginError.Suspended
+                or LoginError.AccountDeleted => StatusCodes.Status403Forbidden,
             LoginError.TooManyTries => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };
@@ -68,7 +69,8 @@ internal sealed class ApiGate
         var refusal = new LoginRefusal(
             problem.Error,
             (int)Math.Ceiling(problem.Wait.TotalSeconds),
-            problem.Reason);
+            problem.Reason,
+            problem.RestorableUntil);
         return JsonExchange.AnswerAsync(context, refusal, LoginFormat.Default.LoginRefusal);
     }
 

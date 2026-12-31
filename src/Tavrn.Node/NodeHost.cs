@@ -96,8 +96,9 @@ internal static class NodeHost
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<PasswordHasher>();
         builder.Services.AddSingleton<IAccounts, AccountService>();
-        builder.Services.AddHostedService<ExpiredEntryCleaner>();
         builder.Services.AddSingleton<NodeMail>();
+        builder.Services.AddSingleton<InactiveAccounts>();
+        builder.Services.AddHostedService<ExpiredEntryCleaner>();
         builder.Services.AddSingleton<LegalPage>();
         builder.Services.AddSingleton<SignUpPolicy>();
         builder.Services.AddSingleton<AuthenticatorTicket>();
