@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
@@ -42,112 +43,76 @@ internal static class SessionStore
         string deviceName,
         long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = AddSql;
-        command.Parameters.AddWithValue("$sessionId", sessionId);
-        command.Parameters.AddWithValue("$keyHash", keyHash);
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$deviceName", deviceName);
-        command.Parameters.AddWithValue("$now", now);
-        command.ExecuteNonQuery();
+        connection.Run(
+            AddSql,
+            ("$sessionId", sessionId),
+            ("$keyHash", keyHash),
+            ("$id", account.Value),
+            ("$deviceName", deviceName),
+            ("$now", now));
     }
 
     /// <summary>Returns the session with this key, or nothing if it has ended.</summary>
     public static Session? Find(SqliteConnection connection, byte[] keyHash, long earliestUse)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = FindSql;
-        command.Parameters.AddWithValue("$keyHash", keyHash);
-        command.Parameters.AddWithValue("$earliestUse", earliestUse);
-        using SqliteDataReader reader = command.ExecuteReader();
-        return reader.Read()
-            ? new Session(
-                reader.GetInt64(0),
-                new AccountId(reader.GetInt64(1)),
-                reader.GetString(2),
-                reader.GetInt64(3) == 1,
-                reader.GetInt64(4))
-            : null;
+        return connection.ReadFirst(FindSql, ReadSession, ("$keyHash", keyHash), ("$earliestUse", earliestUse));
     }
 
     public static List<SessionInfo> List(SqliteConnection connection, AccountId account, long earliestUse)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = ListSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$earliestUse", earliestUse);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var sessions = new List<SessionInfo>();
-        while (reader.Read())
-        {
-            sessions.Add(new SessionInfo(
-                reader.GetInt64(0),
-                reader.GetString(1),
-                reader.GetInt64(2),
-                reader.GetInt64(3)));
-        }
-
-        return sessions;
+        return connection.ReadAll(ListSql, ReadInfo, ("$id", account.Value), ("$earliestUse", earliestUse));
     }
 
     /// <returns>How many rows changed.</returns>
     public static int SetLastUsed(SqliteConnection connection, long sessionId, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = SetLastUsedSql;
-        command.Parameters.AddWithValue("$sessionId", sessionId);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery();
+        return connection.Run(SetLastUsedSql, ("$sessionId", sessionId), ("$now", now));
     }
 
     /// <summary>Ends one session, but only if it belongs to this account.</summary>
     /// <returns>How many sessions ended.</returns>
     public static int Remove(SqliteConnection connection, AccountId account, long sessionId)
     {
-        return RunFor(connection, RemoveSql, account, sessionId);
+        return connection.Run(RemoveSql, ("$id", account.Value), ("$sessionId", sessionId));
     }
 
     /// <summary>Ends all sessions of the account except this one.</summary>
     /// <returns>How many sessions ended.</returns>
     public static int RemoveOthers(SqliteConnection connection, AccountId account, long sessionId)
     {
-        return RunFor(connection, RemoveOthersSql, account, sessionId);
+        return connection.Run(RemoveOthersSql, ("$id", account.Value), ("$sessionId", sessionId));
     }
 
     /// <summary>Logs the account out on all devices.</summary>
     public static void RemoveAll(SqliteConnection connection, AccountId account)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveAllSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.ExecuteNonQuery();
+        connection.Run(RemoveAllSql, ("$id", account.Value));
     }
 
     /// <summary>Ends the sessions that were unused for the longest time, if there are too many.</summary>
     public static void RemoveOldest(SqliteConnection connection, AccountId account, int most)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveOldestSql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$most", most);
-        command.ExecuteNonQuery();
+        connection.Run(RemoveOldestSql, ("$id", account.Value), ("$most", most));
     }
 
     /// <returns>How many sessions were deleted.</returns>
     public static int RemoveUnusedSince(SqliteConnection connection, long earliestUse)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveUnusedSql;
-        command.Parameters.AddWithValue("$earliestUse", earliestUse);
-        return command.ExecuteNonQuery();
+        return connection.Run(RemoveUnusedSql, ("$earliestUse", earliestUse));
     }
 
-    private static int RunFor(SqliteConnection connection, string sql, AccountId account, long sessionId)
+    private static Session ReadSession(SqliteDataReader reader)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.Parameters.AddWithValue("$id", account.Value);
-        command.Parameters.AddWithValue("$sessionId", sessionId);
-        return command.ExecuteNonQuery();
+        return new Session(
+            reader.GetInt64(0),
+            new AccountId(reader.GetInt64(1)),
+            reader.GetString(2),
+            reader.GetBoolean(3),
+            reader.GetInt64(4));
+    }
+
+    private static SessionInfo ReadInfo(SqliteDataReader reader)
+    {
+        return new SessionInfo(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3));
     }
 }

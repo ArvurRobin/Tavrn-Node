@@ -1,5 +1,4 @@
 using System.Net;
-using System.Text.Json.Serialization.Metadata;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -13,78 +12,40 @@ internal static class SignUpEndpoints
 {
     private const string ApiPath = "/sign-up/api";
 
+    private static readonly JsonAnswers<SignUpError> s_answers = new(SignUpError.InvalidRequest, RefuseAsync);
+
     public static void MapSignUp(this WebApplication application)
     {
         NodeSignUp signUp = application.Services.GetRequiredService<NodeSignUp>();
         PlainHttpRule plainHttp = application.Services.GetRequiredService<PlainHttpRule>();
 
         RouteGroupBuilder api = application.MapGroup(ApiPath);
-        api.MapPost("/start", Guarded(context => StartAsync(context, signUp)));
-        api.MapPost("/authenticator", Guarded(context => PrepareAsync(context, signUp)));
-        api.MapPost("/complete", Guarded(context => CompleteAsync(context, signUp)));
+        api.MapPost("/start", Guarded(context => s_answers.AnswerAsync(
+            context,
+            SignUpFormat.Default.StartSignUpRequest,
+            request => signUp.StartAsync(request, context.Request.IsHttps, context.RequestAborted),
+            SignUpFormat.Default.SignUpState)));
+        api.MapPost("/authenticator", Guarded(context => s_answers.AnswerAsync(
+            context,
+            SignUpFormat.Default.PrepareSignUpRequest,
+            request => signUp.PrepareAsync(request, FindAddress(context), context.RequestAborted),
+            SignUpFormat.Default.PreparedSignUp)));
+        api.MapPost("/complete", Guarded(context => s_answers.AnswerAsync(
+            context,
+            SignUpFormat.Default.CompleteSignUpRequest,
+            request => signUp.CompleteAsync(request, FindAddress(context), context.RequestAborted),
+            SignUpFormat.Default.CompletedSignUp)));
 
         RequestDelegate Guarded(RequestDelegate answer)
         {
-            return context =>
-            {
-                context.Response.Headers.CacheControl = "no-store";
-                return plainHttp.Allows(context) ? answer(context) : RefuseAsync(context, SignUpError.HttpsNeeded);
-            };
+            return plainHttp.Guard(answer, context => RefuseAsync(context, SignUpError.HttpsNeeded));
         }
-    }
-
-    private static async Task StartAsync(HttpContext context, NodeSignUp signUp)
-    {
-        StartSignUpRequest? request =
-            await JsonExchange.ReadAsync(context, SignUpFormat.Default.StartSignUpRequest);
-
-        (SignUpError error, SignUpState? state) = request is null
-            ? (SignUpError.InvalidRequest, null)
-            : await signUp.StartAsync(request, context.Request.IsHttps, context.RequestAborted);
-
-        await AnswerOrRefuseAsync(context, state, error, SignUpFormat.Default.SignUpState);
-    }
-
-    private static async Task PrepareAsync(HttpContext context, NodeSignUp signUp)
-    {
-        PrepareSignUpRequest? request =
-            await JsonExchange.ReadAsync(context, SignUpFormat.Default.PrepareSignUpRequest);
-
-        (SignUpError error, PreparedSignUp? prepared) = request is null
-            ? (SignUpError.InvalidRequest, null)
-            : await signUp.PrepareAsync(request, FindAddress(context), context.RequestAborted);
-
-        await AnswerOrRefuseAsync(context, prepared, error, SignUpFormat.Default.PreparedSignUp);
-    }
-
-    private static async Task CompleteAsync(HttpContext context, NodeSignUp signUp)
-    {
-        CompleteSignUpRequest? request =
-            await JsonExchange.ReadAsync(context, SignUpFormat.Default.CompleteSignUpRequest);
-
-        (SignUpError error, CompletedSignUp? completed) = request is null
-            ? (SignUpError.InvalidRequest, null)
-            : await signUp.CompleteAsync(request, FindAddress(context), context.RequestAborted);
-
-        await AnswerOrRefuseAsync(context, completed, error, SignUpFormat.Default.CompletedSignUp);
     }
 
     /// <summary>Only used to count tries in memory. It is never stored or logged.</summary>
     private static IPAddress FindAddress(HttpContext context)
     {
         return context.Connection.RemoteIpAddress ?? IPAddress.None;
-    }
-
-    private static Task AnswerOrRefuseAsync<T>(
-        HttpContext context,
-        T? answer,
-        SignUpError error,
-        JsonTypeInfo<T> format)
-        where T : class
-    {
-        return answer is null
-            ? RefuseAsync(context, error)
-            : JsonExchange.AnswerAsync(context, answer, format);
     }
 
     private static Task RefuseAsync(HttpContext context, SignUpError error)

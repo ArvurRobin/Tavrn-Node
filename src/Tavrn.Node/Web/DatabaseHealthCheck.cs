@@ -24,8 +24,6 @@ internal sealed class DatabaseHealthCheck : IHealthCheck
 
     private static long ReadOne(SqliteConnection connection)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "SELECT 1";
-        return (long)command.ExecuteScalar()!;
+        return (long)connection.ReadValue("SELECT 1")!;
     }
 }

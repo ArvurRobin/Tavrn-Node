@@ -1,16 +1,13 @@
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
 using Tavrn.Hosting.Security;
-using Tavrn.Hosting.Settings;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Administration;
@@ -38,12 +35,12 @@ internal static class NodeHost
     {
         long startedAt = Stopwatch.GetTimestamp();
 
-        if (!TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder))
+        if (!DataFolderOpener.TryOpenDataFolder(options.DataFolder, out DataFolder? dataFolder))
         {
             return ExitCode.Failure;
         }
 
-        if (!TryLoadSettings(dataFolder, out NodeSettings? settings))
+        if (!DataFolderOpener.TryLoadSettings(dataFolder, out NodeSettings? settings))
         {
             return ExitCode.NeedsAttention;
         }
@@ -54,7 +51,7 @@ internal static class NodeHost
             return ExitCode.Failure;
         }
 
-        if (!TryOpenDatabase(dataFolder, out Database? database, out int exitCode))
+        if (!DataFolderOpener.TryOpenDatabase(dataFolder, out Database? database, out int exitCode))
         {
             return exitCode;
         }
@@ -62,7 +59,7 @@ internal static class NodeHost
         // The database closes last, after everything that uses it has stopped.
         await using (database)
         {
-            (NodeKeys? keys, exitCode) = await OpenKeysAsync(dataFolder, database, cancellationToken);
+            (NodeKeys? keys, exitCode) = await DataFolderOpener.OpenKeysAsync(dataFolder, database, cancellationToken);
             if (keys is null)
             {
                 return exitCode;
@@ -204,102 +201,6 @@ internal static class NodeHost
     {
         NodeLog.PortUnavailable(logger, port);
         Console.Error.WriteLine($"Port {port} cannot be used. Is another program using it?");
-    }
-
-    private static bool TryOpenDataFolder(string path, [NotNullWhen(true)] out DataFolder? dataFolder)
-    {
-        try
-        {
-            dataFolder = DataFolder.Open(path);
-            return true;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // The log lives inside this folder, so the console is the only place left to say it.
-            Console.Error.WriteLine($"The data folder '{path}' cannot be used: {error.Message}");
-            dataFolder = null;
-            return false;
-        }
-    }
-
-    private static bool TryLoadSettings(DataFolder dataFolder, [NotNullWhen(true)] out NodeSettings? settings)
-    {
-        bool isLoaded = SettingsFile.TryLoadOrCreate(
-            dataFolder.SettingsFile,
-            NodeSettingsFormat.Default.NodeSettings,
-            out settings,
-            out string? problem);
-
-        problem ??= settings?.FindProblem();
-        if (isLoaded && settings is not null && problem is null)
-        {
-            return true;
-        }
-
-        Console.Error.WriteLine($"The settings file '{dataFolder.SettingsFile}' cannot be used: {problem}");
-        settings = null;
-        return false;
-    }
-
-    private static bool TryOpenDatabase(
-        DataFolder dataFolder,
-        [NotNullWhen(true)] out Database? database,
-        out int exitCode)
-    {
-        exitCode = ExitCode.Success;
-        IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
-        try
-        {
-            if (Database.TryOpen(dataFolder.DatabaseFile, changes, TimeProvider.System, out database))
-            {
-                return true;
-            }
-
-            Console.Error.WriteLine(
-                $"The database '{dataFolder.DatabaseFile}' was written by a newer version of the Tavrn Node. "
-                + "Start that version, or restore the backup made before the update.");
-            exitCode = ExitCode.NeedsAttention;
-            return false;
-        }
-        catch (SqliteException error)
-        {
-            Console.Error.WriteLine($"The database '{dataFolder.DatabaseFile}' cannot be opened: {error.Message}");
-            database = null;
-            exitCode = IsDamaged(error) ? ExitCode.NeedsAttention : ExitCode.Failure;
-            return false;
-        }
-    }
-
-    /// <summary>Returns the keys, or nothing and the exit code if they cannot be used.</summary>
-    private static async Task<(NodeKeys? Keys, int ExitCode)> OpenKeysAsync(
-        DataFolder dataFolder,
-        Database database,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            NodeKeysResult result = await new NodeKeyStore(dataFolder, database).OpenAsync(cancellationToken);
-            if (result.Keys is not null)
-            {
-                return (result.Keys, ExitCode.Success);
-            }
-
-            Console.Error.WriteLine($"The data folder '{dataFolder.Path}' cannot be used: {result.Problem}");
-            return (null, ExitCode.NeedsAttention);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
-        {
-            Console.Error.WriteLine($"The keys in '{dataFolder.Path}' cannot be used: {error.Message}");
-            return (null, ExitCode.Failure);
-        }
-    }
-
-    /// <summary>Other errors, such as a full disk or a locked file, can go away by themselves.</summary>
-    private static bool IsDamaged(SqliteException error)
-    {
-        const int Corrupt = 11;
-        const int NotADatabase = 26;
-        return error.SqliteErrorCode is Corrupt or NotADatabase;
     }
 
     private static string GetVersion()

@@ -33,7 +33,7 @@ internal sealed class SecondFactor
     {
         if (OneTimeCode.TryRead(code, out OneTimeCode? backupCode))
         {
-            return AccountStore.UseBackupCode(connection, account, backupCode.Hash());
+            return SecondFactorStore.UseBackupCode(connection, account, backupCode);
         }
 
         if (!MatchesAuthenticator(connection, account, code, out long usedStep))
@@ -41,7 +41,7 @@ internal sealed class SecondFactor
             return false;
         }
 
-        AccountStore.SetLastUsedStep(connection, account, usedStep);
+        SecondFactorStore.SetLastUsedStep(connection, account, usedStep);
         return true;
     }
 
@@ -52,7 +52,7 @@ internal sealed class SecondFactor
     public bool Matches(SqliteConnection connection, AccountId account, string code)
     {
         return OneTimeCode.TryRead(code, out OneTimeCode? backupCode)
-            ? AccountStore.HasBackupCode(connection, account, backupCode.Hash())
+            ? SecondFactorStore.HasBackupCode(connection, account, backupCode)
             : MatchesAuthenticator(connection, account, code, out _);
     }
 
@@ -95,7 +95,7 @@ internal sealed class SecondFactor
     private bool MatchesAuthenticator(SqliteConnection connection, AccountId account, string code, out long usedStep)
     {
         usedStep = 0;
-        AuthenticatorRow? row = AccountStore.ReadAuthenticator(connection, account);
+        AuthenticatorRow? row = SecondFactorStore.ReadAuthenticator(connection, account);
         if (row is null || !_safe.TryOpen(row.SealedSecret, account, out AuthenticatorSecret? authenticator))
         {
             return false;

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
@@ -55,56 +56,25 @@ internal static class AccountCareStore
     /// <param name="most">How many are listed at most.</param>
     public static List<AccountSummary> Search(SqliteConnection connection, string word, int most)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = SearchSql;
-        command.Parameters.AddWithValue("$word", word);
-        command.Parameters.AddWithValue("$most", most);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var accounts = new List<AccountSummary>();
-        while (reader.Read())
-        {
-            accounts.Add(new AccountSummary(
-                reader.GetInt64(0),
-                reader.GetString(1),
-                reader.GetInt64(2),
-                IsNodeAdmin: reader.GetInt64(3) == 1,
-                HasEmail: reader.GetInt64(4) == 1,
-                HasLogin: reader.GetInt64(5) == 1,
-                SuspendedAt: reader.IsDBNull(6) ? null : reader.GetInt64(6),
-                SuspensionReason: reader.IsDBNull(7) ? null : reader.GetString(7),
-                DeletedAt: reader.IsDBNull(8) ? null : reader.GetInt64(8)));
-        }
-
-        return accounts;
+        return connection.ReadAll(SearchSql, ReadSummary, ("$word", word), ("$most", most));
     }
 
     /// <returns>False if there is no such account in use, or if it is already suspended.</returns>
     public static bool Suspend(SqliteConnection connection, AccountId id, string reason, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = SuspendSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.Parameters.AddWithValue("$reason", reason);
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery() == 1;
+        return connection.Run(SuspendSql, ("$id", id.Value), ("$reason", reason), ("$now", now)) == 1;
     }
 
     /// <returns>False if the account is not suspended.</returns>
     public static bool LiftSuspension(SqliteConnection connection, AccountId id)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = LiftSuspensionSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        return command.ExecuteNonQuery() == 1;
+        return connection.Run(LiftSuspensionSql, ("$id", id.Value)) == 1;
     }
 
     /// <summary>Returns the owner of an account in use, or nothing if there is no such account.</summary>
     public static AccountOwner? FindOwner(SqliteConnection connection, AccountId id)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = FindOwnerSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        return ReadOwner(command);
+        return connection.ReadFirst(FindOwnerSql, ReadOwner, ("$id", id.Value));
     }
 
     /// <summary>
@@ -113,56 +83,45 @@ internal static class AccountCareStore
     /// </summary>
     public static void ResetLogin(SqliteConnection connection, AccountId id, byte[] codeHash, long expiresAt)
     {
-        RunFor(connection, RemoveLoginSql, id);
+        connection.Run(RemoveLoginSql, ("$id", id.Value));
         SessionStore.RemoveAll(connection, id);
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = AddResetSql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.Parameters.AddWithValue("$codeHash", codeHash);
-        command.Parameters.AddWithValue("$expiresAt", expiresAt);
-        command.ExecuteNonQuery();
+        connection.Run(AddResetSql, ("$id", id.Value), ("$codeHash", codeHash), ("$expiresAt", expiresAt));
     }
 
     /// <summary>Returns whose login can be set with this code, or nothing if it is wrong or has expired.</summary>
     public static AccountOwner? FindReset(SqliteConnection connection, byte[] codeHash, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = FindResetSql;
-        command.Parameters.AddWithValue("$codeHash", codeHash);
-        command.Parameters.AddWithValue("$now", now);
-        return ReadOwner(command);
+        return connection.ReadFirst(FindResetSql, ReadOwner, ("$codeHash", codeHash), ("$now", now));
     }
 
     public static void RemoveReset(SqliteConnection connection, AccountId id)
     {
-        RunFor(connection, RemoveResetSql, id);
+        connection.Run(RemoveResetSql, ("$id", id.Value));
     }
 
     /// <returns>How many resets were deleted.</returns>
     public static int RemoveExpiredResets(SqliteConnection connection, long now)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = RemoveExpiredResetsSql;
-        command.Parameters.AddWithValue("$now", now);
-        return command.ExecuteNonQuery();
+        return connection.Run(RemoveExpiredResetsSql, ("$now", now));
     }
 
-    private static AccountOwner? ReadOwner(SqliteCommand command)
+    /// <summary>Reads a row with the columns account_id, username and email.</summary>
+    public static AccountOwner ReadOwner(SqliteDataReader reader)
     {
-        using SqliteDataReader reader = command.ExecuteReader();
-        return reader.Read()
-            ? new AccountOwner(
-                new AccountId(reader.GetInt64(0)),
-                reader.GetString(1),
-                reader.IsDBNull(2) ? null : reader.GetString(2))
-            : null;
+        return new AccountOwner(new AccountId(reader.GetInt64(0)), reader.GetString(1), reader.GetValue(2) as string);
     }
 
-    private static void RunFor(SqliteConnection connection, string sql, AccountId id)
+    private static AccountSummary ReadSummary(SqliteDataReader reader)
     {
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.Parameters.AddWithValue("$id", id.Value);
-        command.ExecuteNonQuery();
+        return new AccountSummary(
+            reader.GetInt64(0),
+            reader.GetString(1),
+            reader.GetInt64(2),
+            IsNodeAdmin: reader.GetBoolean(3),
+            HasEmail: reader.GetBoolean(4),
+            HasLogin: reader.GetBoolean(5),
+            SuspendedAt: reader.GetValue(6) as long?,
+            SuspensionReason: reader.GetValue(7) as string,
+            DeletedAt: reader.GetValue(8) as long?);
     }
 }

@@ -42,6 +42,18 @@ internal sealed class PlainHttpRule
             || (!IsFromProxy(context.Request) && IsNearby(context.Connection.RemoteIpAddress));
     }
 
+    /// <summary>Lets only allowed requests through. Browsers and proxies never keep the answers.</summary>
+    /// <param name="answer">Answers the allowed ones.</param>
+    /// <param name="refuse">Tells all others that they need HTTPS.</param>
+    public RequestDelegate Guard(RequestDelegate answer, RequestDelegate refuse)
+    {
+        return context =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Allows(context) ? answer(context) : refuse(context);
+        };
+    }
+
     private bool IsNearby(IPAddress? address)
     {
         if (address is null)

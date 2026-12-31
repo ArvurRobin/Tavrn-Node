@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
-using Tavrn.Node.Accounts;
 using Tavrn.Node.Web;
 
 namespace Tavrn.Node.Setup;
@@ -12,6 +11,8 @@ internal static class SetupEndpoints
 {
     private const string PagePath = "/setup/";
     private const string ApiPath = "/setup/api";
+
+    private static readonly JsonAnswers<SetupError> s_answers = new(SetupError.InvalidRequest, RefuseAsync);
 
     /// <summary>
     /// Leads visitors of a fresh Node to the setup page, and nobody there any more once the setup is done.
@@ -49,18 +50,30 @@ internal static class SetupEndpoints
 
         RouteGroupBuilder api = application.MapGroup(ApiPath);
         api.MapGet("/state", Guarded(context => AnswerStateAsync(context, setup)));
-        api.MapPost("/check-code", Guarded(context => CheckCodeAsync(context, setup)));
-        api.MapPost("/authenticator", Guarded(context => PrepareAuthenticatorAsync(context, setup)));
-        api.MapPost("/confirm-authenticator", Guarded(context => ConfirmAuthenticatorAsync(context, setup)));
-        api.MapPost("/complete", Guarded(context => CompleteAsync(context, setup)));
+        api.MapPost("/check-code", Guarded(context => s_answers.ChangeAsync(
+            context,
+            SetupFormat.Default.CheckCodeRequest,
+            request => Task.FromResult(setup.CheckCode(request.SetupCode)))));
+        api.MapPost("/authenticator", Guarded(context => s_answers.AnswerAsync(
+            context,
+            SetupFormat.Default.PrepareAuthenticatorRequest,
+            request => setup.PrepareAuthenticatorAsync(request, context.RequestAborted),
+            SetupFormat.Default.PreparedAuthenticator)));
+        api.MapPost("/confirm-authenticator", Guarded(context => s_answers.ChangeAsync(
+            context,
+            SetupFormat.Default.ConfirmAuthenticatorRequest,
+            request => setup.ConfirmAuthenticatorAsync(request, context.RequestAborted))));
+
+        // Runs to its end even if the browser goes away, so that the setup is never left half done.
+        api.MapPost("/complete", Guarded(context => s_answers.AnswerAsync(
+            context,
+            SetupFormat.Default.CompleteSetupRequest,
+            request => setup.CompleteAsync(request, CancellationToken.None),
+            SetupFormat.Default.CompletedSetup)));
 
         RequestDelegate Guarded(RequestDelegate answer)
         {
-            return context =>
-            {
-                context.Response.Headers.CacheControl = "no-store";
-                return plainHttp.Allows(context) ? answer(context) : RefuseAsync(context, SetupError.HttpsNeeded);
-            };
+            return plainHttp.Guard(answer, context => RefuseAsync(context, SetupError.HttpsNeeded));
         }
     }
 
@@ -69,65 +82,6 @@ internal static class SetupEndpoints
         return setup.IsOpen
             ? JsonExchange.AnswerAsync(context, new SetupState(context.Request.IsHttps), SetupFormat.Default.SetupState)
             : RefuseAsync(context, SetupError.AlreadyDone);
-    }
-
-    private static async Task CheckCodeAsync(HttpContext context, NodeSetup setup)
-    {
-        CheckCodeRequest? request = await JsonExchange.ReadAsync(context, SetupFormat.Default.CheckCodeRequest);
-        await ConfirmOrRefuseAsync(
-            context,
-            request is null ? SetupError.InvalidRequest : setup.CheckCode(request.SetupCode));
-    }
-
-    private static async Task PrepareAuthenticatorAsync(HttpContext context, NodeSetup setup)
-    {
-        PrepareAuthenticatorRequest? request =
-            await JsonExchange.ReadAsync(context, SetupFormat.Default.PrepareAuthenticatorRequest);
-
-        (SetupError error, PreparedAuthenticator? prepared) = request is null
-            ? (SetupError.InvalidRequest, null)
-            : await setup.PrepareAuthenticatorAsync(request, context.RequestAborted);
-
-        await (prepared is null
-            ? RefuseAsync(context, error)
-            : JsonExchange.AnswerAsync(context, prepared, SetupFormat.Default.PreparedAuthenticator));
-    }
-
-    private static async Task ConfirmAuthenticatorAsync(HttpContext context, NodeSetup setup)
-    {
-        ConfirmAuthenticatorRequest? request =
-            await JsonExchange.ReadAsync(context, SetupFormat.Default.ConfirmAuthenticatorRequest);
-
-        await ConfirmOrRefuseAsync(
-            context,
-            request is null
-                ? SetupError.InvalidRequest
-                : await setup.ConfirmAuthenticatorAsync(request, context.RequestAborted));
-    }
-
-    private static async Task CompleteAsync(HttpContext context, NodeSetup setup)
-    {
-        CompleteSetupRequest? request = await JsonExchange.ReadAsync(context, SetupFormat.Default.CompleteSetupRequest);
-
-        // Runs to its end even if the browser goes away, so that the setup is never left half done.
-        (SetupError error, CompletedSetup? completed) = request is null
-            ? (SetupError.InvalidRequest, null)
-            : await setup.CompleteAsync(request, CancellationToken.None);
-
-        await (completed is null
-            ? RefuseAsync(context, error)
-            : JsonExchange.AnswerAsync(context, completed, SetupFormat.Default.CompletedSetup));
-    }
-
-    private static Task ConfirmOrRefuseAsync(HttpContext context, SetupError error)
-    {
-        if (error != SetupError.None)
-        {
-            return RefuseAsync(context, error);
-        }
-
-        context.Response.StatusCode = StatusCodes.Status204NoContent;
-        return Task.CompletedTask;
     }
 
     private static Task RefuseAsync(HttpContext context, SetupError error)

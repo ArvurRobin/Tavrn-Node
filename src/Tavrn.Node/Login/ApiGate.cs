@@ -23,11 +23,7 @@ internal sealed class ApiGate
     /// <summary>For requests that need no login.</summary>
     public RequestDelegate ForEveryone(RequestDelegate answer)
     {
-        return context =>
-        {
-            context.Response.Headers.CacheControl = "no-store";
-            return _plainHttp.Allows(context) ? answer(context) : RefuseAsync(context, LoginError.HttpsNeeded);
-        };
+        return _plainHttp.Guard(answer, context => RefuseAsync(context, LoginError.HttpsNeeded));
     }
 
     /// <summary>For requests of someone who is logged in.</summary>

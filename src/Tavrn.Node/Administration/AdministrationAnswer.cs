@@ -7,7 +7,10 @@ namespace Tavrn.Node.Administration;
 /// <summary>Reads the requests of Node Admins and answers them.</summary>
 internal static class AdministrationAnswer
 {
-    /// <summary>Reads a request, makes the change and answers without content.</summary>
+    private static readonly JsonAnswers<AdministrationProblem> s_answers =
+        new(new AdministrationProblem(AdministrationError.InvalidRequest), RefuseAsync);
+
+    /// <inheritdoc cref="JsonAnswers{TProblem}.ChangeAsync" />
     public static Task ChangeAsync<T>(
         HttpContext context,
         JsonTypeInfo<T> format,
@@ -17,28 +20,18 @@ internal static class AdministrationAnswer
         return ChangeAsync(context, format, async request => new AdministrationProblem(await change(request)));
     }
 
-    /// <inheritdoc cref="ChangeAsync{T}(HttpContext, JsonTypeInfo{T}, Func{T, Task{AdministrationError}})" />
-    public static async Task ChangeAsync<T>(
+    /// <inheritdoc cref="JsonAnswers{TProblem}.ChangeAsync" />
+    public static Task ChangeAsync<T>(
         HttpContext context,
         JsonTypeInfo<T> format,
         Func<T, Task<AdministrationProblem>> change)
         where T : class
     {
-        T? request = await JsonExchange.ReadAsync(context, format);
-        AdministrationProblem problem = request is null
-            ? new AdministrationProblem(AdministrationError.InvalidRequest)
-            : await change(request);
-        if (problem.Error != AdministrationError.None)
-        {
-            await RefuseAsync(context, problem);
-            return;
-        }
-
-        context.Response.StatusCode = StatusCodes.Status204NoContent;
+        return s_answers.ChangeAsync(context, format, change);
     }
 
-    /// <summary>Reads a request, runs it and sends its answer or the reason why there is none.</summary>
-    public static async Task AnswerAsync<TRequest, TAnswer>(
+    /// <inheritdoc cref="JsonAnswers{TProblem}.AnswerAsync" />
+    public static Task AnswerAsync<TRequest, TAnswer>(
         HttpContext context,
         JsonTypeInfo<TRequest> requestFormat,
         Func<TRequest, Task<(AdministrationProblem Problem, TAnswer? Answer)>> run,
@@ -46,14 +39,7 @@ internal static class AdministrationAnswer
         where TRequest : class
         where TAnswer : class
     {
-        TRequest? request = await JsonExchange.ReadAsync(context, requestFormat);
-        (AdministrationProblem problem, TAnswer? answer) = request is null
-            ? (new AdministrationProblem(AdministrationError.InvalidRequest), null)
-            : await run(request);
-
-        await (answer is null
-            ? RefuseAsync(context, problem)
-            : JsonExchange.AnswerAsync(context, answer, answerFormat));
+        return s_answers.AnswerAsync(context, requestFormat, run, answerFormat);
     }
 
     private static Task RefuseAsync(HttpContext context, AdministrationProblem problem)
