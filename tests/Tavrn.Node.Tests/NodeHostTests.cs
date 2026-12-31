@@ -104,6 +104,17 @@ public sealed class NodeHostTests : IDisposable
         Assert.Equal(ExitCode.NeedsAttention, exitCode);
     }
 
+    [Fact]
+    public async Task Run_WithKeysButWithoutTheirDatabase_NeedsAttention()
+    {
+        TestSettings.WriteWithFreePort(_temporary);
+        await File.WriteAllTextAsync(_temporary.File("node.key"), "the key of an earlier Node", TestEnd);
+
+        int exitCode = await RunUntilItEndsAsync(_temporary.Path);
+
+        Assert.Equal(ExitCode.NeedsAttention, exitCode);
+    }
+
     /// <summary>
     /// Runs a Node that is expected to end by itself. If it starts after all, the time limit stops it, so the
     /// test fails instead of running forever.

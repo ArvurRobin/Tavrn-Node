@@ -6,7 +6,8 @@ and voice chat. It works on its own and can optionally join a Network through a
 [Network Coordinator](https://github.com/ArvurRobin/Tavrn-Network-Coordinator).
 
 **Status:** early. The program frame exists: settings, database, technical log, service and a web server with a
-placeholder page. There are no accounts, Servers or chat features yet.
+placeholder page. The Node also creates its own keys and a setup code, but the setup page that asks for the code is
+still missing. There are no accounts, Servers or chat features yet.
 
 ## Build
 
@@ -33,6 +34,10 @@ dotnet run --project src/Tavrn.Node -- --data-folder data
 
 Then open http://localhost:8080 in a browser. The port can be changed in `settings.json` in the data folder, and
 http://localhost:8080/health tells whether the Node is healthy.
+
+On the first start, the Node creates `node.key` and `backup.key` in the data folder. They belong together with the
+database: if one of them is missing or belongs to another Node, the Node does not start and says why. Never give these
+files to anyone.
 
 Without `--data-folder`, the Node uses `/var/lib/tavrn-node` on Linux and `C:\ProgramData\Tavrn\tavrn-node` on
 Windows.
