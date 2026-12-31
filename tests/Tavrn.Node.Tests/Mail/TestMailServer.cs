@@ -53,8 +53,10 @@ internal sealed partial class TestMailServer : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _stop.CancelAsync();
-        _listener.Dispose();
+
+        // The loop must end first. Otherwise it could wait for a connection on a listener that is already closed.
         await _work;
+        _listener.Dispose();
         _stop.Dispose();
     }
 
@@ -87,7 +89,8 @@ internal sealed partial class TestMailServer : IAsyncDisposable
         {
             var encrypted = new SslStream(stream);
             using X509Certificate2 certificate = CreateCertificate();
-            await encrypted.AuthenticateAsServerAsync(certificate);
+            var options = new SslServerAuthenticationOptions { ServerCertificate = certificate };
+            await encrypted.AuthenticateAsServerAsync(options, _stop.Token);
             stream = encrypted;
         }
 
