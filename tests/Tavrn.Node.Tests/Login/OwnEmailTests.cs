@@ -103,6 +103,39 @@ public sealed class OwnEmailTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Prepare_WithTheAddressOfAnotherAccount_OnlyTellsItsOwner()
+    {
+        await GiveAddressToBertAsync();
+
+        // Anna gets the same answer as for a free address. Only the email tells the truth.
+        await PrepareAsync();
+
+        Assert.Contains("already in use", Assert.Single(_server.Messages), StringComparison.Ordinal);
+        Assert.Null(await ReadEmailAsync());
+    }
+
+    [Fact]
+    public async Task Confirm_WhenAnotherAccountWasFaster_IsRefused()
+    {
+        PreparedEmail prepared = await PrepareAsync();
+        await GiveAddressToBertAsync();
+
+        Assert.Equal(LoginError.EmailTaken, (await ConfirmAsync(_anna!, prepared, _server.FindCode())).Error);
+        Assert.Null(await ReadEmailAsync());
+    }
+
+    [Fact]
+    public async Task OwnAddress_CanBeConfirmedAgain()
+    {
+        await ConfirmAsync(_anna!, await PrepareAsync(), _server.FindCode());
+        await _test.RunAsync("UPDATE accounts SET email = 'ANNA@example.org' WHERE email IS NOT NULL", TestEnd);
+
+        Assert.Equal(LoginError.None, await TryPrepareAsync(Address, _test.ShowNextCode()));
+
+        Assert.DoesNotContain("already in use", _server.Messages[^1], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Remove_NeedsTheSecondFactor()
     {
         await ConfirmAsync(_anna!, await PrepareAsync(), _server.FindCode());
@@ -121,6 +154,15 @@ public sealed class OwnEmailTests : IAsyncLifetime
             await _email!.PrepareAsync(_anna!, new AddEmailRequest(Address, _test.ShowCode()), TestEnd);
         Assert.Equal(LoginProblem.None, problem);
         return prepared!;
+    }
+
+    /// <summary>In other capital letters, which count as the same address.</summary>
+    private async Task GiveAddressToBertAsync()
+    {
+        AccountId bert = await _test.SignUpAsync("bert", TestEnd);
+        await _test.Database.WriteAsync(
+            connection => AccountEmailStore.Write(connection, bert, "Anna@Example.org"),
+            TestEnd);
     }
 
     private async Task<LoginError> TryPrepareAsync(string address, string code)

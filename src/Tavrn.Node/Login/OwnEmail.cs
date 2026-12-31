@@ -35,6 +35,10 @@ internal sealed class OwnEmail
     }
 
     /// <summary>Sends a code to the new address. Nothing is stored yet.</summary>
+    /// <remarks>
+    /// If another account has the address, the email says so instead of containing a code. The answer here is the same,
+    /// so that nobody can find out which addresses have an account on this Node.
+    /// </remarks>
     public async Task<(LoginProblem Problem, PreparedEmail? Prepared)> PrepareAsync(
         Session session,
         AddEmailRequest request,
@@ -45,10 +49,11 @@ internal sealed class OwnEmail
             return (new LoginProblem(LoginError.InvalidEmail), null);
         }
 
+        bool isTaken = false;
         Confirmation confirmation = await _secondFactor.ConfirmAsync(
             session.Account,
             request.Code,
-            change: _ => { },
+            connection => isTaken = AccountEmailStore.IsTaken(connection, request.Email, session.Account),
             cancellationToken);
         if (!confirmation.IsConfirmed)
         {
@@ -62,7 +67,9 @@ internal sealed class OwnEmail
 
         var code = OneTimeCode.Create();
         MailResult result = await _mail.SendAsync(
-            (nodeName, _) => MailTexts.ConfirmAddress(request.Email, nodeName, code),
+            (nodeName, _) => isTaken
+                ? MailTexts.AddressTaken(request.Email, nodeName)
+                : MailTexts.ConfirmAddress(request.Email, nodeName, code),
             cancellationToken);
         return result == MailResult.Sent
             ? (LoginProblem.None, new PreparedEmail(_ticket.Write(session.Account, request.Email, code)))
@@ -82,10 +89,12 @@ internal sealed class OwnEmail
             return new LoginProblem(LoginError.WrongEmailCode);
         }
 
-        await _database.WriteAsync(
-            connection => AccountEmailStore.Write(connection, session.Account, email.Address),
+        // Checked again, because two accounts can have received a code for the same address.
+        bool isSaved = await _database.WriteAsync(
+            connection => !AccountEmailStore.IsTaken(connection, email.Address, session.Account)
+                && AccountEmailStore.Write(connection, session.Account, email.Address) == 1,
             cancellationToken);
-        return LoginProblem.None;
+        return isSaved ? LoginProblem.None : new LoginProblem(LoginError.EmailTaken);
     }
 
     public async Task<LoginProblem> RemoveAsync(

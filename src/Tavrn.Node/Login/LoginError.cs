@@ -57,7 +57,7 @@ internal enum LoginError
     [JsonStringEnumMemberName("usernameTaken")]
     UsernameTaken,
 
-    /// <summary>The username was changed too often within a short time.</summary>
+    /// <summary>The last change of the username was less than a month ago.</summary>
     [JsonStringEnumMemberName("tooManyUsernames")]
     TooManyUsernames,
 
@@ -78,6 +78,10 @@ internal enum LoginError
 
     [JsonStringEnumMemberName("invalidEmail")]
     InvalidEmail,
+
+    /// <summary>Another account has the email address. Only said to people who can read its emails.</summary>
+    [JsonStringEnumMemberName("emailTaken")]
+    EmailTaken,
 
     /// <summary>The code could not be sent to the email address.</summary>
     [JsonStringEnumMemberName("emailNotSent")]

@@ -47,15 +47,19 @@ internal sealed class OwnAccount
 
     public async Task<AccountState> ReadAsync(Session session, CancellationToken cancellationToken)
     {
-        (string nodeName, string? email, long backupCodes) = await _database.ReadAsync(
-            connection => (
-                NodeSettingsTable.ReadDisplayName(connection),
-                AccountEmailStore.Read(connection, session.Account),
-                SecondFactorStore.CountBackupCodes(connection, session.Account)),
-            cancellationToken);
+        DateTimeOffset now = _time.GetUtcNow();
+        (DateTimeOffset? nextUsernameChange, string nodeName, string? email, long backupCodes) =
+            await _database.ReadAsync(
+                connection => (
+                    Usernames.FindNextChange(connection, session.Account, now),
+                    NodeSettingsTable.ReadDisplayName(connection),
+                    AccountEmailStore.Read(connection, session.Account),
+                    SecondFactorStore.CountBackupCodes(connection, session.Account)),
+                cancellationToken);
 
         return new AccountState(
             session.Username,
+            nextUsernameChange?.ToUnixTimeMilliseconds(),
             nodeName,
             session.IsNodeAdmin,
             email,

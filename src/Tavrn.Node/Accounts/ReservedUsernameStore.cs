@@ -10,9 +10,7 @@ internal static class ReservedUsernameStore
         SELECT account_id FROM reserved_usernames WHERE username = $username AND expires_at > $now
         """;
 
-    private const string CountSql = """
-        SELECT COUNT(*) FROM reserved_usernames WHERE account_id = $id AND expires_at > $now
-        """;
+    private const string FindLastEndSql = "SELECT MAX(expires_at) FROM reserved_usernames WHERE account_id = $id";
 
     private const string AddSql = """
         INSERT INTO reserved_usernames (username, account_id, expires_at) VALUES ($username, $id, $expiresAt)
@@ -31,10 +29,12 @@ internal static class ReservedUsernameStore
             ("$now", now)) is long id ? new AccountId(id) : null;
     }
 
-    /// <summary>Tells how many names are reserved for this account.</summary>
-    public static long Count(SqliteConnection connection, AccountId account, long now)
+    /// <summary>
+    /// Tells when the newest reservation for this account ends, or nothing if there is none. It can be in the past.
+    /// </summary>
+    public static long? FindLastEnd(SqliteConnection connection, AccountId account)
     {
-        return (long)connection.ReadValue(CountSql, ("$id", account.Value), ("$now", now))!;
+        return connection.ReadValue(FindLastEndSql, ("$id", account.Value)) as long?;
     }
 
     /// <summary>Reserves a name. Expired reservations must be removed before.</summary>
