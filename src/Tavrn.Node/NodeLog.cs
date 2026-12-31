@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Tavrn.Node.Mail;
+using Tavrn.Protocol;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node;
 
@@ -29,6 +31,15 @@ internal static partial class NodeLog
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "An email could not be sent: {Result}.")]
     public static partial void MailFailed(ILogger logger, MailResult result);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "The key of the Node has the fingerprint {Fingerprint}.")]
+    public static partial void KeyInUse(ILogger logger, KeyFingerprint fingerprint);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "The live request {Request} failed.")]
+    public static partial void RequestFailed(ILogger logger, Request.ContentOneofCase request, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "New events could not be read. Trying again.")]
+    public static partial void EventsUnreadable(ILogger logger, Exception error);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopped.")]
     public static partial void NodeStopped(ILogger logger);

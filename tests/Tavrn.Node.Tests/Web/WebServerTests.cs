@@ -69,7 +69,7 @@ public sealed class WebServerTests : IAsyncLifetime
     [InlineData("/missing.html")]
     [InlineData("/..%2Fsettings.json")]
     [InlineData("/%2E%2E/Tavrn.Node.dll")]
-    [InlineData("/connect")]
+    [InlineData("/unknown")]
     public async Task UnknownPathsAndFilesOutsideTheWebFolder_AreNotFound(string path)
     {
         using HttpResponseMessage response = await _browser.GetAsync(path, TestEnd);

@@ -1,9 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Events;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>The only place with SQL for the sessions.</summary>
+/// <summary>
+/// The only place with SQL for the sessions. Whatever logs a device in or out also adds an event, which ends the live
+/// connection of that device.
+/// </summary>
 internal static class SessionStore
 {
     private const string AddSql = """
@@ -23,6 +27,7 @@ internal static class SessionStore
         ORDER BY last_used_at DESC, created_at DESC
         """;
 
+    private const string ExistsSql = "SELECT EXISTS (SELECT 1 FROM sessions WHERE session_id = $sessionId)";
     private const string SetLastUsedSql = "UPDATE sessions SET last_used_at = $now WHERE session_id = $sessionId";
     private const string RemoveSql = "DELETE FROM sessions WHERE session_id = $sessionId AND account_id = $id";
     private const string RemoveOthersSql = "DELETE FROM sessions WHERE account_id = $id AND session_id <> $sessionId";
@@ -50,12 +55,19 @@ internal static class SessionStore
             ("$id", account.Value),
             ("$deviceName", deviceName),
             ("$now", now));
+        EventLog.Add(connection, EventKind.SessionsChanged, account);
     }
 
     /// <summary>Returns the session with this key, or nothing if it has ended.</summary>
     public static Session? Find(SqliteConnection connection, byte[] keyHash, long earliestUse)
     {
         return connection.ReadFirst(FindSql, ReadSession, ("$keyHash", keyHash), ("$earliestUse", earliestUse));
+    }
+
+    /// <summary>Tells whether the device is still logged in.</summary>
+    public static bool Exists(SqliteConnection connection, long sessionId)
+    {
+        return connection.ReadAnswer(ExistsSql, ("$sessionId", sessionId));
     }
 
     public static List<SessionInfo> List(SqliteConnection connection, AccountId account, long earliestUse)
@@ -73,32 +85,45 @@ internal static class SessionStore
     /// <returns>How many sessions ended.</returns>
     public static int Remove(SqliteConnection connection, AccountId account, long sessionId)
     {
-        return connection.Run(RemoveSql, ("$id", account.Value), ("$sessionId", sessionId));
+        int count = connection.Run(RemoveSql, ("$id", account.Value), ("$sessionId", sessionId));
+        return Announce(connection, account, count);
     }
 
     /// <summary>Ends all sessions of the account except this one.</summary>
     /// <returns>How many sessions ended.</returns>
     public static int RemoveOthers(SqliteConnection connection, AccountId account, long sessionId)
     {
-        return connection.Run(RemoveOthersSql, ("$id", account.Value), ("$sessionId", sessionId));
+        int count = connection.Run(RemoveOthersSql, ("$id", account.Value), ("$sessionId", sessionId));
+        return Announce(connection, account, count);
     }
 
     /// <summary>Logs the account out on all devices.</summary>
     public static void RemoveAll(SqliteConnection connection, AccountId account)
     {
-        connection.Run(RemoveAllSql, ("$id", account.Value));
+        Announce(connection, account, connection.Run(RemoveAllSql, ("$id", account.Value)));
     }
 
     /// <summary>Ends the sessions that were unused for the longest time, if there are too many.</summary>
     public static void RemoveOldest(SqliteConnection connection, AccountId account, int most)
     {
-        connection.Run(RemoveOldestSql, ("$id", account.Value), ("$most", most));
+        Announce(connection, account, connection.Run(RemoveOldestSql, ("$id", account.Value), ("$most", most)));
     }
 
+    /// <summary>Forgets devices that nobody used. They cannot have a live connection, so no event is needed.</summary>
     /// <returns>How many sessions were deleted.</returns>
     public static int RemoveUnusedSince(SqliteConnection connection, long earliestUse)
     {
         return connection.Run(RemoveUnusedSql, ("$earliestUse", earliestUse));
+    }
+
+    private static int Announce(SqliteConnection connection, AccountId account, int count)
+    {
+        if (count > 0)
+        {
+            EventLog.Add(connection, EventKind.SessionsChanged, account);
+        }
+
+        return count;
     }
 
     private static Session ReadSession(SqliteDataReader reader)

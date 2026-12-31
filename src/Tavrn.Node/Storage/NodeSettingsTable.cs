@@ -9,6 +9,7 @@ internal static class NodeSettingsTable
     public const string NodeId = "node_id";
     public const string DisplayName = "display_name";
     public const string ConnectionsPerAddress = "connections_per_address";
+    public const string EventLogId = "event_log_id";
 
     private const string ReadSql = "SELECT value FROM node_settings WHERE key = $key";
 

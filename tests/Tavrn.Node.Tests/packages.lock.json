@@ -185,6 +185,12 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
+      "tavrn.client": {
+        "type": "Project",
+        "dependencies": {
+          "Tavrn.Protocol": "[1.0.0, )"
+        }
+      },
       "tavrn.hosting": {
         "type": "Project",
         "dependencies": {
@@ -200,11 +206,30 @@
           "Microsoft.Extensions.Hosting.Systemd": "[11.0.1, )",
           "Microsoft.Extensions.Hosting.WindowsServices": "[11.0.1, )",
           "Net.Codecrete.QrCodeGenerator": "[3.2.1, )",
-          "Tavrn.Hosting": "[1.0.0, )"
+          "Tavrn.Hosting": "[1.0.0, )",
+          "Tavrn.Protocol": "[1.0.0, )"
+        }
+      },
+      "tavrn.protocol": {
+        "type": "Project",
+        "dependencies": {
+          "Google.Protobuf": "[3.37.1, )"
+        }
+      },
+      "tavrn.testclient": {
+        "type": "Project",
+        "dependencies": {
+          "Tavrn.Client": "[1.0.0, )"
         }
       },
       "tavrn.testing": {
         "type": "Project"
+      },
+      "Google.Protobuf": {
+        "type": "CentralTransitive",
+        "requested": "[3.37.1, )",
+        "resolved": "3.37.1",
+        "contentHash": "VqdUbXoLypd3ujQCN4Z06LOlBDMUQT76pLHUhyZDBUdhFRbKUiNljmHyWWUx9MYCLAeenTVoe+mP2jaqnaUsbQ=="
       },
       "MailKit": {
         "type": "CentralTransitive",

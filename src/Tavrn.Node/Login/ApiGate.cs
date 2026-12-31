@@ -84,7 +84,9 @@ internal sealed class ApiGate
     /// </summary>
     private static bool ComesFromOwnPage(HttpRequest request)
     {
-        if (HttpMethods.IsGet(request.Method))
+        // A request that only reads is harmless, because browsers do not show the answer to other pages. A WebSocket
+        // begins the same way, but any page could use it.
+        if (HttpMethods.IsGet(request.Method) && !request.HttpContext.WebSockets.IsWebSocketRequest)
         {
             return true;
         }

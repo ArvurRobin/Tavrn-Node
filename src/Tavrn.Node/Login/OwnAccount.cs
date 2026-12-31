@@ -1,9 +1,12 @@
+using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Events;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Mail;
 using Tavrn.Node.Storage;
+using Tavrn.Protocol;
 
 namespace Tavrn.Node.Login;
 
@@ -79,10 +82,17 @@ internal sealed class OwnAccount
     }
 
     /// <summary>Changes the username. All devices stay logged in.</summary>
+    /// <param name="session">Who asks.</param>
+    /// <param name="request">The new name and the code.</param>
+    /// <param name="cancellationToken">Gives up waiting.</param>
+    /// <param name="action">
+    /// Names the change if the app may ask for it a second time. The repeat then gets the answer of the first time.
+    /// </param>
     public async Task<LoginProblem> ChangeUsernameAsync(
         Session session,
         ChangeUsernameRequest request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ActionId? action = null)
     {
         if (!Username.IsAllowed(request.NewUsername))
         {
@@ -93,12 +103,14 @@ internal sealed class OwnAccount
         Confirmation confirmation = await _secondFactor.ConfirmAsync(
             session.Account,
             request.Code,
-            connection => result = Usernames.Change(
-                connection,
-                session.Account,
-                request.NewUsername,
-                _time.GetUtcNow()),
-            cancellationToken);
+            connection => result = Rename(connection, session.Account, request.NewUsername, action),
+            cancellationToken,
+            wasHandled: connection =>
+            {
+                long? outcome = action is ActionId id ? HandledActions.Find(connection, session.Account, id) : null;
+                result = (RenameResult)(outcome ?? 0);
+                return outcome is not null;
+            });
 
         return result switch
         {
@@ -216,5 +228,18 @@ internal sealed class OwnAccount
             cancellationToken);
 
         return isLastNodeAdmin ? new LoginProblem(LoginError.LastNodeAdmin) : LoginProblem.From(confirmation);
+    }
+
+    private RenameResult Rename(SqliteConnection connection, AccountId account, string newUsername, ActionId? action)
+    {
+        DateTimeOffset now = _time.GetUtcNow();
+        RenameResult result = Usernames.Change(connection, account, newUsername, now);
+        if (action is ActionId id)
+        {
+            // Also if the name was refused, because the code is used up either way.
+            HandledActions.Add(connection, account, id, (long)result, now);
+        }
+
+        return result;
     }
 }

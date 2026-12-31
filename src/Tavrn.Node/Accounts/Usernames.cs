@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Node.Events;
 
 namespace Tavrn.Node.Accounts;
 
@@ -44,7 +45,7 @@ internal static class Usernames
         if (oldName.Equals(username, StringComparison.OrdinalIgnoreCase))
         {
             // Only other capital letters. It stays the same name, so there is nothing to reserve.
-            AccountStore.SetUsername(connection, account, username);
+            Set(connection, account, username);
             return RenameResult.Renamed;
         }
 
@@ -63,7 +64,13 @@ internal static class Usernames
         }
 
         ReservedUsernameStore.Add(connection, oldName, account, (now + ReservationTime).ToUnixTimeMilliseconds());
-        AccountStore.SetUsername(connection, account, username);
+        Set(connection, account, username);
         return RenameResult.Renamed;
+    }
+
+    private static void Set(SqliteConnection connection, AccountId account, string username)
+    {
+        AccountStore.SetUsername(connection, account, username);
+        EventLog.Add(connection, EventKind.AccountChanged, account);
     }
 }
