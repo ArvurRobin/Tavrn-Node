@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Tavrn.Node.Legal;
 using Tavrn.Node.Setup;
 
 namespace Tavrn.Node.Web;
@@ -50,6 +51,7 @@ internal static class WebServer
         application.UseHealthChecks(HealthPath);
         application.UseSetupPage();
         application.MapSetup();
+        application.MapLegalPage();
 
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);
         if (!Directory.Exists(folder))
@@ -80,7 +82,8 @@ internal static class WebServer
         probe.Start();
     }
 
-    private static void AddProtection(IHeaderDictionary headers)
+    /// <summary>Tells browsers how to protect visitors of a page. Every page of the Node needs it.</summary>
+    public static void AddProtection(IHeaderDictionary headers)
     {
         // Stops browsers from guessing a file type other than the one the Node names.
         headers.XContentTypeOptions = "nosniff";

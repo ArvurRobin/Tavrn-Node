@@ -4,6 +4,7 @@ using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
+using Tavrn.Node.Legal;
 using Tavrn.Node.Storage;
 
 namespace Tavrn.Node.Setup;
@@ -20,6 +21,7 @@ internal sealed class NodeSetup : IDisposable
 
     private readonly SetupInvitation _invitation;
     private readonly IAccounts _accounts;
+    private readonly LegalPage _legalPage;
     private readonly Database _database;
     private readonly NodeKeys _keys;
     private readonly TimeProvider _time;
@@ -37,12 +39,14 @@ internal sealed class NodeSetup : IDisposable
     public NodeSetup(
         SetupInvitation invitation,
         IAccounts accounts,
+        LegalPage legalPage,
         Database database,
         NodeKeys keys,
         TimeProvider time)
     {
         _invitation = invitation;
         _accounts = accounts;
+        _legalPage = legalPage;
         _database = database;
         _keys = keys;
         _time = time;
@@ -196,6 +200,11 @@ internal sealed class NodeSetup : IDisposable
             return SetupError.InvalidRecoveryPassword;
         }
 
+        if (request.Legal.Tidy() is null)
+        {
+            return SetupError.InvalidLegalInformation;
+        }
+
         return _confirmedStep is null ? SetupError.WrongAuthenticatorCode : SetupError.None;
     }
 
@@ -210,6 +219,7 @@ internal sealed class NodeSetup : IDisposable
         await _database.WriteAsync(
             connection => NodeSettingsTable.Write(connection, NodeSettingsTable.DisplayName, nodeName),
             cancellationToken);
+        await _legalPage.SaveAsync(request.Legal.Tidy()!, cancellationToken);
 
         var account = new NewAccount(
             request.Username,

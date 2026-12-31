@@ -36,6 +36,9 @@ internal enum SetupError
     [JsonStringEnumMemberName("invalidRecoveryPassword")]
     InvalidRecoveryPassword,
 
+    [JsonStringEnumMemberName("invalidLegalInformation")]
+    InvalidLegalInformation,
+
     [JsonStringEnumMemberName("wrongAuthenticatorCode")]
     WrongAuthenticatorCode,
 }

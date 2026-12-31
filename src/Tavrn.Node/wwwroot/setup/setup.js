@@ -14,6 +14,8 @@ const errorTexts =
   invalidUsername: "The username needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
   invalidPassword: "The password needs 12 to 256 characters.",
   invalidRecoveryPassword: "The password for the recovery file needs 12 to 256 characters.",
+  invalidLegalInformation: "Something in the legal information is not valid. Go back and check the email address "
+    + "first.",
   wrongAuthenticatorCode: "The code of the authenticator app is wrong or too old. Enter the newest one. "
     + "If it keeps failing, compare the clocks of the phone and this machine.",
 };
@@ -53,7 +55,7 @@ function showStep(id)
     step.hidden = step.id !== id;
   }
 
-  byId(id).querySelector("input")?.focus();
+  byId(id).querySelector("input, textarea")?.focus();
 }
 
 /** Sends a request and returns the answer. Shows the reason and returns null if the Node refuses. */
@@ -174,9 +176,12 @@ onSubmit("step-authenticator", async () =>
 
   if (confirmed)
   {
-    showStep("step-recovery");
+    showStep("step-legal");
   }
 });
+
+// The browser has already checked the fields, and the Node checks them again with the last step.
+onSubmit("step-legal", async () => showStep("step-recovery"));
 
 onSubmit("step-recovery", async () =>
 {
@@ -193,6 +198,14 @@ onSubmit("step-recovery", async () =>
     username: valueOf("username"),
     password: passwordOf("password"),
     recoveryPassword: passwordOf("recovery-password"),
+    legal:
+    {
+      operatorName: valueOf("operator-name"),
+      postalAddress: valueOf("postal-address"),
+      email: valueOf("email"),
+      morePrivacy: valueOf("more-privacy"),
+      rules: valueOf("rules"),
+    },
   });
 
   if (completed)

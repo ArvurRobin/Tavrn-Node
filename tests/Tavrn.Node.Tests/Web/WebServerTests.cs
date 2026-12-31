@@ -47,6 +47,16 @@ public sealed class WebServerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LegalPage_IsProtectedLikeEveryPage()
+    {
+        using HttpResponseMessage response = await _browser.GetAsync("/legal", TestEnd);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
+    }
+
+    [Fact]
     public async Task HealthCheck_SaysHealthyAndIsNotKeptByBrowsers()
     {
         using HttpResponseMessage response = await _browser.GetAsync("/health", TestEnd);
