@@ -44,6 +44,11 @@ internal static class AccountStore
 
     private const string HasUsernameSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $username)";
     private const string ReadUsernameSql = "SELECT username FROM accounts WHERE account_id = $id";
+
+    private const string FindIdentitySql = """
+        SELECT account_id, username, is_node_admin FROM accounts WHERE account_id = $id AND username IS NOT NULL
+        """;
+
     private const string SetUsernameSql = "UPDATE accounts SET username = $username WHERE account_id = $id";
 
     private const string FindLoginSql = """
@@ -114,6 +119,12 @@ internal static class AccountStore
         return (string)connection.ReadValue(ReadUsernameSql, ("$id", id.Value))!;
     }
 
+    /// <summary>Returns how the account is now, or nothing if it no longer exists.</summary>
+    public static AccountIdentity? FindIdentity(SqliteConnection connection, AccountId id)
+    {
+        return connection.ReadFirst(FindIdentitySql, ReadIdentity, ("$id", id.Value));
+    }
+
     /// <summary>Only for <see cref="Usernames"/>, which checks the name and reserves the old one.</summary>
     public static void SetUsername(SqliteConnection connection, AccountId id, string username)
     {
@@ -170,6 +181,11 @@ internal static class AccountStore
             IsWaiting: reader.GetBoolean(2),
             SuspensionReason: reader.GetValue(3) as string,
             DeletedAt: reader.GetValue(4) as long?);
+    }
+
+    private static AccountIdentity ReadIdentity(SqliteDataReader reader)
+    {
+        return new AccountIdentity(new AccountId(reader.GetInt64(0)), reader.GetString(1), reader.GetBoolean(2));
     }
 
     private static WaitingAccount ReadWaiting(SqliteDataReader reader)

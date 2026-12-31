@@ -87,6 +87,16 @@ internal sealed class Sessions
             cancellationToken);
     }
 
+    /// <summary>
+    /// Marks a session as used that stays connected for days, so that it does not end while someone uses it.
+    /// </summary>
+    /// <returns>False if it has ended in the meantime.</returns>
+    public async Task<bool> RenewAsync(Session session, CancellationToken cancellationToken)
+    {
+        long now = _time.GetUtcNow().ToUnixTimeMilliseconds();
+        return await _database.WriteAsync(connection => Renew(connection, session, now), cancellationToken) > 0;
+    }
+
     /// <returns>How many sessions were renewed, which is none if it has ended in the meantime.</returns>
     private static int Renew(SqliteConnection connection, Session session, long now)
     {

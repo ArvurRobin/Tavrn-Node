@@ -8,7 +8,8 @@ and voice chat. It works on its own and can optionally join a Network through a
 **Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. People can
 create accounts, log in with a second factor, manage their account and delete it. Node Admins manage the Node in the
 browser, where they can also suspend an account, reset a lost login or restore a deleted account. With a mail server,
-the Node sends invitations and reset links by email. There are no Servers or chat features yet.
+the Node sends invitations and reset links by email. Apps can keep a live connection to the Node, and a small test
+client shows it. There are no Servers or chat features yet.
 
 ## Build
 
@@ -37,6 +38,9 @@ Then open http://localhost:8080 in a browser. The setup page asks for the setup 
 console, and creates the first Node Admin. You need an authenticator app for it. To start over, stop the Node and
 delete the data folder.
 
+Apps and browsers use the same port. Apps always encrypt and check the key of the Node. Browsers cannot do that yet, so
+the pages with a login only open on the same machine, in the home network or in a VPN.
+
 The port can be changed in `settings.json` in the data folder, and http://localhost:8080/health tells whether the Node
 is healthy.
 
@@ -52,6 +56,21 @@ Run the tests:
 ```shell
 dotnet test
 ```
+
+### Test client
+
+A small console program acts as an app until the real apps exist. With a Node running that is already set up:
+
+```shell
+dotnet run --project src/Tavrn.TestClient -- localhost:8080
+```
+
+It first shows the fingerprint of the Node's key. Compare it with the line `KeyInUse` in the log of the Node, then log
+in. `help` lists what you can do. To see how an app catches up, start a second one with its own profile, for example
+`-- localhost:8080 second.json`, break the connection of the first with `drop`, and change your username in the second.
+The profile file keeps you logged in, so do not give it to anyone.
+
+### Native program
 
 Build the native program into the folder `publish`:
 

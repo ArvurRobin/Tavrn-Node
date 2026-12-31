@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Tavrn.Node.Administration;
+using Tavrn.Node.Gateway;
+using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
 using Tavrn.Node.Reset;
@@ -17,8 +19,8 @@ using Tavrn.Node.SignUp;
 namespace Tavrn.Node.Web;
 
 /// <summary>
-/// The Node's one door to the network, shared by all its Servers. For now it delivers fixed files, later the
-/// Web-App, and answers the health check. HTTPS, the live connection and uploads are added in later steps.
+/// The Node's one door to the network, shared by all its Servers: the live connection of the apps, the REST API and
+/// fixed files, later the Web-App. HTTPS for browsers and uploads are added in later steps.
 /// </summary>
 internal static class WebServer
 {
@@ -33,7 +35,7 @@ internal static class WebServer
     private const int LargestHeadersBytes = 16 * 1024;
 
     // Each open connection needs memory, and without a limit strangers could open any number. Live connections of
-    // apps will not count here, they get their own limit.
+    // apps do not count here, they have their own limit.
     private const int MostConnections = 1000;
 
     // Slow or silent visitors give their place back sooner than .NET's 30 and 130 seconds.
@@ -42,7 +44,9 @@ internal static class WebServer
 
     public static void AddWebServer(this WebApplicationBuilder builder, int port)
     {
-        builder.WebHost.UseKestrelCore().ConfigureKestrel(kestrel => Configure(kestrel, port));
+        builder.WebHost.UseKestrelCore()
+            .UseKestrelHttpsConfiguration()
+            .ConfigureKestrel(kestrel => Configure(kestrel, port));
 
         // Would write one line for each connection above the limit, which is most of all during an attack.
         builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Connections", LogLevel.Error);
@@ -54,6 +58,7 @@ internal static class WebServer
     {
         application.UseHealthChecks(HealthPath);
         application.UseSetupPage();
+        application.MapGateway();
         application.MapSetup();
         application.MapSignUp();
         application.MapLogin();
@@ -114,8 +119,13 @@ internal static class WebServer
         kestrel.Limits.KeepAliveTimeout = s_silenceTimeout;
 
         ConnectionRule connections = kestrel.ApplicationServices.GetRequiredService<ConnectionRule>();
+        NodeCertificate certificate = kestrel.ApplicationServices.GetRequiredService<NodeCertificate>();
         kestrel.ListenAnyIP(
             port,
-            listener => listener.Use(next => connection => connections.RunAsync(connection, next)));
+            listener =>
+            {
+                listener.Use(next => connection => connections.RunAsync(connection, next));
+                listener.UseEncryptionIfAsked(certificate.Certificate);
+            });
     }
 }

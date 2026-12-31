@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using OtpNet;
+using Tavrn.Client;
 using Tavrn.Testing;
 using Xunit;
 
@@ -19,10 +20,17 @@ internal sealed class RunningNode : IDisposable
     /// </summary>
     public HttpClient Browser { get; } = new(new SocketsHttpHandler { UseProxy = false, UseCookies = false });
 
+    /// <summary>Where apps connect.</summary>
+    public NodeAddress Address { get; private set; } = new("127.0.0.1", 0);
+
+    /// <summary>The finished program itself, to stop it.</summary>
+    public NodeProgram Program => _program!;
+
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         int port = TestSettings.WriteWithFreePort(_temporary);
         Browser.BaseAddress = new Uri($"http://127.0.0.1:{port}");
+        Address = new NodeAddress("127.0.0.1", port);
         _program = NodeProgram.Start(_temporary.Path);
         await _program.WaitForLogAsync("NodeStarted", cancellationToken);
     }
@@ -97,6 +105,20 @@ internal sealed class RunningNode : IDisposable
         string text = await response.Content.ReadAsStringAsync(cancellationToken);
         Assert.True(response.IsSuccessStatusCode, text);
         return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text)!;
+    }
+
+    /// <summary>Starts the program again after it has ended, with the same data and port.</summary>
+    public async Task RestartAsync(CancellationToken cancellationToken)
+    {
+        _program!.Dispose();
+        _program = NodeProgram.Start(_temporary.Path);
+        await _program.WaitForLogAsync("INFO NodeStarted", cancellationToken, times: 2);
+    }
+
+    /// <summary>Opens the encrypted way that apps use.</summary>
+    public async Task<NodeChannel> OpenChannelAsync(CancellationToken cancellationToken)
+    {
+        return new NodeChannel(Address, await NodeChannel.ReadKeyAsync(Address, cancellationToken));
     }
 
     public string ReadLog()

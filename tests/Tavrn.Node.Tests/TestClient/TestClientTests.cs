@@ -1,0 +1,131 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Tavrn.Testing;
+using Xunit;
+
+namespace Tavrn.Node.Tests.TestClient;
+
+/// <summary>Uses the finished test client with the finished Node, the way a person would.</summary>
+public sealed class TestClientTests : IAsyncLifetime
+{
+    private readonly RunningNode _node = new();
+    private readonly TemporaryFolder _temporary = new();
+    private string[] _backupCodes = [];
+
+    private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync()
+    {
+        await _node.StartAsync(TestEnd);
+        _backupCodes = await _node.SetUpAsync(TestEnd);
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _node.Dispose();
+        _temporary.Dispose();
+        return ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Person_LogsInChangesTheNameLosesTheConnectionAndLogsOut()
+    {
+        using (ConsoleProgram first = Start())
+        {
+            await first.TypeAsync("yes", "Robin", RunningNode.Password, _backupCodes[0]);
+            await first.WaitForAsync("Connected to \"Robin's Node\" as Robin (Node Admin).");
+            await first.TypeAsync($"name Robin2 {_backupCodes[1]}");
+            await first.WaitForAsync("The account is now Robin2 (Node Admin).");
+            await first.TypeAsync("drop");
+            await first.WaitForAsync("The connection is lost.");
+            await first.WaitForAsync("Missed events follow.");
+            await first.TypeAsync("quit");
+            Assert.Equal(0, await first.WaitForExitAsync());
+        }
+
+        // The login and the position are remembered.
+        using ConsoleProgram second = Start();
+        await second.WaitForAsync("as Robin2 (Node Admin). Missed events follow.");
+        await second.TypeAsync("logout");
+        await second.WaitForAsync("This device is logged out.");
+        Assert.Equal(0, await second.WaitForExitAsync());
+    }
+
+    [Fact]
+    public async Task Person_WhoDoesNotConfirmTheKey_IsNotAskedForThePassword()
+    {
+        using ConsoleProgram client = Start();
+        await client.TypeAsync("no");
+
+        Assert.Equal(1, await client.WaitForExitAsync());
+        Assert.DoesNotContain("Password", client.Output, StringComparison.Ordinal);
+    }
+
+    private ConsoleProgram Start()
+    {
+        return new ConsoleProgram([_node.Address.ToString(), _temporary.File("profile.json")]);
+    }
+
+    private sealed class ConsoleProgram : IDisposable
+    {
+        private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(20);
+
+        private readonly Process _process;
+        private readonly ConcurrentQueue<string> _lines = new();
+
+        public ConsoleProgram(string[] arguments)
+        {
+            string name = OperatingSystem.IsWindows() ? "Tavrn.TestClient.exe" : "Tavrn.TestClient";
+            _process = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name), arguments)
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            })!;
+            _process.OutputDataReceived += (_, line) => _lines.Enqueue(line.Data ?? "");
+            _process.ErrorDataReceived += (_, line) => _lines.Enqueue(line.Data ?? "");
+            _process.BeginOutputReadLine();
+            _process.BeginErrorReadLine();
+        }
+
+        public string Output => string.Join('\n', _lines);
+
+        public async Task TypeAsync(params string[] lines)
+        {
+            foreach (string line in lines)
+            {
+                await _process.StandardInput.WriteLineAsync(line);
+            }
+
+            await _process.StandardInput.FlushAsync(TestEnd);
+        }
+
+        public async Task WaitForAsync(string text)
+        {
+            long startedAt = Environment.TickCount64;
+            while (!Output.Contains(text, StringComparison.Ordinal))
+            {
+                bool isInTime = Environment.TickCount64 - startedAt < s_patience.TotalMilliseconds;
+                Assert.True(isInTime, $"\"{text}\" did not appear in:\n{Output}");
+                await Task.Delay(TimeSpan.FromMilliseconds(20), TestEnd);
+            }
+        }
+
+        public async Task<int> WaitForExitAsync()
+        {
+            await _process.WaitForExitAsync(TestEnd).WaitAsync(s_patience, TestEnd);
+            return _process.ExitCode;
+        }
+
+        public void Dispose()
+        {
+            if (!_process.HasExited)
+            {
+                _process.Kill();
+                _process.WaitForExit();
+            }
+
+            _process.Dispose();
+        }
+    }
+}

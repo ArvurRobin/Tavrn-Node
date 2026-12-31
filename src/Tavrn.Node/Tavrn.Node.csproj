@@ -12,6 +12,7 @@
     <!-- Part of .NET itself, no extra download. Brings the program frame and the web server. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../core/src/Tavrn.Hosting/Tavrn.Hosting.csproj" />
+    <ProjectReference Include="../../core/src/Tavrn.Protocol/Tavrn.Protocol.csproj" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />

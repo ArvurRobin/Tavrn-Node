@@ -10,3 +10,6 @@ publish/
 
 # Data folder of a Node started while developing
 /data/
+
+# Profile of the test client. Whoever has it is logged in
+test-client.json

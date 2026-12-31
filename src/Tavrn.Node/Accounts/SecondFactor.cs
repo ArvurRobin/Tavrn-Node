@@ -59,11 +59,20 @@ internal sealed class SecondFactor
     /// <summary>
     /// Makes a sensitive change to the account of someone who is logged in, but only together with a valid code.
     /// </summary>
+    /// <param name="account">Whose account it is.</param>
+    /// <param name="code">What the person entered.</param>
+    /// <param name="change">Makes the change. Only called with a valid code.</param>
+    /// <param name="cancellationToken">Gives up waiting.</param>
+    /// <param name="wasHandled">
+    /// Tells whether an earlier copy of the same request was already handled. Its code is used up then, so it is not
+    /// checked again and nothing is changed.
+    /// </param>
     public async Task<Confirmation> ConfirmAsync(
         AccountId account,
         string code,
         Action<SqliteConnection> change,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<SqliteConnection, bool>? wasHandled = null)
     {
         string name = account.ToString();
         if (!_delay.TryBegin(name, out TimeSpan wait))
@@ -74,6 +83,11 @@ internal sealed class SecondFactor
         bool isConfirmed = await _database.WriteAsync(
             connection =>
             {
+                if (wasHandled?.Invoke(connection) == true)
+                {
+                    return true;
+                }
+
                 if (!TryUse(connection, account, code))
                 {
                     return false;

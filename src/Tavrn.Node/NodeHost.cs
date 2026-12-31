@@ -11,6 +11,7 @@ using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Administration;
+using Tavrn.Node.Gateway;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
@@ -19,6 +20,7 @@ using Tavrn.Node.Reset;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
 using Tavrn.Node.Web;
+using Tavrn.Protocol;
 
 namespace Tavrn.Node;
 
@@ -113,6 +115,8 @@ internal static class NodeHost
         builder.Services.AddSingleton<MailAdministration>();
         builder.Services.AddSingleton<NodeAdministration>();
         builder.Services.AddSingleton<ConnectionRule>();
+        builder.Services.AddSingleton<NodeCertificate>();
+        builder.Services.AddGateway();
         builder.Services.AddSingleton<SetupInvitation>();
         builder.Services.AddSingleton<NodeSetup>();
         builder.Services.AddSingleton(new PlainHttpRule(settings.VpnNetworks.Select(IPNetwork.Parse)));
@@ -136,11 +140,14 @@ internal static class NodeHost
         await host.Services.GetRequiredService<SignUpPolicy>().LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<NodeMail>().LoadAsync(cancellationToken);
         await host.Services.GetRequiredService<ConnectionRule>().LoadAsync(cancellationToken);
+        await host.Services.GetRequiredService<EventFeed>().LoadAsync(cancellationToken);
         host.UseWebServer(logger);
 
         string version = GetVersion();
+        KeyFingerprint fingerprint = host.Services.GetRequiredService<NodeCertificate>().Fingerprint;
         NodeLog.NodeStarting(logger, version);
         NodeLog.DatabaseOpened(logger, schemaVersion);
+        NodeLog.KeyInUse(logger, fingerprint);
 
         if (!await TryStartAsync(host, logger, port, cancellationToken))
         {

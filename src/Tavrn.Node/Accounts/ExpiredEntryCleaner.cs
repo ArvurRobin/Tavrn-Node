@@ -1,12 +1,13 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Hosting;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Events;
 
 namespace Tavrn.Node.Accounts;
 
 /// <summary>
 /// Deletes once a day what has expired and can contain personal data: invitations, resets, sessions, earlier
-/// usernames, and accounts that were deleted or that nobody uses.
+/// usernames, events, and accounts that were deleted or that nobody uses.
 /// </summary>
 internal sealed class ExpiredEntryCleaner : BackgroundService
 {
@@ -50,6 +51,8 @@ internal sealed class ExpiredEntryCleaner : BackgroundService
             + SessionStore.RemoveUnusedSince(connection, Sessions.FindEarliestUse(now))
             + ReservedUsernameStore.RemoveExpired(connection, nowMs)
             + AccountArchive.Empty(connection, now)
-            + InactiveAccounts.Archive(connection, now);
+            + InactiveAccounts.Archive(connection, now)
+            + EventLog.RemoveOld(connection, now)
+            + HandledActions.RemoveOld(connection, now);
     }
 }
