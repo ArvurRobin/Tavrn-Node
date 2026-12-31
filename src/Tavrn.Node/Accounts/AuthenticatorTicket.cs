@@ -3,15 +3,15 @@ using System.Diagnostics.CodeAnalysis;
 using Tavrn.Hosting.Security;
 using Tavrn.Node.Identity;
 
-namespace Tavrn.Node.SignUp;
+namespace Tavrn.Node.Accounts;
 
 /// <summary>
 /// Gives the browser an encrypted copy of a new authenticator secret, which it sends back with the last step. The
-/// Node itself keeps nothing in between, so strangers cannot fill its memory with sign-ups they never finish.
+/// Node itself keeps nothing in between, so nobody can fill its memory with changes they never finish.
 /// </summary>
 internal sealed class AuthenticatorTicket
 {
-    private const string Purpose = "authenticator of a sign-up";
+    private const string Purpose = "new authenticator";
     private const int TimeBytes = sizeof(long);
 
     // Enough to install an authenticator app first.

@@ -1,0 +1,164 @@
+using Tavrn.Hosting.Security;
+using Tavrn.Hosting.Storage;
+using Tavrn.Node.Accounts;
+using Tavrn.Node.Identity;
+using Tavrn.Node.Storage;
+
+namespace Tavrn.Node.Login;
+
+/// <summary>
+/// What people who are logged in can see and change about their own account. Each change needs the second factor
+/// again, so a device left unlocked is not enough to take over an account.
+/// </summary>
+internal sealed class OwnAccount
+{
+    private readonly Database _database;
+    private readonly PasswordHasher _passwords;
+    private readonly SecondFactor _secondFactor;
+    private readonly Sessions _sessions;
+    private readonly AuthenticatorTicket _ticket;
+    private readonly AuthenticatorSafe _safe;
+    private readonly TimeProvider _time;
+
+    public OwnAccount(
+        Database database,
+        PasswordHasher passwords,
+        SecondFactor secondFactor,
+        Sessions sessions,
+        AuthenticatorTicket ticket,
+        NodeKeys keys,
+        TimeProvider time)
+    {
+        _database = database;
+        _passwords = passwords;
+        _secondFactor = secondFactor;
+        _sessions = sessions;
+        _ticket = ticket;
+        _safe = new AuthenticatorSafe(keys);
+        _time = time;
+    }
+
+    public async Task<AccountState> ReadAsync(Session session, CancellationToken cancellationToken)
+    {
+        (string nodeName, long backupCodes) = await _database.ReadAsync(
+            connection => (
+                NodeSettingsTable.ReadDisplayName(connection),
+                AccountStore.CountBackupCodes(connection, session.Account)),
+            cancellationToken);
+
+        return new AccountState(
+            session.Username,
+            nodeName,
+            session.IsNodeAdmin,
+            backupCodes,
+            session.Id,
+            await _sessions.ListAsync(session.Account, cancellationToken));
+    }
+
+    /// <summary>Logs out one or all other devices.</summary>
+    public async Task<LoginProblem> EndSessionsAsync(
+        Session session,
+        EndSessionsRequest request,
+        CancellationToken cancellationToken)
+    {
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            connection => _ = request.SessionId is long sessionId
+                ? SessionStore.Remove(connection, session.Account, sessionId)
+                : SessionStore.RemoveOthers(connection, session.Account, session.Id),
+            cancellationToken);
+        return LoginProblem.From(confirmation);
+    }
+
+    /// <summary>Changes the password and logs out all other devices.</summary>
+    public async Task<LoginProblem> ChangePasswordAsync(
+        Session session,
+        ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!PasswordRules.Allows(request.NewPassword))
+        {
+            return new LoginProblem(LoginError.InvalidPassword);
+        }
+
+        byte[] passwordHash = await _passwords.HashAsync(request.NewPassword, cancellationToken);
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            connection =>
+            {
+                AccountStore.SetPassword(connection, session.Account, passwordHash);
+                SessionStore.RemoveOthers(connection, session.Account, session.Id);
+            },
+            cancellationToken);
+        return LoginProblem.From(confirmation);
+    }
+
+    /// <summary>Replaces all backup codes with new ones.</summary>
+    public async Task<(LoginProblem Problem, NewBackupCodes? Codes)> ReplaceBackupCodesAsync(
+        Session session,
+        NewBackupCodesRequest request,
+        CancellationToken cancellationToken)
+    {
+        OneTimeCode[] codes = BackupCodes.Create();
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            connection =>
+            {
+                AccountStore.RemoveBackupCodes(connection, session.Account);
+                foreach (OneTimeCode code in codes)
+                {
+                    AccountStore.AddBackupCode(connection, session.Account, code.Hash());
+                }
+            },
+            cancellationToken);
+        return confirmation.IsConfirmed
+            ? (LoginProblem.None, new NewBackupCodes(BackupCodes.Reveal(codes)))
+            : (LoginProblem.From(confirmation), null);
+    }
+
+    /// <summary>Creates a new authenticator secret. The current one works until the new one is confirmed.</summary>
+    public async Task<NewAuthenticator> PrepareAuthenticatorAsync(
+        Session session,
+        CancellationToken cancellationToken)
+    {
+        string nodeName = await _database.ReadAsync(NodeSettingsTable.ReadDisplayName, cancellationToken);
+        using var authenticator = AuthenticatorSecret.Create();
+        var prepared = PreparedAuthenticator.Create(authenticator, nodeName, session.Username);
+        return new NewAuthenticator(prepared, _ticket.Write(authenticator));
+    }
+
+    /// <summary>Replaces the authenticator, for example after getting a new phone.</summary>
+    public async Task<LoginProblem> ChangeAuthenticatorAsync(
+        Session session,
+        ChangeAuthenticatorRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!_ticket.TryRead(request.Ticket, out AuthenticatorSecret? authenticator))
+        {
+            return new LoginProblem(LoginError.AuthenticatorExpired);
+        }
+
+        using (authenticator)
+        {
+            if (!authenticator.TryUse(request.NewCode, _time.GetUtcNow(), lastUsedStep: 0, out long usedStep))
+            {
+                return new LoginProblem(LoginError.WrongAuthenticatorCode);
+            }
+
+            byte[] sealedSecret = _safe.Seal(authenticator, session.Account);
+            Confirmation confirmation = await _secondFactor.ConfirmAsync(
+                session.Account,
+                request.Code,
+                connection =>
+                {
+                    AccountStore.RemoveAuthenticator(connection, session.Account);
+                    AccountStore.AddAuthenticator(connection, session.Account, sealedSecret, usedStep);
+                },
+                cancellationToken);
+            return LoginProblem.From(confirmation);
+        }
+    }
+}

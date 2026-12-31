@@ -1,0 +1,56 @@
+using System.Text.Json.Serialization;
+
+namespace Tavrn.Node.Login;
+
+/// <summary>Why a request about the login or the own account was refused. The pages turn it into a sentence.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<LoginError>))]
+internal enum LoginError
+{
+    [JsonStringEnumMemberName("none")]
+    None,
+
+    /// <summary>The request came over the internet without HTTPS.</summary>
+    [JsonStringEnumMemberName("httpsNeeded")]
+    HttpsNeeded,
+
+    /// <summary>The request is not in the expected form.</summary>
+    [JsonStringEnumMemberName("invalidRequest")]
+    InvalidRequest,
+
+    /// <summary>There is no session, or it has ended.</summary>
+    [JsonStringEnumMemberName("notLoggedIn")]
+    NotLoggedIn,
+
+    /// <summary>Only Node Admins may do this, or another website tried to use the login of a browser.</summary>
+    [JsonStringEnumMemberName("notAllowed")]
+    NotAllowed,
+
+    /// <summary>
+    /// The username, the password or the code is wrong. Which one is not said, because that would help to guess.
+    /// </summary>
+    [JsonStringEnumMemberName("wrongLogin")]
+    WrongLogin,
+
+    /// <summary>Everything was right, but a Node Admin still has to approve the account.</summary>
+    [JsonStringEnumMemberName("waitingForApproval")]
+    WaitingForApproval,
+
+    /// <summary>The next try is only possible after a waiting time.</summary>
+    [JsonStringEnumMemberName("tooManyTries")]
+    TooManyTries,
+
+    /// <summary>The code that should confirm a change is wrong or was used before.</summary>
+    [JsonStringEnumMemberName("wrongCode")]
+    WrongCode,
+
+    [JsonStringEnumMemberName("invalidPassword")]
+    InvalidPassword,
+
+    /// <summary>The new authenticator was prepared too long ago.</summary>
+    [JsonStringEnumMemberName("authenticatorExpired")]
+    AuthenticatorExpired,
+
+    /// <summary>The code of the new authenticator is wrong.</summary>
+    [JsonStringEnumMemberName("wrongAuthenticatorCode")]
+    WrongAuthenticatorCode,
+}

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/steps.js" defer></script>
+<script src="login.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Log in to <span id="node-name">this Node</span></h1>
+<noscript><p class="error">This page needs JavaScript. Please switch it on for this page.</p></noscript>
+
+<p class="error" id="error" role="alert" hidden></p>
+
+<form id="step-login" hidden>
+  <div class="box" id="unencrypted" hidden>This connection is not encrypted. That is fine on this machine or in your
+    home network, but others in the same network could read what you type.</div>
+  <label for="username">Username</label>
+  <input id="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false">
+  <label for="password">Password</label>
+  <input id="password" type="password" required maxlength="256" autocomplete="current-password">
+  <label for="code">Code of your authenticator app</label>
+  <input id="code" required maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+    aria-describedby="code-hint">
+  <p class="hint" id="code-hint">If you lost your phone, enter one of your backup codes instead.</p>
+  <button>Log in</button>
+  <p class="hint">This browser stays logged in with a cookie until you log out, or do not use it for 90 days.</p>
+</form>
+
+<p><a href="/sign-up/">Create an account</a></p>
+<p><a href="/legal">Legal information</a></p>
+</main>
+</body>
+</html>

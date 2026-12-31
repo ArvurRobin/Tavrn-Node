@@ -7,7 +7,9 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Tavrn.Node.Administration;
 using Tavrn.Node.Legal;
+using Tavrn.Node.Login;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
 
@@ -53,6 +55,8 @@ internal static class WebServer
         application.UseSetupPage();
         application.MapSetup();
         application.MapSignUp();
+        application.MapLogin();
+        application.MapAdministration();
         application.MapLegalPage();
 
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);
@@ -106,6 +110,10 @@ internal static class WebServer
         kestrel.Limits.MaxConcurrentConnections = MostConnections;
         kestrel.Limits.RequestHeadersTimeout = s_headersTimeout;
         kestrel.Limits.KeepAliveTimeout = s_silenceTimeout;
-        kestrel.ListenAnyIP(port);
+
+        ConnectionRule connections = kestrel.ApplicationServices.GetRequiredService<ConnectionRule>();
+        kestrel.ListenAnyIP(
+            port,
+            listener => listener.Use(next => connection => connections.RunAsync(connection, next)));
     }
 }

@@ -231,9 +231,6 @@ internal sealed class NodeSignUp
 
     private async Task<string> ReadNodeNameAsync(CancellationToken cancellationToken)
     {
-        string? name = await _database.ReadAsync(
-            connection => NodeSettingsTable.Read(connection, NodeSettingsTable.DisplayName),
-            cancellationToken);
-        return name ?? "Tavrn Node";
+        return await _database.ReadAsync(NodeSettingsTable.ReadDisplayName, cancellationToken);
     }
 }

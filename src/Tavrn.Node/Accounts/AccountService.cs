@@ -10,14 +10,14 @@ internal sealed class AccountService : IAccounts
 {
     private readonly Database _database;
     private readonly PasswordHasher _passwords;
-    private readonly SecretBox _secrets;
+    private readonly AuthenticatorSafe _safe;
     private readonly TimeProvider _time;
 
     public AccountService(Database database, PasswordHasher passwords, NodeKeys keys, TimeProvider time)
     {
         _database = database;
         _passwords = passwords;
-        _secrets = new SecretBox(keys.SecretsKey);
+        _safe = new AuthenticatorSafe(keys);
         _time = time;
     }
 
@@ -126,16 +126,11 @@ internal sealed class AccountService : IAccounts
         AccountStore.AddAccount(
             connection,
             new AccountRow(id, account.Username, passwordHash, isNodeAdmin, isWaiting, GetNow()));
-        AccountStore.AddAuthenticator(connection, id, Seal(account.Authenticator, id), account.UsedStep);
+        AccountStore.AddAuthenticator(connection, id, _safe.Seal(account.Authenticator, id), account.UsedStep);
         foreach (OneTimeCode code in account.BackupCodes)
         {
             AccountStore.AddBackupCode(connection, id, code.Hash());
         }
-    }
-
-    private byte[] Seal(AuthenticatorSecret authenticator, AccountId id)
-    {
-        return _secrets.Seal(authenticator.Bytes, $"authenticator of account {id}");
     }
 
     private long GetNow()

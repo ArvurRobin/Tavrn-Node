@@ -1,0 +1,18 @@
+using Tavrn.Node.Accounts;
+
+namespace Tavrn.Node.Login;
+
+/// <summary>What people see about their own account.</summary>
+/// <param name="Username">Their name on the Node.</param>
+/// <param name="NodeName">The display name of the Node.</param>
+/// <param name="IsNodeAdmin">Whether they can open the page for Node Admins.</param>
+/// <param name="BackupCodeCount">How many unused backup codes are left.</param>
+/// <param name="CurrentSessionId">The session that asks.</param>
+/// <param name="Sessions">All devices on which they are logged in.</param>
+internal sealed record AccountState(
+    string Username,
+    string NodeName,
+    bool IsNodeAdmin,
+    long BackupCodeCount,
+    long CurrentSessionId,
+    IReadOnlyList<SessionInfo> Sessions);
