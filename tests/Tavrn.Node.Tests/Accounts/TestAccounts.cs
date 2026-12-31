@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using OtpNet;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
@@ -32,6 +33,13 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public AccountAdministration Administration { get; private set; } = null!;
 
+    public SecondFactor SecondFactor { get; private set; } = null!;
+
+    public Sessions Sessions { get; private set; } = null!;
+
+    /// <summary>The backup codes of every account that a test creates.</summary>
+    public IReadOnlyList<OneTimeCode> BackupCodes => _backupCodes;
+
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
@@ -40,11 +48,26 @@ internal sealed class TestAccounts : IAsyncDisposable
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
         Accounts = new AccountService(_database, Passwords, _keys, Clock);
         Administration = new AccountAdministration(_database, Clock);
+        SecondFactor = new SecondFactor(_database, _keys, Clock);
+        Sessions = new Sessions(_database, Clock);
     }
 
     public NewAccount NewAccount(string username)
     {
         return new NewAccount(username, Password, Authenticator, UsedStep: 123, _backupCodes);
+    }
+
+    /// <summary>Returns what the authenticator app shows now. Each code works only once.</summary>
+    public string ShowCode()
+    {
+        return new Totp(Authenticator.Bytes.ToArray()).ComputeTotp(Clock.Now.UtcDateTime);
+    }
+
+    /// <summary>Waits until the authenticator app shows a new code, and returns it.</summary>
+    public string ShowNextCode()
+    {
+        Clock.Now += TimeSpan.FromSeconds(30);
+        return ShowCode();
     }
 
     public async Task<AccountId> FindIdAsync(string username, CancellationToken cancellationToken)

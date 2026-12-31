@@ -18,6 +18,10 @@ internal static class NodeInviteStore
         """;
 
     private const string RemoveSql = "DELETE FROM node_invites WHERE code_hash = $codeHash";
+    private const string ListSql = """
+        SELECT code_hash, username, expires_at FROM node_invites WHERE expires_at > $now ORDER BY expires_at LIMIT $most
+        """;
+
     private const string RemoveExpiredSql = "DELETE FROM node_invites WHERE expires_at <= $now";
 
     public static void Add(SqliteConnection connection, byte[] codeHash, string? username, long expiresAt)
@@ -55,12 +59,31 @@ internal static class NodeInviteStore
         return (long)command.ExecuteScalar()! == 1;
     }
 
-    public static void Remove(SqliteConnection connection, byte[] codeHash)
+    /// <summary>Lists the invitations nobody has used yet, the oldest first.</summary>
+    public static List<OpenInvite> List(SqliteConnection connection, long now, int most)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = ListSql;
+        command.Parameters.AddWithValue("$now", now);
+        command.Parameters.AddWithValue("$most", most);
+        using SqliteDataReader reader = command.ExecuteReader();
+        var invites = new List<OpenInvite>();
+        while (reader.Read())
+        {
+            string? username = reader.IsDBNull(1) ? null : reader.GetString(1);
+            invites.Add(new OpenInvite(reader.GetFieldValue<byte[]>(0), username, reader.GetInt64(2)));
+        }
+
+        return invites;
+    }
+
+    /// <returns>False if there is no such invitation.</returns>
+    public static bool Remove(SqliteConnection connection, byte[] codeHash)
     {
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = RemoveSql;
         command.Parameters.AddWithValue("$codeHash", codeHash);
-        command.ExecuteNonQuery();
+        return command.ExecuteNonQuery() == 1;
     }
 
     /// <returns>How many invitations were deleted.</returns>

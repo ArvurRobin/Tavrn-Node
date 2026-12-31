@@ -1,8 +1,8 @@
 "use strict";
 
-// Shared by the pages that lead through several steps: the setup and the sign-up. Each step is a form, and only one
-// is visible. The script of the page names the address of its requests in "apiPath", and the sentence for each error
-// in "errorTexts".
+// Shared by all pages that send something to the Node. Some lead through several steps, such as the setup and the
+// sign-up: each step is a form, and only one is visible. The script of the page names the address of its requests in
+// "apiPath", and the sentence for each error in "errorTexts".
 
 const unreachableText = "The Node does not answer. Is it still running?";
 const differentPasswordsText = "The two passwords are different.";
@@ -29,6 +29,16 @@ function showError(text)
 {
   byId("error").textContent = text;
   byId("error").hidden = text === "";
+  if (text !== "")
+  {
+    byId("error").scrollIntoView({ block: "nearest" });
+  }
+}
+
+function describeWait(seconds)
+{
+  const minutes = Math.ceil(seconds / 60);
+  return seconds <= 60 ? `${seconds} seconds` : `${minutes} minutes`;
 }
 
 /** Shows only this step, or none if there is no step with that name. */
@@ -59,7 +69,14 @@ async function ask(path, request)
       return answer;
     }
 
-    showError(errorTexts[answer.error] ?? errorTexts.invalidRequest);
+    if (answer.error === "notLoggedIn")
+    {
+      location.replace("/login/");
+      return null;
+    }
+
+    const text = errorTexts[answer.error] ?? errorTexts.invalidRequest;
+    showError(text.replace("{wait}", describeWait(answer.waitSeconds)));
   }
   catch
   {
@@ -77,6 +94,11 @@ function onSubmit(stepId, action)
   {
     event.preventDefault();
     showError("");
+    if (byId("notice"))
+    {
+      byId("notice").hidden = true;
+    }
+
     const button = step.querySelector("button:not([type])");
     button.disabled = true;
     try
@@ -106,6 +128,67 @@ function clearPasswords()
   {
     field.value = "";
   }
+}
+
+/**
+ * Asks for the second factor in a dialog of the page, before a sensitive change. Returns null if the person cancels.
+ */
+function askForCode()
+{
+  const dialog = byId("confirm");
+  byId("confirm-code").value = "";
+  dialog.returnValue = "";
+  dialog.showModal();
+  return new Promise((resolve) =>
+  {
+    dialog.addEventListener(
+      "close",
+      () => resolve(dialog.returnValue === "confirmed" ? valueOf("confirm-code") : null),
+      { once: true });
+  });
+}
+
+function showNotice(text)
+{
+  byId("notice").textContent = text;
+  byId("notice").hidden = false;
+  byId("notice").scrollIntoView({ block: "nearest" });
+}
+
+/** Dates are enough here, and shown the way the visitor's system does. */
+function showDate(milliseconds)
+{
+  return new Date(milliseconds).toLocaleDateString();
+}
+
+/** Builds a table row or list entry. Text from other people is only ever added as text, never as HTML. */
+function createElement(name, ...content)
+{
+  const element = document.createElement(name);
+  element.append(...content);
+  return element;
+}
+
+function createButton(text, action)
+{
+  const button = createElement("button", text);
+  button.type = "button";
+  button.className = "secondary";
+  button.addEventListener("click", async () =>
+  {
+    showError("");
+    byId("notice").hidden = true;
+    button.disabled = true;
+    try
+    {
+      await action();
+    }
+    finally
+    {
+      button.disabled = false;
+    }
+  });
+  return button;
 }
 
 function showAuthenticator(prepared)

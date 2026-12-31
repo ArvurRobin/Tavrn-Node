@@ -7,6 +7,7 @@ internal static class NodeSettingsTable
 {
     public const string NodeId = "node_id";
     public const string DisplayName = "display_name";
+    public const string ConnectionsPerAddress = "connections_per_address";
 
     private const string ReadSql = "SELECT value FROM node_settings WHERE key = $key";
 
@@ -22,6 +23,12 @@ internal static class NodeSettingsTable
         command.CommandText = ReadSql;
         command.Parameters.AddWithValue("$key", key);
         return (string?)command.ExecuteScalar();
+    }
+
+    /// <summary>Returns the name that the Node Admin gave the Node during the setup.</summary>
+    public static string ReadDisplayName(SqliteConnection connection)
+    {
+        return Read(connection, DisplayName) ?? "Tavrn Node";
     }
 
     /// <summary>Sets the value, whether or not there was one before.</summary>

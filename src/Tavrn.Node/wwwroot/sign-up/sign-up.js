@@ -71,7 +71,7 @@ onSubmit("step-save", async () =>
 {
   byId("finished-text").textContent = completed.isWaiting
     ? "The operator of the Node now has to approve your account. You can use it after that."
-    : "Your account is ready. This version of Tavrn has no login yet, so there is nothing more to do here.";
+    : "Your account is ready. You can log in now.";
   completed = null;
   showStep("");
   byId("finished").hidden = false;

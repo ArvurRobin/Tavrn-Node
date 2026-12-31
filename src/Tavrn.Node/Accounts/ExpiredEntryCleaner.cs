@@ -4,15 +4,15 @@ using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.Accounts;
 
-/// <summary>Deletes expired invitations once a day, because a username in one can be personal data.</summary>
-internal sealed class ExpiredInviteCleaner : BackgroundService
+/// <summary>Deletes expired invitations and sessions once a day, because they can contain personal data.</summary>
+internal sealed class ExpiredEntryCleaner : BackgroundService
 {
     private static readonly TimeSpan s_pause = TimeSpan.FromDays(1);
 
     private readonly Database _database;
     private readonly TimeProvider _time;
 
-    public ExpiredInviteCleaner(Database database, TimeProvider time)
+    public ExpiredEntryCleaner(Database database, TimeProvider time)
     {
         _database = database;
         _time = time;
@@ -29,7 +29,7 @@ internal sealed class ExpiredInviteCleaner : BackgroundService
             }
             catch (SqliteException)
             {
-                // For example a full disk. Expired invitations are never accepted, so the next day is early enough.
+                // For example a full disk. Expired entries are never accepted, so the next day is early enough.
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
@@ -37,6 +37,8 @@ internal sealed class ExpiredInviteCleaner : BackgroundService
 
     private int RemoveExpired(SqliteConnection connection)
     {
-        return NodeInviteStore.RemoveExpired(connection, _time.GetUtcNow().ToUnixTimeMilliseconds());
+        DateTimeOffset now = _time.GetUtcNow();
+        return NodeInviteStore.RemoveExpired(connection, now.ToUnixTimeMilliseconds())
+            + SessionStore.RemoveUnusedSince(connection, Sessions.FindEarliestUse(now));
     }
 }

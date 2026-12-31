@@ -162,6 +162,48 @@ fieldset .check
   background: #ffffff;
 }
 
+.entries
+{
+  padding: 0;
+  list-style: none;
+}
+
+.entries li
+{
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.entries button
+{
+  margin-top: 0.5rem;
+}
+
+.notice
+{
+  color: var(--accent);
+  font-weight: 600;
+}
+
+section
+{
+  margin-top: 2.5rem;
+  border-top: 1px solid var(--line);
+}
+
+dialog
+{
+  max-width: 26rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+dialog::backdrop
+{
+  background: rgb(0 0 0 / 50%);
+}
+
 [hidden]
 {
   display: none !important;

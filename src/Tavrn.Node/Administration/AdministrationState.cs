@@ -1,0 +1,18 @@
+using Tavrn.Node.Accounts;
+using Tavrn.Node.Legal;
+using Tavrn.Node.SignUp;
+
+namespace Tavrn.Node.Administration;
+
+/// <summary>Everything the page for Node Admins shows.</summary>
+/// <param name="WaitingAccounts">Accounts to approve or refuse.</param>
+/// <param name="Invites">Invitations nobody has used yet.</param>
+/// <param name="SignUp">How people get an account.</param>
+/// <param name="Legal">What the Node Admin has added to the legal information page.</param>
+/// <param name="ConnectionsPerAddress">How many connections one IP address can hold at once.</param>
+internal sealed record AdministrationState(
+    IReadOnlyList<WaitingAccount> WaitingAccounts,
+    IReadOnlyList<OpenInvite> Invites,
+    SignUpSettings SignUp,
+    LegalInformation Legal,
+    int ConnectionsPerAddress);

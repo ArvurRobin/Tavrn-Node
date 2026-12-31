@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your account</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/steps.js" defer></script>
+<script src="account.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Your account</h1>
+<noscript><p class="error">This page needs JavaScript. Please switch it on for this page.</p></noscript>
+
+<p class="error" id="error" role="alert" hidden></p>
+<p class="notice" id="notice" role="status" hidden></p>
+
+<div id="account" hidden>
+<p>You are logged in as <strong id="username"></strong> on <span id="node-name"></span>.</p>
+<p>There are no Servers and chats in this version yet.</p>
+<p id="node-admin" hidden><a href="/admin/">Manage this Node</a></p>
+<div id="log-out"></div>
+
+<section>
+  <h2>Devices</h2>
+  <p>You are logged in here:</p>
+  <ul class="entries" id="sessions"></ul>
+  <div id="end-others"></div>
+</section>
+
+<section>
+  <h2>Password</h2>
+  <form id="change-password">
+    <label for="password">New password</label>
+    <input id="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"
+      aria-describedby="password-hint">
+    <p class="hint" id="password-hint">At least 12 characters. All your other devices are logged out.</p>
+    <label for="password-again">New password again</label>
+    <input id="password-again" type="password" required maxlength="256" autocomplete="new-password">
+    <button>Change password</button>
+  </form>
+</section>
+
+<section>
+  <h2>Backup codes</h2>
+  <p>You have <strong id="backup-code-count"></strong> unused backup codes. New ones replace all of them.</p>
+  <div id="replace-backup-codes"></div>
+  <div id="new-backup-codes" hidden>
+    <p>Save these codes now. The Node will not show them again.</p>
+    <ul class="codes box" id="backup-codes"></ul>
+    <button type="button" class="secondary" id="save-backup-codes">Save as text file</button>
+  </div>
+</section>
+
+<section>
+  <h2>Authenticator app</h2>
+  <p>Do you have a new phone? Set up the authenticator app again here. The old one works until you have finished.</p>
+  <div id="prepare-authenticator"></div>
+  <form id="change-authenticator" hidden>
+    <img class="qr-code" id="qr-code" alt="QR code for your authenticator app">
+    <p>If you cannot scan it, enter this key in the app: <code id="authenticator-secret"></code></p>
+    <label for="authenticator-code">The six digits that the new entry shows now</label>
+    <input id="authenticator-code" required inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="off">
+    <button>Use the new app</button>
+  </form>
+</section>
+</div>
+
+<dialog id="confirm">
+  <form method="dialog">
+    <h2>Confirm it is you</h2>
+    <label for="confirm-code">Current code of your authenticator app</label>
+    <input id="confirm-code" maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
+      aria-describedby="confirm-hint">
+    <p class="hint" id="confirm-hint">Or a backup code. Each code works only once.</p>
+    <button value="confirmed">Confirm</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+</main>
+</body>
+</html>

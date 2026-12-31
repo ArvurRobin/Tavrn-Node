@@ -5,11 +5,13 @@ using Tavrn.Hosting.Storage;
 namespace Tavrn.Node.Accounts;
 
 /// <summary>What Node Admins do with the accounts of other people. Each action checks who asks for it.</summary>
-/// <remarks>Apps and browsers can only reach these actions once the login exists.</remarks>
 internal sealed class AccountAdministration
 {
     /// <summary>An unused invitation is deleted after this time.</summary>
     public static readonly TimeSpan InviteLifetime = TimeSpan.FromDays(30);
+
+    // More than a person can work through at once. The rest follows when these are done.
+    private const int MostListed = 200;
 
     private readonly Database _database;
     private readonly TimeProvider _time;
@@ -55,6 +57,41 @@ internal sealed class AccountAdministration
             NodeInviteStore.Add(connection, code.Hash(), username, expiresAt);
             return AccountActionError.None;
         }
+    }
+
+    /// <summary>Lists the invitations nobody has used yet. Their codes are not stored, so they are missing.</summary>
+    /// <remarks>Only for Node Admins. Whoever shows the list checks that.</remarks>
+    public async Task<IReadOnlyList<OpenInvite>> ListInvitesAsync(CancellationToken cancellationToken)
+    {
+        return await _database.ReadAsync(
+            connection => NodeInviteStore.List(connection, _time.GetUtcNow().ToUnixTimeMilliseconds(), MostListed),
+            cancellationToken);
+    }
+
+    /// <summary>Lists the accounts that wait for approval.</summary>
+    /// <remarks>Only for Node Admins. Whoever shows the list checks that.</remarks>
+    public async Task<IReadOnlyList<WaitingAccount>> ListWaitingAsync(CancellationToken cancellationToken)
+    {
+        return await _database.ReadAsync(
+            connection => AccountStore.ListWaiting(connection, MostListed),
+            cancellationToken);
+    }
+
+    /// <summary>Makes an unused invitation worthless.</summary>
+    /// <param name="nodeAdmin">Who asks for it.</param>
+    /// <param name="invite">The ID from the list.</param>
+    /// <param name="cancellationToken">Gives up waiting.</param>
+    public Task<AccountActionError> CancelInviteAsync(
+        AccountId nodeAdmin,
+        byte[] invite,
+        CancellationToken cancellationToken)
+    {
+        return RunAsync(
+            nodeAdmin,
+            connection => NodeInviteStore.Remove(connection, invite)
+                ? AccountActionError.None
+                : AccountActionError.NotFound,
+            cancellationToken);
     }
 
     /// <summary>Lets someone who has signed up use the account.</summary>

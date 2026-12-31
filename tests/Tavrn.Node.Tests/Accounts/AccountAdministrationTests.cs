@@ -72,14 +72,14 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ExpiredInviteCleaner_DeletesOnlyExpiredInvitations()
+    public async Task ExpiredEntryCleaner_DeletesOnlyExpiredInvitations()
     {
         await InviteAsync("Anna");
         _test.Clock.Now += AccountAdministration.InviteLifetime - TimeSpan.FromDays(1);
         await InviteAsync("Bert");
         _test.Clock.Now += TimeSpan.FromDays(1);
 
-        using var cleaner = new ExpiredInviteCleaner(_test.Database, _test.Clock);
+        using var cleaner = new ExpiredEntryCleaner(_test.Database, _test.Clock);
         await cleaner.StartAsync(TestEnd);
 
         // It works in the background. If it never deletes anything, the time limit of the tests ends this.
@@ -153,6 +153,38 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
         Assert.Equal(AccountActionError.NotAllowed, error);
         Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.ApproveAsync(user, waiting, TestEnd));
         Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.RefuseAsync(user, waiting, TestEnd));
+        Assert.Equal(AccountActionError.NotAllowed, await _test.Administration.CancelInviteAsync(user, [], TestEnd));
+    }
+
+    [Fact]
+    public async Task ListInvites_ShowsOnlyThoseThatStillWorkAndCancelEndsThem()
+    {
+        await InviteAsync("Expired");
+        _test.Clock.Now += AccountAdministration.InviteLifetime;
+        OneTimeCode code = await InviteAsync("Anna");
+
+        OpenInvite invite = Assert.Single(await _test.Administration.ListInvitesAsync(TestEnd));
+        Assert.Equal("Anna", invite.Username);
+        Assert.Equal(
+            AccountActionError.None,
+            await _test.Administration.CancelInviteAsync(_nodeAdmin, invite.Id, TestEnd));
+
+        Assert.Equal(SignUpResult.InvalidInvite, await SignUpAsync("Anna", code));
+        Assert.Empty(await _test.Administration.ListInvitesAsync(TestEnd));
+        Assert.Equal(
+            AccountActionError.NotFound,
+            await _test.Administration.CancelInviteAsync(_nodeAdmin, invite.Id, TestEnd));
+    }
+
+    [Fact]
+    public async Task ListWaiting_ShowsOnlyAccountsThatWait()
+    {
+        AccountId waiting = await SignUpAndWaitAsync("anna");
+
+        WaitingAccount shown = Assert.Single(await _test.Administration.ListWaitingAsync(TestEnd));
+
+        Assert.Equal(waiting, new AccountId(shown.AccountId));
+        Assert.Equal("anna", shown.Username);
     }
 
     private async Task<OneTimeCode> InviteAsync(string? username)

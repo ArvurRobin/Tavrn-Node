@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manage this Node</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/steps.js" defer></script>
+<script src="admin.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Manage this Node</h1>
+<p><a href="/account/">Back to your account</a></p>
+<noscript><p class="error">This page needs JavaScript. Please switch it on for this page.</p></noscript>
+
+<p class="error" id="error" role="alert" hidden></p>
+<p class="notice" id="notice" role="status" hidden></p>
+
+<div id="administration" hidden>
+<section>
+  <h2>Accounts that wait for approval</h2>
+  <p id="no-accounts">Nobody is waiting.</p>
+  <ul class="entries" id="accounts"></ul>
+</section>
+
+<section>
+  <h2>Invitations</h2>
+  <p>An invitation is for one person and works for 30 days.</p>
+  <form id="create-invite">
+    <label for="invite-username">Username (optional)</label>
+    <input id="invite-username" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="off"
+      autocapitalize="none" spellcheck="false" aria-describedby="invite-hint">
+    <p class="hint" id="invite-hint">Creates the account under this name. Leave it empty to let the person choose.</p>
+    <button>Create invitation</button>
+  </form>
+  <div class="box" id="new-invite" hidden>
+    <p>Send this link to the person. The Node will not show it again.</p>
+    <p><code id="invite-link"></code></p>
+    <div id="copy-invite"></div>
+  </div>
+  <h3>Not used yet</h3>
+  <p id="no-invites">There are no open invitations.</p>
+  <ul class="entries" id="invites"></ul>
+</section>
+
+<section>
+  <h2>New accounts</h2>
+  <form id="sign-up">
+    <fieldset>
+      <legend>How do people get an account on this Node?</legend>
+      <label class="check"><input type="radio" name="sign-up-mode" value="inviteOnly">
+        <span>By invitation. You send each person a link.</span></label>
+      <label class="check"><input type="radio" name="sign-up-mode" value="adminCreated">
+        <span>You create every account. You choose the username, and the person sets the password.</span></label>
+      <label class="check"><input type="radio" name="sign-up-mode" value="open">
+        <span>Open sign-up. Everyone who can reach the Node can get an account.</span></label>
+    </fieldset>
+    <label class="check" id="approval"><input type="checkbox" id="needs-approval">
+      <span>I approve each new account before it can be used.</span></label>
+    <label for="minimum-age">Minimum age in years</label>
+    <input id="minimum-age" type="number" required min="1" max="99" aria-describedby="minimum-age-hint">
+    <p class="hint" id="minimum-age-hint">New users confirm that they are old enough. Nobody checks it.</p>
+    <button>Save</button>
+  </form>
+</section>
+
+<section>
+  <h2>Legal information</h2>
+  <p>Everyone who can reach your Node can read the <a href="/legal" target="_blank">legal information page</a>.</p>
+  <form id="legal">
+    <label for="operator-name">Your name or the name of your group</label>
+    <input id="operator-name" maxlength="100" autocomplete="name">
+    <label for="postal-address">Postal address</label>
+    <textarea id="postal-address" rows="3" maxlength="500" autocomplete="street-address"></textarea>
+    <label for="email">Email address for questions and complaints</label>
+    <input id="email" type="email" maxlength="254" autocomplete="email">
+    <label for="rules">Rules for everyone on the Node</label>
+    <textarea id="rules" rows="8" maxlength="8000"></textarea>
+    <label for="more-privacy">Addition to the privacy notice (optional)</label>
+    <textarea id="more-privacy" rows="3" maxlength="4000" aria-describedby="more-privacy-hint"></textarea>
+    <p class="hint" id="more-privacy-hint">If you rent the machine, name the hosting company here.</p>
+    <button>Save</button>
+  </form>
+</section>
+
+<section>
+  <h2>Connections</h2>
+  <form id="connections">
+    <label for="connections-per-address">Connections that one IP address can hold at once</label>
+    <input id="connections-per-address" type="number" required min="10" max="1000" aria-describedby="connections-hint">
+    <p class="hint" id="connections-hint">Stops a single attacker from occupying the whole Node. Families, schools and
+      offices share one address, so raise it if many people there use this Node.</p>
+    <button>Save</button>
+  </form>
+</section>
+</div>
+</main>
+</body>
+</html>

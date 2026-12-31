@@ -41,6 +41,37 @@ internal static class AccountStore
 
     private const string HasUsernameSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $username)";
 
+    private const string FindLoginSql = """
+        SELECT account_id, password_hash, is_waiting FROM accounts
+        WHERE username = $username AND password_hash IS NOT NULL
+        """;
+
+    private const string ReadAuthenticatorSql = """
+        SELECT sealed_secret, last_used_step FROM authenticators WHERE account_id = $id
+        """;
+
+    private const string SetLastUsedStepSql = """
+        UPDATE authenticators SET last_used_step = $step WHERE account_id = $id
+        """;
+
+    private const string RemoveAuthenticatorSql = "DELETE FROM authenticators WHERE account_id = $id";
+
+    private const string UseBackupCodeSql = """
+        DELETE FROM backup_codes WHERE account_id = $id AND code_hash = $codeHash
+        """;
+
+    private const string HasBackupCodeSql = """
+        SELECT EXISTS (SELECT 1 FROM backup_codes WHERE account_id = $id AND code_hash = $codeHash)
+        """;
+
+    private const string RemoveBackupCodesSql = "DELETE FROM backup_codes WHERE account_id = $id";
+    private const string CountBackupCodesSql = "SELECT COUNT(*) FROM backup_codes WHERE account_id = $id";
+    private const string SetPasswordSql = "UPDATE accounts SET password_hash = $passwordHash WHERE account_id = $id";
+
+    private const string ListWaitingSql = """
+        SELECT account_id, username, created_at FROM accounts WHERE is_waiting = 1 ORDER BY created_at LIMIT $most
+        """;
+
     public static bool HasNodeAdmin(SqliteConnection connection)
     {
         return ReadNumber(connection, HasNodeAdminSql) == 1;
@@ -146,6 +177,107 @@ internal static class AccountStore
         command.CommandText = RemoveWaitingSql;
         command.Parameters.AddWithValue("$id", id.Value);
         return command.ExecuteScalar() is not null;
+    }
+
+    /// <summary>Returns what is needed to check a login, or nothing if nobody has this username.</summary>
+    public static LoginRow? FindLogin(SqliteConnection connection, string username)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = FindLoginSql;
+        command.Parameters.AddWithValue("$username", username);
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read()
+            ? new LoginRow(new AccountId(reader.GetInt64(0)), reader.GetFieldValue<byte[]>(1), reader.GetInt64(2) == 1)
+            : null;
+    }
+
+    public static AuthenticatorRow? ReadAuthenticator(SqliteConnection connection, AccountId id)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = ReadAuthenticatorSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        using SqliteDataReader reader = command.ExecuteReader();
+        return reader.Read() ? new AuthenticatorRow(reader.GetFieldValue<byte[]>(0), reader.GetInt64(1)) : null;
+    }
+
+    public static void SetLastUsedStep(SqliteConnection connection, AccountId id, long step)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = SetLastUsedStepSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.Parameters.AddWithValue("$step", step);
+        command.ExecuteNonQuery();
+    }
+
+    public static void RemoveAuthenticator(SqliteConnection connection, AccountId id)
+    {
+        RunFor(connection, RemoveAuthenticatorSql, id);
+    }
+
+    /// <summary>Uses up a backup code.</summary>
+    /// <returns>False if the account has no such code, or not any more.</returns>
+    public static bool UseBackupCode(SqliteConnection connection, AccountId id, byte[] codeHash)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = UseBackupCodeSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.Parameters.AddWithValue("$codeHash", codeHash);
+        return command.ExecuteNonQuery() == 1;
+    }
+
+    public static bool HasBackupCode(SqliteConnection connection, AccountId id, byte[] codeHash)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = HasBackupCodeSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.Parameters.AddWithValue("$codeHash", codeHash);
+        return (long)command.ExecuteScalar()! == 1;
+    }
+
+    public static void RemoveBackupCodes(SqliteConnection connection, AccountId id)
+    {
+        RunFor(connection, RemoveBackupCodesSql, id);
+    }
+
+    public static long CountBackupCodes(SqliteConnection connection, AccountId id)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = CountBackupCodesSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        return (long)command.ExecuteScalar()!;
+    }
+
+    public static void SetPassword(SqliteConnection connection, AccountId id, byte[] passwordHash)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = SetPasswordSql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.Parameters.AddWithValue("$passwordHash", passwordHash);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Lists the accounts that wait for approval, the oldest first.</summary>
+    public static List<WaitingAccount> ListWaiting(SqliteConnection connection, int most)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = ListWaitingSql;
+        command.Parameters.AddWithValue("$most", most);
+        using SqliteDataReader reader = command.ExecuteReader();
+        var accounts = new List<WaitingAccount>();
+        while (reader.Read())
+        {
+            accounts.Add(new WaitingAccount(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return accounts;
+    }
+
+    private static void RunFor(SqliteConnection connection, string sql, AccountId id)
+    {
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.Parameters.AddWithValue("$id", id.Value);
+        command.ExecuteNonQuery();
     }
 
     private static bool IsTrue(SqliteConnection connection, string sql, AccountId id)

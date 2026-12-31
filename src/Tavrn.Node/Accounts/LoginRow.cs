@@ -1,0 +1,7 @@
+namespace Tavrn.Node.Accounts;
+
+/// <summary>What is stored to check the password of an account.</summary>
+/// <param name="Id">The account.</param>
+/// <param name="PasswordHash">Never the password itself.</param>
+/// <param name="IsWaiting">Whether a Node Admin still has to approve the account.</param>
+internal sealed record LoginRow(AccountId Id, byte[] PasswordHash, bool IsWaiting);
