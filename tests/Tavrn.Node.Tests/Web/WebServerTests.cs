@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using Tavrn.Testing;
 using Xunit;
 
@@ -104,11 +105,30 @@ public sealed class WebServerTests : IAsyncLifetime
     [Fact]
     public async Task RequestLargerThanTheLimit_IsRefused()
     {
-        using var content = new ByteArrayContent(new byte[100_000]);
+        using var content = new StringContent(new string(' ', 100_000), Encoding.UTF8, "application/json");
 
-        using HttpResponseMessage response = await _browser.PostAsync("/", content, TestEnd);
+        using HttpResponseMessage response = await _browser.PostAsync("/setup/api/check-code", content, TestEnd);
 
-        Assert.NotEqual(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.DoesNotContain("ERROR", TechnicalLogFile.Read(_temporary.Path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task VisitorWhoLeavesInTheMiddleOfARequest_IsNotAnErrorInTheLog()
+    {
+        using (var visitor = new TcpClient())
+        {
+            await visitor.ConnectAsync(IPAddress.Loopback, _browser.BaseAddress!.Port, TestEnd);
+            byte[] beginning = Encoding.ASCII.GetBytes(
+                "POST /setup/api/check-code HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n"
+                + "Content-Length: 100\r\n\r\n{");
+            await visitor.GetStream().WriteAsync(beginning, TestEnd);
+            await Task.Delay(TimeSpan.FromMilliseconds(100), TestEnd);
+        }
+
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestEnd);
+
+        Assert.DoesNotContain("ERROR", TechnicalLogFile.Read(_temporary.Path), StringComparison.Ordinal);
     }
 
     private static async Task<bool> IsClosedByNodeAsync(TcpClient visitor)

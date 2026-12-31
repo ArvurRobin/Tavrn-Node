@@ -17,6 +17,9 @@ internal static partial class NodeLog
     [LoggerMessage(Level = LogLevel.Information, Message = "Started on port {Port} in {DurationMs} ms.")]
     public static partial void NodeStarted(ILogger logger, int port, long durationMs);
 
+    [LoggerMessage(Level = LogLevel.Information, Message = "The Node still has to be set up.")]
+    public static partial void SetupNeeded(ILogger logger);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Port {Port} cannot be used.")]
     public static partial void PortUnavailable(ILogger logger, int port);
 

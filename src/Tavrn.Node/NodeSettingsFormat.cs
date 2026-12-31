@@ -11,6 +11,8 @@ namespace Tavrn.Node;
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     // A misspelled setting is refused instead of silently ignored.
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    // "null" for a list is refused as well.
+    RespectNullableAnnotations = true,
     ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
     WriteIndented = true)]

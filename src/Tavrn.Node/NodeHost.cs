@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
@@ -8,8 +9,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
+using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Settings;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Setup;
 using Tavrn.Node.Web;
@@ -59,14 +62,17 @@ internal static class NodeHost
                 return exitCode;
             }
 
-            // The features that use the keys follow. Until then, this only makes sure that they exist and fit.
             using NodeKeys openKeys = keys;
-            await using WebApplication host = BuildHost(dataFolder, settings, database);
+            await using WebApplication host = BuildHost(dataFolder, settings, database, openKeys);
             return await ServeAsync(host, settings.Port, database.SchemaVersion, startedAt, cancellationToken);
         }
     }
 
-    private static WebApplication BuildHost(DataFolder dataFolder, NodeSettings settings, Database database)
+    private static WebApplication BuildHost(
+        DataFolder dataFolder,
+        NodeSettings settings,
+        Database database,
+        NodeKeys keys)
     {
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         WebApplicationBuilder builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -78,8 +84,15 @@ internal static class NodeHost
 
         // After the lines above, because the Windows one adds a log of its own, which this replaces.
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
+        builder.Services.AddSingleton(dataFolder);
         builder.Services.AddSingleton(database);
-        builder.Services.AddSingleton(new SetupInvitation(dataFolder));
+        builder.Services.AddSingleton(keys);
+        builder.Services.AddSingleton(TimeProvider.System);
+        builder.Services.AddSingleton<PasswordHasher>();
+        builder.Services.AddSingleton<IAccounts, AccountService>();
+        builder.Services.AddSingleton<SetupInvitation>();
+        builder.Services.AddSingleton<NodeSetup>();
+        builder.Services.AddSingleton(new PlainHttpRule(settings.VpnNetworks.Select(IPNetwork.Parse)));
         builder.AddWebServer(settings.Port);
 
         return builder.Build();
@@ -94,6 +107,8 @@ internal static class NodeHost
         CancellationToken cancellationToken)
     {
         ILogger logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(LogCategory);
+        NodeSetup setup = host.Services.GetRequiredService<NodeSetup>();
+        await setup.LoadAsync(cancellationToken);
         host.UseWebServer(logger);
 
         string version = GetVersion();
@@ -105,7 +120,11 @@ internal static class NodeHost
             return ExitCode.Failure;
         }
 
-        host.Services.GetRequiredService<SetupInvitation>().Announce();
+        if (setup.IsOpen)
+        {
+            NodeLog.SetupNeeded(logger);
+            setup.Announce(port);
+        }
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
         NodeLog.NodeStarted(logger, port, startDurationMs);

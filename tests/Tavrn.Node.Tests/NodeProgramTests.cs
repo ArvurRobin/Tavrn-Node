@@ -63,7 +63,7 @@ public sealed class NodeProgramTests : IDisposable
         string page = await browser.GetStringAsync(address, TestEnd);
 
         Assert.Equal("Healthy", health);
-        Assert.Contains("<title>Tavrn Node</title>", page, StringComparison.Ordinal);
+        Assert.Contains("Tavrn Node</title>", page, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class NodeProgramTests : IDisposable
         string log = await node.WaitForLogAsync("NodeStarted", TestEnd);
 
         string code = (await File.ReadAllTextAsync(_temporary.File("setup-code.txt"), TestEnd)).Trim();
-        await node.WaitForOutputAsync($"Its setup code is {code}", TestEnd);
+        await node.WaitForOutputAsync($"enter the setup code {code}", TestEnd);
 
         Assert.Matches("^(.{4}-){3}.{4}$", code);
         Assert.DoesNotContain(code, log, StringComparison.Ordinal);
@@ -94,7 +94,7 @@ public sealed class NodeProgramTests : IDisposable
         using NodeProgram second = NodeProgram.Start(_temporary.Path);
         string log = await second.WaitForLogAsync("INFO NodeStarted", TestEnd, times: 2);
 
-        Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 1.").Length - 1);
+        Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 2.").Length - 1);
     }
 
     [Fact]
