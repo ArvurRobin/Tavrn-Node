@@ -14,14 +14,14 @@ const errorTexts =
   tooManyTries: "There were too many wrong codes. Please try again in {wait}.",
   invalidUsername: "The username needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
   usernameTaken: "This username is already taken.",
-  tooManyUsernames: "You have changed your username too often. Go back to an earlier one, or wait until one of them is "
-    + "no longer reserved.",
+  tooManyUsernames: "You can change your username only once a month.",
   lastNodeAdmin: "You are the only Node Admin, so your account cannot be deleted.",
   invalidPassword: "The password needs 12 to 256 characters.",
   authenticatorExpired: "This took too long. Start again and scan the new code. You can delete the old entry in your "
     + "authenticator app.",
   wrongAuthenticatorCode: "The code of the new entry is wrong or too old. Enter the newest one.",
   invalidEmail: "This is not a valid email address.",
+  emailTaken: "This email address already belongs to another account on this Node.",
   emailNotSent: "The Node could not send an email to this address. Check it, or try again later.",
   wrongEmailCode: "The code from the email is wrong or too old.",
 };
@@ -168,6 +168,13 @@ onSubmit("delete-account", async () =>
   }
 });
 
+function showUsername(state)
+{
+  byId("username").textContent = state.username;
+  byId("next-username-change").hidden = !state.nextUsernameChange;
+  byId("next-username-date").textContent = state.nextUsernameChange ? showDate(state.nextUsernameChange) : "";
+}
+
 function showEmail(state)
 {
   byId("email").textContent = state.email ?? "";
@@ -193,7 +200,7 @@ async function refresh()
     return;
   }
 
-  byId("username").textContent = state.username;
+  showUsername(state);
   byId("node-name").textContent = state.nodeName;
   byId("node-admin").hidden = !state.isNodeAdmin;
   byId("backup-code-count").textContent = state.backupCodeCount;

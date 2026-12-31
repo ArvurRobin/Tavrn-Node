@@ -36,8 +36,10 @@
     <input id="new-username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"
       autocapitalize="none" spellcheck="false" aria-describedby="new-username-hint">
     <p class="hint" id="new-username-hint">3 to 32 characters: A to Z, digits, hyphen and underscore. You log in with the
-      new name from then on. The old one stays reserved for you for 90 days. Your authenticator app keeps showing the
-      old name, but its codes still work.</p>
+      new name from then on. The old one stays reserved for you for 6 months, and you
+      can change your username only once a month. Your authenticator app keeps showing the old name, but its codes
+      still work.</p>
+    <p id="next-username-change" hidden>You can change it again after <strong id="next-username-date"></strong>.</p>
     <button>Change username</button>
   </form>
 </section>
@@ -95,7 +97,8 @@
     <label for="email-code">Code from the email</label>
     <input id="email-code" required maxlength="64" autocomplete="off" autocapitalize="characters" spellcheck="false"
       aria-describedby="email-code-hint">
-    <p class="hint" id="email-code-hint">It works for 30 minutes. Look in your spam folder too.</p>
+    <p class="hint" id="email-code-hint">It works for 30 minutes. Look in your spam folder too. If the
+      address already belongs to another account, the email says so and contains no code.</p>
     <button>Save address</button>
   </form>
 </section>

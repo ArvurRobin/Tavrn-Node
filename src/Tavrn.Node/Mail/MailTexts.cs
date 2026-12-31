@@ -75,6 +75,22 @@ internal static class MailTexts
             """);
     }
 
+    /// <summary>
+    /// Tells the owner of an address why there is no code. Only they may know that there is an account.
+    /// </summary>
+    public static MailMessage AddressTaken(string recipient, string nodeName)
+    {
+        return new MailMessage(recipient, $"Your email address is already in use on {nodeName}", $"""
+            Hello,
+
+            someone wants to use this email address for an account on {nodeName}. Another account there already has it,
+            and each address can belong to only one account.
+
+            If it was you, log in to the other account and delete the address there first, or use another address.
+            If it was not you, you need not do anything. Nothing has changed.
+            """);
+    }
+
     /// <summary>Tells someone in time that an account nobody uses will be deleted.</summary>
     /// <param name="owner">Must have an email address.</param>
     /// <param name="nodeName">The display name of the Node.</param>

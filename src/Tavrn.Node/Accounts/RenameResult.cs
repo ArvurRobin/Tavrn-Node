@@ -11,6 +11,6 @@ internal enum RenameResult
     /// <summary>Someone else has or had the name, or a Node Admin keeps it for someone.</summary>
     UsernameTaken = 1,
 
-    /// <summary>Too many earlier names of this account are still reserved.</summary>
+    /// <summary>The last change was less than a month ago.</summary>
     TooManyChanges = 2,
 }

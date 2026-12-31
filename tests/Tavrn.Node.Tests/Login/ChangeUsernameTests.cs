@@ -60,7 +60,7 @@ public sealed class ChangeUsernameTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task OldName_StaysReservedForNinetyDays()
+    public async Task OldName_StaysReservedForSixMonths()
     {
         await ChangeAsync(_anna!, "clara");
 
@@ -77,6 +77,7 @@ public sealed class ChangeUsernameTests : IAsyncLifetime
     public async Task OldName_CanBeTakenBackByItsOwner()
     {
         await ChangeAsync(_anna!, "clara");
+        _test.Clock.Now += Usernames.ChangePause;
 
         Assert.Equal(LoginError.None, await ChangeAsync(_anna!, "anna"));
 
@@ -103,19 +104,37 @@ public sealed class ChangeUsernameTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Change_VeryOften_IsRefusedUntilAReservationEnds()
+    public async Task Change_TwiceWithinAMonth_IsRefused()
     {
-        foreach (string username in (string[])["name1", "name2", "name3", "name4", "name5"])
+        Assert.Null(await ReadNextChangeAsync());
+        await ChangeAsync(_anna!, "clara");
+        DateTimeOffset changedAt = _test.Clock.Now;
+        Assert.Equal((changedAt + Usernames.ChangePause).ToUnixTimeMilliseconds(), await ReadNextChangeAsync());
+
+        _test.Clock.Now = changedAt + Usernames.ChangePause - TimeSpan.FromHours(1);
+        Assert.Equal(LoginError.TooManyUsernames, await ChangeAsync(_anna!, "dora"));
+        Assert.Equal(LoginError.TooManyUsernames, await ChangeAsync(_anna!, "anna"));
+        Assert.Equal(LoginError.None, await ChangeAsync(_anna!, "Clara"));
+
+        _test.Clock.Now = changedAt + Usernames.ChangePause;
+        Assert.Null(await ReadNextChangeAsync());
+        Assert.Equal(LoginError.None, await ChangeAsync(_anna!, "dora"));
+        Assert.Equal(LoginError.TooManyUsernames, await ChangeAsync(_anna!, "emma"));
+    }
+
+    [Fact]
+    public async Task Change_EveryMonth_KeepsAllNamesOfTheLastSixMonths()
+    {
+        foreach (string username in (string[])["name1", "name2", "name3", "name4", "name5", "name6"])
         {
             Assert.Equal(LoginError.None, await ChangeAsync(_anna!, username));
+            _test.Clock.Now += Usernames.ChangePause;
         }
 
-        Assert.Equal(LoginError.TooManyUsernames, await ChangeAsync(_anna!, "name6"));
-        Assert.Equal(LoginError.None, await ChangeAsync(_anna!, "name2"));
-        Assert.Equal(LoginError.TooManyUsernames, await ChangeAsync(_anna!, "name6"));
-
-        _test.Clock.Now += Usernames.ReservationTime;
-        Assert.Equal(LoginError.None, await ChangeAsync(_anna!, "name6"));
+        // The first name, "anna", was given up just over 6 months ago.
+        Assert.True(await _test.Accounts.IsUsernameFreeAsync("anna", TestEnd));
+        Assert.False(await _test.Accounts.IsUsernameFreeAsync("name1", TestEnd));
+        Assert.False(await _test.Accounts.IsUsernameFreeAsync("name5", TestEnd));
     }
 
     [Fact]
@@ -131,6 +150,11 @@ public sealed class ChangeUsernameTests : IAsyncLifetime
     {
         var request = new ChangeUsernameRequest(username, _test.ShowNextCode());
         return (await _account!.ChangeUsernameAsync(session, request, TestEnd)).Error;
+    }
+
+    private async Task<long?> ReadNextChangeAsync()
+    {
+        return (await _account!.ReadAsync(_anna!, TestEnd)).NextUsernameChange;
     }
 
     private async Task<string> ReadUsernameAsync(Session session)
