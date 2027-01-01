@@ -102,7 +102,7 @@ internal sealed class LiveGateway
             return match == VersionMatch.OtherSideOutdated ? GoodbyeReason.AppOutdated : GoodbyeReason.NodeOutdated;
         }
 
-        long last = _connections.Follow(connection);
+        long last = await _connections.FollowAsync(connection, cancellationToken);
         return await _catchUp.TryRunAsync(connection, hello.SeenEvents, last, cancellationToken)
             ? null
             : GoodbyeReason.SessionEnded;

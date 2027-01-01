@@ -22,6 +22,7 @@ internal sealed class EventFeed : BackgroundService
 
     private readonly Database _database;
     private readonly LiveConnections _connections;
+    private readonly EventMessages _messages;
     private readonly ILogger<EventFeed> _logger;
 
     // Holds one place at most: it does not matter how often something was saved since the last look.
@@ -29,10 +30,15 @@ internal sealed class EventFeed : BackgroundService
 
     private long _lastEventId;
 
-    public EventFeed(Database database, LiveConnections connections, ILogger<EventFeed> logger)
+    public EventFeed(
+        Database database,
+        LiveConnections connections,
+        EventMessages messages,
+        ILogger<EventFeed> logger)
     {
         _database = database;
         _connections = connections;
+        _messages = messages;
         _logger = logger;
     }
 
@@ -91,36 +97,32 @@ internal sealed class EventFeed : BackgroundService
     /// <returns>True if there may be more.</returns>
     private async Task<bool> PassOnAsync(CancellationToken cancellationToken)
     {
-        (List<StoredEvent> events, List<(AccountId Account, byte[] Message)> messages) = await _database.ReadAsync(
-            connection => ReadNext(connection, _lastEventId),
-            cancellationToken);
-        if (events.Count == 0)
+        List<StoredEvent> events;
+        IReadOnlySet<AccountId> audience = await _connections.StartHandOutAsync(cancellationToken);
+        try
         {
-            return false;
+            (events, List<(AccountId Account, byte[] Message)> messages) = await _database.ReadAsync(
+                connection =>
+                {
+                    List<StoredEvent> next = EventLog.ReadNext(connection, _lastEventId, MostAtOnce);
+                    return (next, _messages.Create(connection, next, audience));
+                },
+                cancellationToken);
+            if (events.Count == 0)
+            {
+                return false;
+            }
+
+            _lastEventId = events[^1].Id;
+            _connections.HandOut(messages, _lastEventId);
+        }
+        finally
+        {
+            _connections.EndHandOut();
         }
 
-        _lastEventId = events[^1].Id;
-        _connections.HandOut(messages, _lastEventId);
         await EndLostSessionsAsync(events, cancellationToken);
         return events.Count == MostAtOnce;
-    }
-
-    private static (List<StoredEvent> Events, List<(AccountId Account, byte[] Message)> Messages) ReadNext(
-        SqliteConnection connection,
-        long after)
-    {
-        List<StoredEvent> events = EventLog.ReadNext(connection, after, MostAtOnce);
-        var messages = new List<(AccountId Account, byte[] Message)>(events.Count);
-        foreach (StoredEvent stored in events)
-        {
-            // Created once, however many devices get it.
-            if (EventMessages.Create(connection, stored) is byte[] message)
-            {
-                messages.Add((stored.Account, message));
-            }
-        }
-
-        return (events, messages);
     }
 
     /// <summary>Ends the live connections of devices that were logged out.</summary>
@@ -129,7 +131,7 @@ internal sealed class EventFeed : BackgroundService
         foreach (StoredEvent stored in events)
         {
             LiveConnection[] connections = stored.Kind == EventKind.SessionsChanged
-                ? _connections.List(stored.Account)
+                ? _connections.List(stored.Account!.Value)
                 : [];
             if (connections.Length == 0)
             {

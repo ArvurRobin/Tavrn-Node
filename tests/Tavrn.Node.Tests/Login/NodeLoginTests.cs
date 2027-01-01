@@ -19,7 +19,7 @@ public sealed class NodeLoginTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
-        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), TestEnd);
+        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), serverName: null, TestEnd);
         await _test.Accounts.SignUpAsync(_test.NewAccount("anna"), isWaiting: false, TestEnd);
         _login = new NodeLogin(_test.Database, _test.Passwords, _test.SecondFactor, _test.Sessions, _test.Clock);
     }

@@ -27,6 +27,9 @@ internal enum SetupError
     [JsonStringEnumMemberName("invalidNodeName")]
     InvalidNodeName,
 
+    [JsonStringEnumMemberName("invalidServerName")]
+    InvalidServerName,
+
     [JsonStringEnumMemberName("invalidUsername")]
     InvalidUsername,
 

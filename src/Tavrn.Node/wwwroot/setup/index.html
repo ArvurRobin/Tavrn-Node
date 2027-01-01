@@ -90,7 +90,7 @@ Whoever breaks these rules can lose access to the Node.</textarea>
 
 <form id="step-sign-up" hidden>
   <p class="hint">Step 5 of 6</p>
-  <h2>New accounts</h2>
+  <h2>New accounts and first Server</h2>
   <fieldset>
     <legend>How do people get an account on this Node?</legend>
     <label class="check"><input type="radio" name="sign-up-mode" id="mode-invite-only" value="inviteOnly" checked>
@@ -107,6 +107,12 @@ Whoever breaks these rules can lose access to the Node.</textarea>
   <input id="minimum-age" type="number" required min="1" max="99" value="16" aria-describedby="minimum-age-hint">
   <p class="hint" id="minimum-age-hint">New users confirm that they are old enough. Nobody checks it. This is not legal
     advice.</p>
+  <label for="server-name">Name of your first Server (optional)</label>
+  <input id="server-name" minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="off"
+    autocapitalize="none" spellcheck="false" aria-describedby="server-name-hint">
+  <p class="hint" id="server-name-hint">A Server is a community with its own channels. This one belongs to you, and
+    everyone with an account on the Node can join it. 3 to 32 characters: A to Z, digits, hyphen and underscore. Leave
+    it empty to create Servers later in the app.</p>
   <button>Continue</button>
   <button type="button" class="secondary" data-back="step-legal">Back</button>
 </form>

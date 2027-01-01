@@ -14,7 +14,7 @@ public sealed class AccountAdministrationTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
-        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), TestEnd);
+        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), serverName: null, TestEnd);
         _nodeAdmin = await _test.FindIdAsync("Admin", TestEnd);
     }
 

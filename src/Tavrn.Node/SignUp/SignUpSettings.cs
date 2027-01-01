@@ -8,7 +8,15 @@ namespace Tavrn.Node.SignUp;
 /// Whether a Node Admin approves each account from open sign-up. Invited people never need it.
 /// </param>
 /// <param name="MinimumAge">In years. New users confirm that they are old enough.</param>
-internal sealed record SignUpSettings(SignUpMode Mode, bool NeedsApproval, int MinimumAge)
+/// <param name="AllowsServerInvites">
+/// Whether an invitation to a Server also lets people create an account. If so, the Servers decide together with the
+/// Node Admins who gets in.
+/// </param>
+internal sealed record SignUpSettings(
+    SignUpMode Mode,
+    bool NeedsApproval,
+    int MinimumAge,
+    bool AllowsServerInvites = false)
 {
     private const int LowestAge = 1;
     private const int HighestAge = 99;

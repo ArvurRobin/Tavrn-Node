@@ -31,7 +31,7 @@ public sealed class CatchUpTests : IAsyncLifetime
     {
         AccountId bert = await _test.Accounts.SignUpAsync("Bert", TestEnd);
         long seen = await _test.AddEventAsync(_anna, TestEnd);
-        long first = await _test.AddEventAsync(_anna, TestEnd);
+        long first = await _test.AddEventAsync(_anna, TestEnd, EventKind.SessionsChanged);
         await _test.AddEventAsync(bert, TestEnd);
         long second = await _test.AddEventAsync(_anna, TestEnd);
         long last = await _test.AddEventAsync(bert, TestEnd);
@@ -48,14 +48,26 @@ public sealed class CatchUpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Return_AfterTheSameChangedOften_GetsOnlyTheLastOfThem()
+    {
+        long seen = await _test.AddEventAsync(_anna, TestEnd);
+        await _test.AddEventAsync(_anna, TestEnd);
+        await _test.AddEventAsync(_anna, TestEnd);
+        long last = await _test.AddEventAsync(_anna, TestEnd);
+        await _test.WaitUntilPassedOnAsync(_session, last, TestEnd);
+
+        TestApp app = await _test.ConnectAsync(_session, TestEnd);
+        await app.SayHelloAsync(TestEnd, seen);
+
+        Assert.Equal((ulong)last, (await app.ReceiveAsync(TestEnd)).Event.EventId);
+        Assert.Equal((ulong)last, (await app.ReceiveAsync(TestEnd)).Signal.SignOfLife.LastEventId);
+    }
+
+    [Fact]
     public async Task Return_AfterMoreEventsThanFitIntoOneRead_GetsAll()
     {
         long seen = await _test.AddEventAsync(_anna, TestEnd);
-        long last = 0;
-        for (int i = 0; i < 600; i++)
-        {
-            last = await _test.AddEventAsync(_anna, TestEnd);
-        }
+        long last = await _test.AddDifferentEventsAsync(_anna, 600, TestEnd);
 
         TestApp app = await _test.ConnectAsync(_session, TestEnd);
         await app.SayHelloAsync(TestEnd, seen);
@@ -134,10 +146,13 @@ public sealed class CatchUpTests : IAsyncLifetime
     [Fact]
     public async Task App_ThatKeepsLosingItsConnection_GetsEveryEventInOrderAndOnlyOnce()
     {
-        const int EventCount = 2_000;
+        // The Server on which the events happen begins with an event of its own.
+        const int EventCount = 2_001;
         long before = await _test.AddEventAsync(_anna, TestEnd);
         await _test.WaitUntilPassedOnAsync(_session, before, TestEnd);
-        Task<long> adding = Task.Run(() => AddManyAsync(EventCount), TestEnd);
+        Task<long> adding = Task.Run(
+            () => _test.AddDifferentEventsAsync(_anna, EventCount - 1, TestEnd),
+            TestEnd);
 
         long seen = before;
         int received = 0;
@@ -171,17 +186,6 @@ public sealed class CatchUpTests : IAsyncLifetime
 
         Assert.Equal(await adding, seen);
         Assert.True(connections > 10);
-    }
-
-    private async Task<long> AddManyAsync(int count)
-    {
-        long last = 0;
-        for (int i = 0; i < count; i++)
-        {
-            last = await _test.AddEventAsync(_anna, TestEnd);
-        }
-
-        return last;
     }
 
     private async Task RemoveOldEventsAsync()

@@ -47,6 +47,7 @@ internal sealed class RunningNode : IDisposable
         {
             ["setupCode"] = await File.ReadAllTextAsync(_temporary.File("setup-code.txt"), cancellationToken),
             ["nodeName"] = "Robin's Node",
+            ["serverName"] = "Tavern",
             ["username"] = "Robin",
             ["password"] = Password,
             ["recoveryPassword"] = "another long password",
@@ -76,6 +77,7 @@ internal sealed class RunningNode : IDisposable
         request["password"] = Password;
         request["confirmsAge"] = true;
         request["acceptsRules"] = true;
+        request["acceptsServerRules"] = false;
         request["ticket"] = (string)prepared["ticket"]!;
         request["authenticatorCode"] = ComputeCode(prepared["authenticator"]!);
 

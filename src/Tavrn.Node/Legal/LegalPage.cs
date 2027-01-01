@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 
@@ -37,9 +38,18 @@ internal sealed class LegalPage
 
     /// <param name="information">Must be tidy, see <see cref="LegalInformation.Tidy"/>.</param>
     /// <param name="cancellationToken">Gives up waiting.</param>
-    public async Task SaveAsync(LegalInformation information, CancellationToken cancellationToken)
+    public async Task SaveAsync(
+        LegalInformation information,
+        CancellationToken cancellationToken,
+        Action<SqliteConnection>? alongside = null)
     {
-        await _database.WriteAsync(connection => LegalStore.Write(connection, information), cancellationToken);
+        await _database.WriteAsync(
+            connection =>
+            {
+                alongside?.Invoke(connection);
+                return LegalStore.Write(connection, information);
+            },
+            cancellationToken);
         await LoadAsync(cancellationToken);
     }
 }

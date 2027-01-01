@@ -65,6 +65,10 @@ internal enum LoginError
     [JsonStringEnumMemberName("lastNodeAdmin")]
     LastNodeAdmin,
 
+    /// <summary>The account owns a Server. It has to be handed over or deleted first.</summary>
+    [JsonStringEnumMemberName("ownsServer")]
+    OwnsServer,
+
     [JsonStringEnumMemberName("invalidPassword")]
     InvalidPassword,
 

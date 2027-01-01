@@ -168,8 +168,11 @@ public sealed class LiveGatewayTests : IAsyncLifetime
         withoutActionId.ActionId = ByteString.Empty;
         Assert.Equal(ErrorCode.InvalidRequest, (await app.AskAsync(withoutActionId, TestEnd)).Error);
 
-        Request aboutAServer = CreateRename("Annika", "1");
-        aboutAServer.ServerId = ByteString.CopyFrom(new byte[16]);
+        var aboutAServer = new Request
+        {
+            ServerId = ByteString.CopyFrom(new byte[16]),
+            LoadServer = new LoadServerRequest(),
+        };
         Assert.Equal(ErrorCode.NotFound, (await app.AskAsync(aboutAServer, TestEnd)).Error);
 
         Assert.Equal(ErrorCode.UnknownRequest, (await app.AskAsync(new Request(), TestEnd)).Error);

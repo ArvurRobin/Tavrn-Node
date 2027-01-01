@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Login;
+using Tavrn.Node.Servers;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
 
@@ -13,11 +14,13 @@ namespace Tavrn.Node.Gateway;
 internal sealed class LiveRequests
 {
     private readonly OwnAccount _ownAccount;
+    private readonly ServerRequests _servers;
     private readonly ILogger<LiveRequests> _logger;
 
-    public LiveRequests(OwnAccount ownAccount, ILogger<LiveRequests> logger)
+    public LiveRequests(OwnAccount ownAccount, ServerRequests servers, ILogger<LiveRequests> logger)
     {
         _ownAccount = ownAccount;
+        _servers = servers;
         _logger = logger;
     }
 
@@ -47,16 +50,11 @@ internal sealed class LiveRequests
 
     private async Task<Reply> RunAsync(Session session, Request request, CancellationToken cancellationToken)
     {
-        if (!request.ServerId.IsEmpty)
-        {
-            // This Node cannot host Servers yet, so whatever the app asks about does not exist.
-            return Refuse(ErrorCode.NotFound);
-        }
-
         return request.ContentCase switch
         {
             Request.ContentOneofCase.ChangeUsername => await ChangeUsernameAsync(session, request, cancellationToken),
-            _ => Refuse(ErrorCode.UnknownRequest),
+            _ => await _servers.TryAnswerAsync(session.Account, request, cancellationToken)
+                ?? Refuse(ErrorCode.UnknownRequest),
         };
     }
 

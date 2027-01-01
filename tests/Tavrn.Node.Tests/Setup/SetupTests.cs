@@ -91,6 +91,7 @@ public sealed class SetupTests : IAsyncLifetime
 
     [Theory]
     [InlineData("nodeName", " ", "invalidNodeName")]
+    [InlineData("serverName", "a b", "invalidServerName")]
     [InlineData("username", "a b", "invalidUsername")]
     [InlineData("password", "too short", "invalidPassword")]
     [InlineData("recoveryPassword", "too short", "invalidRecoveryPassword")]
@@ -190,6 +191,7 @@ public sealed class SetupTests : IAsyncLifetime
         {
             ["setupCode"] = _setupCode,
             ["nodeName"] = "Robin's Node",
+            ["serverName"] = "Tavern",
             ["username"] = "Robin",
             ["password"] = "correct horse battery",
             ["recoveryPassword"] = RecoveryPassword,

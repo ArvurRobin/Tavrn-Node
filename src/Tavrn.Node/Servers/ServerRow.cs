@@ -1,0 +1,35 @@
+using Tavrn.Node.Accounts;
+using Tavrn.Protocol;
+using Tavrn.Protocol.Messages;
+
+namespace Tavrn.Node.Servers;
+
+/// <summary>
+/// What the database knows about a Server itself. Only its rules are missing, because they can be long.
+/// </summary>
+/// <param name="Number">Names it inside the Node.</param>
+/// <param name="Id">Names it for apps.</param>
+/// <param name="Name">Part of its address.</param>
+/// <param name="DisplayName">What people see.</param>
+/// <param name="JoinMode">How people get in.</param>
+/// <param name="IsListed">Whether everyone on the Node can find it.</param>
+/// <param name="Owner">Whom it belongs to.</param>
+/// <param name="SuspensionReason">Why a Node Admin has closed it, or nothing if it is open.</param>
+/// <param name="DeletedAt">In milliseconds since 1970, UTC, or nothing if it is not deleted.</param>
+/// <param name="IsDeletedByNodeAdmin">Whether only a Node Admin can restore it.</param>
+internal sealed record ServerRow(
+    ServerNumber Number,
+    ServerId Id,
+    string Name,
+    string DisplayName,
+    JoinMode JoinMode,
+    bool IsListed,
+    AccountId Owner,
+    string? SuspensionReason,
+    long? DeletedAt,
+    bool IsDeletedByNodeAdmin)
+{
+    public bool IsSuspended => SuspensionReason is not null;
+
+    public bool IsDeleted => DeletedAt is not null;
+}

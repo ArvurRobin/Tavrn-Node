@@ -3,8 +3,10 @@ using OtpNet;
 using Tavrn.Hosting.Security;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Legal;
+using Tavrn.Node.Servers;
 using Tavrn.Node.SignUp;
 using Tavrn.Node.Tests.Accounts;
+using Tavrn.Protocol.Messages;
 using Xunit;
 
 namespace Tavrn.Node.Tests.SignUp;
@@ -26,7 +28,7 @@ public sealed class NodeSignUpTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
-        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), TestEnd);
+        await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Admin"), serverName: null, TestEnd);
         _legalPage = new LegalPage(_test.Database);
         _policy = new SignUpPolicy(_test.Database);
         var ticket = new AuthenticatorTicket(_test.Keys, _test.Clock);
@@ -49,7 +51,9 @@ public sealed class NodeSignUpTests : IAsyncLifetime
         await _policy!.SaveAsync(new SignUpSettings(SignUpMode.Open, needsApproval, MinimumAge: 14), TestEnd);
 
         (_, SignUpState? state) = await _signUp!.StartAsync(new StartSignUpRequest(""), isEncrypted: true, TestEnd);
-        Assert.Equal(new SignUpState("Tavrn Node", null, 14, HasRules: true, needsApproval, IsEncrypted: true), state);
+        Assert.Equal(
+            new SignUpState("Tavrn Node", null, 14, HasRules: true, needsApproval, Server: null, IsEncrypted: true),
+            state);
 
         (SignUpError error, CompletedSignUp? completed) = await CompleteAsync(await FillInAsync("anna"));
 
@@ -220,9 +224,11 @@ public sealed class NodeSignUpTests : IAsyncLifetime
         Assert.Equal(chosen, restarted.Current);
     }
 
-    private Task ChooseAsync(SignUpMode mode)
+    private Task ChooseAsync(SignUpMode mode, bool allowsServerInvites = false)
     {
-        return _policy!.SaveAsync(new SignUpSettings(mode, NeedsApproval: false, MinimumAge: 16), TestEnd);
+        return _policy!.SaveAsync(
+            new SignUpSettings(mode, NeedsApproval: false, MinimumAge: 16, allowsServerInvites),
+            TestEnd);
     }
 
     private async Task<string> InviteAsync(string? username)
@@ -231,6 +237,74 @@ public sealed class NodeSignUpTests : IAsyncLifetime
         (_, OneTimeCode? code) =
             await _test.Administration.CreateInviteAsync(nodeAdmin, username, email: null, TestEnd);
         return code!.Reveal();
+    }
+
+    [Theory]
+    [InlineData(SignUpMode.InviteOnly, false, SignUpError.InvalidInvite)]
+    [InlineData(SignUpMode.InviteOnly, true, SignUpError.None)]
+    [InlineData(SignUpMode.AdminCreated, true, SignUpError.InvalidInvite)]
+    [InlineData(SignUpMode.Open, false, SignUpError.None)]
+    [InlineData(SignUpMode.Open, true, SignUpError.None)]
+    public async Task InvitationToAServer_OnlyCreatesAccountsIfTheNodeAdminAllowsIt(
+        object mode,
+        bool isAllowed,
+        object expected)
+    {
+        string code = await InviteToServerAsync(rules: "");
+        await ChooseAsync((SignUpMode)mode, isAllowed);
+
+        (SignUpError error, SignUpState? state) =
+            await _signUp!.StartAsync(new StartSignUpRequest(code), isEncrypted: true, TestEnd);
+
+        Assert.Equal(expected, error);
+        if (error == SignUpError.None)
+        {
+            // With open sign-up, the person gets an account anyway, and uses the invitation in the app.
+            Assert.Equal(new InvitingServer("Tavern", "", IsJoined: isAllowed), state!.Server);
+        }
+    }
+
+    [Fact]
+    public async Task InvitationToAServer_LeadsToAnAccountThatHasJoined()
+    {
+        string code = await InviteToServerAsync(rules: "Be kind.");
+        await ChooseAsync(SignUpMode.InviteOnly, allowsServerInvites: true);
+        CompleteSignUpRequest request = await FillInAsync("anna", code);
+
+        Assert.Equal(SignUpError.RulesNotAccepted, await FailAsync(request));
+        (SignUpError error, CompletedSignUp? completed) =
+            await CompleteAsync(request with { AcceptsServerRules = true });
+
+        Assert.Equal((SignUpError.None, false), (error, completed!.IsWaiting));
+        Assert.Equal(1L, await _test.ReadAsync(
+            "SELECT COUNT(*) FROM server_members JOIN accounts USING (account_id) WHERE username = 'anna'",
+            TestEnd));
+
+        // It was for one person.
+        await AssertAccessRefusedAsync(code, SignUpError.InvalidInvite);
+    }
+
+    private async Task<string> InviteToServerAsync(string rules)
+    {
+        AccountId admin = await _test.FindIdAsync("Admin", TestEnd);
+        ServerNumber server = await _test.CreateServerAsync(admin, "Tavern", TestEnd);
+        await _test.RunAsync($"UPDATE servers SET rules = '{rules}'", TestEnd);
+        var code = OneTimeCode.Create();
+        var invite = new Invite
+        {
+            InviteId = 1,
+            CreatedBy = (ulong)admin.Value,
+            ExpiresAtMs = (ulong)_test.Clock.Now.AddDays(1).ToUnixTimeMilliseconds(),
+            UsesLeft = 1,
+        };
+        await _test.Database.WriteAsync(
+            connection =>
+            {
+                JoinStore.AddInvite(connection, server, invite, code.Hash());
+                return true;
+            },
+            TestEnd);
+        return code.Reveal();
     }
 
     private Task<(SignUpError Error, PreparedSignUp? Prepared)> PrepareAsync(string username, string inviteCode = "")
@@ -250,6 +324,7 @@ public sealed class NodeSignUpTests : IAsyncLifetime
             TestAccounts.Password,
             ConfirmsAge: true,
             AcceptsRules: true,
+            AcceptsServerRules: false,
             prepared.Ticket,
             app.ComputeTotp(_test.Clock.Now.UtcDateTime));
     }
@@ -272,7 +347,14 @@ public sealed class NodeSignUpTests : IAsyncLifetime
             await _signUp!.StartAsync(new StartSignUpRequest(inviteCode), isEncrypted: true, TestEnd);
         (SignUpError prepare, _) = await PrepareAsync("anna", inviteCode);
         SignUpError complete = await FailAsync(new CompleteSignUpRequest(
-            inviteCode, "anna", TestAccounts.Password, ConfirmsAge: true, AcceptsRules: true, [], "000000"));
+            inviteCode,
+            "anna",
+            TestAccounts.Password,
+            ConfirmsAge: true,
+            AcceptsRules: true,
+            AcceptsServerRules: false,
+            [],
+            "000000"));
 
         Assert.Equal([expected, expected, expected], [start, prepare, complete]);
     }

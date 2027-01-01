@@ -1,0 +1,254 @@
+using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
+using Tavrn.Node.Servers.Access;
+using Tavrn.Protocol.Messages;
+
+namespace Tavrn.Node.Servers;
+
+/// <summary>SQL for channels, their rules, and categories.</summary>
+internal static class ChannelStore
+{
+    // Channels without a category come first.
+    private const string ListSql = """
+        SELECT channel_id, channels.kind, channels.name, topic, COALESCE(channels.category_id, 0) FROM channels
+        LEFT JOIN categories ON categories.server_number = channels.server_number
+            AND categories.category_id = channels.category_id
+        WHERE channels.server_number = $server
+        ORDER BY COALESCE(categories.position, -1), channels.position
+        """;
+
+    private const string FindSql = """
+        SELECT channel_id, kind, name, topic, COALESCE(category_id, 0) FROM channels
+        WHERE server_number = $server AND channel_id = $channel
+        """;
+
+    private const string AddSql = """
+        INSERT INTO channels (server_number, channel_id, kind, name, topic, category_id, position)
+        VALUES ($server, $channel, $kind, $name, $topic, $category, 0)
+        """;
+
+    private const string ChangeSql = """
+        UPDATE channels SET name = $name, topic = $topic, category_id = $category
+        WHERE server_number = $server AND channel_id = $channel
+        """;
+
+    private const string RemoveSql = "DELETE FROM channels WHERE server_number = $server AND channel_id = $channel";
+
+    private const string ListIdsInCategorySql = """
+        SELECT channel_id FROM channels WHERE server_number = $server AND category_id IS $category ORDER BY position
+        """;
+
+    private const string SetPositionSql = """
+        UPDATE channels SET position = $position WHERE server_number = $server AND channel_id = $channel
+        """;
+
+    private const string ListCategoriesSql = """
+        SELECT category_id, name FROM categories WHERE server_number = $server ORDER BY position
+        """;
+
+    private const string AddCategorySql = """
+        INSERT INTO categories (server_number, category_id, name, position)
+        VALUES ($server, $category, $name, $position)
+        """;
+
+    private const string RenameCategorySql = """
+        UPDATE categories SET name = $name WHERE server_number = $server AND category_id = $category
+        """;
+
+    private const string SetCategoryPositionSql = """
+        UPDATE categories SET position = $position WHERE server_number = $server AND category_id = $category
+        """;
+
+    private const string RemoveCategorySql = """
+        UPDATE channels SET category_id = NULL WHERE server_number = $server AND category_id = $category;
+        DELETE FROM categories WHERE server_number = $server AND category_id = $category;
+        """;
+
+    private const string RemoveRuleSql = """
+        DELETE FROM channel_levels
+        WHERE server_number = $server AND channel_id = $channel AND target_kind = $kind AND target_id = $target
+        """;
+
+    private const string AddRuleLevelSql = """
+        INSERT INTO channel_levels (server_number, channel_id, target_kind, target_id, permission, level)
+        VALUES ($server, $channel, $kind, $target, $permission, $level)
+        """;
+
+    private const string ListRuleTargetsSql = """
+        SELECT DISTINCT target_kind, target_id FROM channel_levels
+        WHERE server_number = $server AND channel_id = $channel
+        """;
+
+    /// <summary>Lists the channels in the order in which apps show them, without levels.</summary>
+    public static List<Channel> List(SqliteConnection connection, ServerNumber server)
+    {
+        return connection.ReadAll(ListSql, ReadChannel, ("$server", server.Value));
+    }
+
+    public static Channel? Find(SqliteConnection connection, ServerNumber server, long channel)
+    {
+        return connection.ReadFirst(FindSql, ReadChannel, ("$server", server.Value), ("$channel", channel));
+    }
+
+    /// <param name="connection">The connection of the change.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="channel">The new channel with its ID. A category of 0 means none.</param>
+    public static void Add(SqliteConnection connection, ServerNumber server, Channel channel)
+    {
+        connection.Run(
+            AddSql,
+            ("$server", server.Value),
+            ("$channel", (long)channel.ChannelId),
+            ("$kind", (long)channel.Kind),
+            ("$name", channel.Name),
+            ("$topic", channel.Topic),
+            ("$category", ToKey(channel.CategoryId)));
+    }
+
+    /// <summary>Changes the name, the topic and the category.</summary>
+    public static void Change(SqliteConnection connection, ServerNumber server, Channel channel)
+    {
+        connection.Run(
+            ChangeSql,
+            ("$server", server.Value),
+            ("$channel", (long)channel.ChannelId),
+            ("$name", channel.Name),
+            ("$topic", channel.Topic),
+            ("$category", ToKey(channel.CategoryId)));
+    }
+
+    public static void Remove(SqliteConnection connection, ServerNumber server, long channel)
+    {
+        connection.Run(RemoveSql, ("$server", server.Value), ("$channel", channel));
+    }
+
+    /// <summary>Lists the channels of a category in their order. The category 0 stands for those without one.</summary>
+    public static List<long> ListIdsInCategory(SqliteConnection connection, ServerNumber server, ulong category)
+    {
+        return connection.ReadAll(
+            ListIdsInCategorySql,
+            reader => reader.GetInt64(0),
+            ("$server", server.Value),
+            ("$category", ToKey(category)));
+    }
+
+    public static void SetOrder(SqliteConnection connection, ServerNumber server, List<long> channels)
+    {
+        foreach ((int position, long channel) in channels.Index())
+        {
+            connection.Run(
+                SetPositionSql,
+                ("$server", server.Value),
+                ("$channel", channel),
+                ("$position", position));
+        }
+    }
+
+    /// <summary>Lists the categories in their order.</summary>
+    public static List<Category> ListCategories(SqliteConnection connection, ServerNumber server)
+    {
+        return connection.ReadAll(ListCategoriesSql, ReadCategory, ("$server", server.Value));
+    }
+
+    public static void AddCategory(
+        SqliteConnection connection,
+        ServerNumber server,
+        long category,
+        string name,
+        int position)
+    {
+        connection.Run(
+            AddCategorySql,
+            ("$server", server.Value),
+            ("$category", category),
+            ("$name", name),
+            ("$position", position));
+    }
+
+    public static void RenameCategory(SqliteConnection connection, ServerNumber server, long category, string name)
+    {
+        connection.Run(RenameCategorySql, ("$server", server.Value), ("$category", category), ("$name", name));
+    }
+
+    public static void SetCategoryOrder(SqliteConnection connection, ServerNumber server, List<long> categories)
+    {
+        foreach ((int position, long category) in categories.Index())
+        {
+            connection.Run(
+                SetCategoryPositionSql,
+                ("$server", server.Value),
+                ("$category", category),
+                ("$position", position));
+        }
+    }
+
+    /// <summary>Deletes a category. Its channels stay without one.</summary>
+    public static void RemoveCategory(SqliteConnection connection, ServerNumber server, long category)
+    {
+        connection.Run(RemoveCategorySql, ("$server", server.Value), ("$category", category));
+    }
+
+    /// <summary>Replaces the rule of a channel for a role, a group or an account.</summary>
+    /// <param name="connection">The connection of the change.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="channel">Which channel.</param>
+    /// <param name="target">For whom.</param>
+    /// <param name="levels">Permissions that follow the Server have <see cref="Levels.NotSet"/>.</param>
+    public static void SetRule(
+        SqliteConnection connection,
+        ServerNumber server,
+        long channel,
+        RuleTarget target,
+        byte[] levels)
+    {
+        connection.Run(
+            RemoveRuleSql,
+            ("$server", server.Value),
+            ("$channel", channel),
+            ("$kind", (long)target.Kind),
+            ("$target", target.Id));
+        foreach ((int permission, byte level) in levels.Index().Skip(1).Where(entry => entry.Item != Levels.NotSet))
+        {
+            connection.Run(
+                AddRuleLevelSql,
+                ("$server", server.Value),
+                ("$channel", channel),
+                ("$kind", (long)target.Kind),
+                ("$target", target.Id),
+                ("$permission", permission),
+                ("$level", (long)level));
+        }
+    }
+
+    /// <summary>Lists for whom a channel has rules.</summary>
+    public static List<RuleTarget> ListRuleTargets(SqliteConnection connection, ServerNumber server, long channel)
+    {
+        return connection.ReadAll(
+            ListRuleTargetsSql,
+            reader => new RuleTarget((RuleTargetKind)reader.GetInt64(0), reader.GetInt64(1)),
+            ("$server", server.Value),
+            ("$channel", channel));
+    }
+
+    private static long? ToKey(ulong category)
+    {
+        return category == 0 ? null : (long)category;
+    }
+
+    private static Channel ReadChannel(SqliteDataReader reader)
+    {
+        return new Channel
+        {
+            ChannelId = (ulong)reader.GetInt64(0),
+            Kind = (ChannelKind)reader.GetInt64(1),
+            Name = reader.GetString(2),
+            Topic = reader.GetString(3),
+            CategoryId = (ulong)reader.GetInt64(4),
+        };
+    }
+
+    private static Category ReadCategory(SqliteDataReader reader)
+    {
+        return new Category { CategoryId = (ulong)reader.GetInt64(0), Name = reader.GetString(1) };
+    }
+}

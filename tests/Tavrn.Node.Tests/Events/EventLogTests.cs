@@ -81,7 +81,6 @@ public sealed class EventLogTests : IAsyncLifetime
 
     [Theory]
     [InlineData("ReadNextSql", "SEARCH event_log USING INTEGER PRIMARY KEY (rowid>?)")]
-    [InlineData("ReadMissedSql", "SEARCH event_log USING INDEX event_log_by_account")]
     [InlineData("RemoveOldSql", "SEARCH event_log USING INTEGER PRIMARY KEY (rowid<?)")]
     [InlineData("ReadOldestSql", "SEARCH event_log")]
     public async Task Queries_UseAnIndex(string name, string expected)
@@ -91,6 +90,16 @@ public sealed class EventLogTests : IAsyncLifetime
         string plan = await _test.ExplainAsync((string)sql.GetValue(null)!, TestEnd);
 
         Assert.StartsWith(expected, plan, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadMissed_UsesAnIndexForEachOfItsParts()
+    {
+        string plan = await _test.ExplainAsync(EventLog.ReadMissedSql, TestEnd);
+
+        Assert.Contains("SEARCH event_log USING INDEX event_log_by_account", plan, StringComparison.Ordinal);
+        Assert.Contains("SEARCH event_log USING INDEX event_log_by_server", plan, StringComparison.Ordinal);
+        Assert.DoesNotContain("SCAN", plan, StringComparison.Ordinal);
     }
 
     private async Task<long?> FindAsync(ActionId action)

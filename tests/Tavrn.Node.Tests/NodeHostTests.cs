@@ -33,7 +33,10 @@ public sealed class NodeHostTests : IDisposable
         string log = TechnicalLogFile.Read(_temporary.Path);
         Assert.Equal(ExitCode.Success, exitCode);
         Assert.Contains("INFO NodeStarting Starting version 0.1.0", started, StringComparison.Ordinal);
-        Assert.Contains("INFO DatabaseOpened Database is open at schema version 8.", started, StringComparison.Ordinal);
+        Assert.Contains(
+            "INFO DatabaseOpened Database is open at schema version 13.",
+            started,
+            StringComparison.Ordinal);
         Assert.EndsWith("INFO NodeStopped Stopped.", log.TrimEnd(), StringComparison.Ordinal);
         Assert.True(File.Exists(DatabaseFile));
         Assert.False(File.Exists(DatabaseFile + "-wal"), "A clean stop leaves only the database file.");

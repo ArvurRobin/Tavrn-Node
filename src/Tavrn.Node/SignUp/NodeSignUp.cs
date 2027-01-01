@@ -4,6 +4,7 @@ using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Storage;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.SignUp;
 
@@ -69,6 +70,7 @@ internal sealed class NodeSignUp
             settings.MinimumAge,
             HasRules(),
             NeedsApproval(access, settings),
+            access.Server,
             isEncrypted);
         return (SignUpError.None, state);
     }
@@ -85,7 +87,7 @@ internal sealed class NodeSignUp
             return (access.Error, null);
         }
 
-        if (access.Invite is null && !_preparationLimit.TryCount(address))
+        if (!access.IsInvited && !_preparationLimit.TryCount(address))
         {
             return (SignUpError.TooManyTries, null);
         }
@@ -121,7 +123,7 @@ internal sealed class NodeSignUp
         }
 
         string username = access.Invite?.Username ?? request.Username;
-        SignUpError error = CheckEntries(request, username);
+        SignUpError error = CheckEntries(request, access, username);
         if (error != SignUpError.None)
         {
             return (error, null);
@@ -140,7 +142,7 @@ internal sealed class NodeSignUp
             }
 
             // Counted last, so that typing mistakes cost nothing, but before the password, whose protection is slow.
-            if (access.Invite is null && !_accountLimit.TryCount(address))
+            if (!access.IsInvited && !_accountLimit.TryCount(address))
             {
                 return (SignUpError.TooManyTries, null);
             }
@@ -152,7 +154,7 @@ internal sealed class NodeSignUp
 
     private static bool NeedsApproval(SignUpAccess access, SignUpSettings settings)
     {
-        return access.Invite is null && settings.NeedsApproval;
+        return !access.IsInvited && settings.NeedsApproval;
     }
 
     private static SignUpError ToError(SignUpResult result)
@@ -171,9 +173,13 @@ internal sealed class NodeSignUp
         CancellationToken cancellationToken)
     {
         bool isWaiting = NeedsApproval(access, _policy.Current);
-        SignUpResult result = access.Code is null
-            ? await _accounts.SignUpAsync(account, isWaiting, cancellationToken)
-            : await _accounts.SignUpWithInviteAsync(account, access.Code, cancellationToken);
+        SignUpResult result = access switch
+        {
+            { Invite: not null } => await _accounts.SignUpWithInviteAsync(account, access.Code!, cancellationToken),
+            { IsInvited: true } =>
+                await _accounts.SignUpWithServerInviteAsync(account, access.Code!, cancellationToken),
+            _ => await _accounts.SignUpAsync(account, isWaiting, cancellationToken),
+        };
 
         return result == SignUpResult.Created
             ? (SignUpError.None, new CompletedSignUp(BackupCodes.Reveal(account.BackupCodes), isWaiting))
@@ -183,9 +189,9 @@ internal sealed class NodeSignUp
     private async Task<SignUpAccess> CheckAccessAsync(string inviteCode, CancellationToken cancellationToken)
     {
         SignUpSettings settings = _policy.Current;
+        bool isOpen = settings.Mode == SignUpMode.Open && settings.FitsTo(_legalPage.Information);
         if (inviteCode == "")
         {
-            bool isOpen = settings.Mode == SignUpMode.Open && settings.FitsTo(_legalPage.Information);
             return new SignUpAccess(isOpen ? SignUpError.None : SignUpError.InviteNeeded);
         }
 
@@ -195,16 +201,38 @@ internal sealed class NodeSignUp
         }
 
         NodeInvite? invite = await _accounts.FindInviteAsync(code, cancellationToken);
+        if (invite is null)
+        {
+            return await CheckServerInviteAsync(code, settings, isOpen, cancellationToken);
+        }
 
         // Invitations without a username may be left from the time before the Node Admin changed the mode.
-        bool isValid = invite is not null
-            && (invite.Username is not null || settings.Mode != SignUpMode.AdminCreated);
+        bool isValid = invite.Username is not null || settings.Mode != SignUpMode.AdminCreated;
         return isValid
             ? new SignUpAccess(SignUpError.None, code, invite)
             : new SignUpAccess(SignUpError.InvalidInvite);
     }
 
-    private SignUpError CheckEntries(CompleteSignUpRequest request, string username)
+    /// <summary>Invitations to a Server have a code of the same form.</summary>
+    private async Task<SignUpAccess> CheckServerInviteAsync(
+        OneTimeCode code,
+        SignUpSettings settings,
+        bool isOpen,
+        CancellationToken cancellationToken)
+    {
+        bool createsAccount = settings.AllowsServerInvites && settings.Mode != SignUpMode.AdminCreated;
+        ServerPreview? server = createsAccount || isOpen
+            ? await _accounts.FindServerInviteAsync(code, cancellationToken)
+            : null;
+        return server is null
+            ? new SignUpAccess(SignUpError.InvalidInvite)
+            : new SignUpAccess(
+                SignUpError.None,
+                code,
+                Server: new InvitingServer(server.Server.Server.DisplayName, server.Rules, createsAccount));
+    }
+
+    private SignUpError CheckEntries(CompleteSignUpRequest request, SignUpAccess access, string username)
     {
         if (!Username.IsAllowed(username))
         {
@@ -221,7 +249,10 @@ internal sealed class NodeSignUp
             return SignUpError.AgeNotConfirmed;
         }
 
-        return HasRules() && !request.AcceptsRules ? SignUpError.RulesNotAccepted : SignUpError.None;
+        bool mustAcceptServerRules = access.Server is { IsJoined: true, Rules: not "" };
+        bool hasAccepted = (request.AcceptsRules || !HasRules())
+            && (request.AcceptsServerRules || !mustAcceptServerRules);
+        return hasAccepted ? SignUpError.None : SignUpError.RulesNotAccepted;
     }
 
     private bool HasRules()

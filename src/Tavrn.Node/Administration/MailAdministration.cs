@@ -1,5 +1,8 @@
+using Microsoft.Data.Sqlite;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.ActionLogs;
 using Tavrn.Node.Mail;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Administration;
 
@@ -10,11 +13,13 @@ internal sealed class MailAdministration
 
     private readonly NodeMail _mail;
     private readonly SecondFactor _secondFactor;
+    private readonly TimeProvider _time;
 
-    public MailAdministration(NodeMail mail, SecondFactor secondFactor)
+    public MailAdministration(NodeMail mail, SecondFactor secondFactor, TimeProvider time)
     {
         _mail = mail;
         _secondFactor = secondFactor;
+        _time = time;
     }
 
     public async Task<AdministrationProblem> SaveAsync(
@@ -37,7 +42,11 @@ internal sealed class MailAdministration
         Confirmation confirmation = await _secondFactor.ConfirmAsync(
             nodeAdmin.Account,
             request.Code,
-            connection => _mail.Write(connection, settings, keepsPassword ? null : request.Password),
+            connection =>
+            {
+                _mail.Write(connection, settings, keepsPassword ? null : request.Password);
+                Log(connection, nodeAdmin.Account);
+            },
             cancellationToken);
         await _mail.LoadAsync(cancellationToken);
         return AdministrationProblem.From(confirmation);
@@ -59,8 +68,14 @@ internal sealed class MailAdministration
     }
 
     /// <summary>Forgets the mail server and its password.</summary>
-    public async Task RemoveAsync(CancellationToken cancellationToken)
+    public async Task RemoveAsync(AccountId nodeAdmin, CancellationToken cancellationToken)
     {
-        await _mail.RemoveAsync(cancellationToken);
+        await _mail.RemoveAsync(cancellationToken, connection => Log(connection, nodeAdmin));
+    }
+
+    private void Log(SqliteConnection connection, AccountId nodeAdmin)
+    {
+        var entry = new ActionEntry(LoggedAction.NodeSettingsChanged, nodeAdmin, Subject: "mail server");
+        connection.LogForNode(entry, _time);
     }
 }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using Microsoft.AspNetCore.Connections;
+using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Storage;
@@ -43,11 +44,18 @@ internal sealed class ConnectionRule
 
     /// <param name="mostPerAddress">Must be allowed, see <see cref="IsAllowed"/>.</param>
     /// <param name="cancellationToken">Gives up waiting.</param>
-    public async Task SaveAsync(int mostPerAddress, CancellationToken cancellationToken)
+    public async Task SaveAsync(
+        int mostPerAddress,
+        CancellationToken cancellationToken,
+        Action<SqliteConnection>? alongside = null)
     {
         string value = mostPerAddress.ToString(CultureInfo.InvariantCulture);
         await _database.WriteAsync(
-            connection => NodeSettingsTable.Write(connection, NodeSettingsTable.ConnectionsPerAddress, value),
+            connection =>
+            {
+                alongside?.Invoke(connection);
+                return NodeSettingsTable.Write(connection, NodeSettingsTable.ConnectionsPerAddress, value);
+            },
             cancellationToken);
         _limit.MostPerAddress = mostPerAddress;
     }

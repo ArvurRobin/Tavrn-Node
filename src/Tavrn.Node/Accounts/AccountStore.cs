@@ -43,6 +43,10 @@ internal static class AccountStore
         """;
 
     private const string HasUsernameSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE username = $username)";
+    private const string FindByUsernameSql = """
+        SELECT account_id FROM accounts WHERE username = $username AND is_waiting = 0 AND deleted_at IS NULL
+        """;
+
     private const string ReadUsernameSql = "SELECT username FROM accounts WHERE account_id = $id";
 
     private const string FindIdentitySql = """
@@ -110,6 +114,12 @@ internal static class AccountStore
     public static bool HasUsername(SqliteConnection connection, string username)
     {
         return connection.ReadAnswer(HasUsernameSql, ("$username", username));
+    }
+
+    /// <summary>Returns the account with this name, unless it waits for approval or is deleted.</summary>
+    public static AccountId? FindByUsername(SqliteConnection connection, string username)
+    {
+        return connection.ReadValue(FindByUsernameSql, ("$username", username)) is long id ? new AccountId(id) : null;
     }
 
     /// <param name="connection">Any connection.</param>

@@ -1,6 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.ActionLogs;
+using Tavrn.Node.Servers;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Accounts;
 
@@ -15,8 +18,6 @@ internal sealed class AccountCare
 
     // A page of the list. Whoever looks for someone else types more of the name.
     private const int MostListed = 50;
-
-    private const int LongestReason = 500;
 
     private readonly Database _database;
     private readonly SecondFactor _secondFactor;
@@ -59,8 +60,8 @@ internal sealed class AccountCare
         string reason,
         CancellationToken cancellationToken)
     {
-        string tidyReason = reason.ReplaceLineEndings("\n").Trim();
-        if (!IsAllowedReason(tidyReason))
+        string? tidyReason = EnteredText.TidyReason(reason);
+        if (tidyReason is null)
         {
             return AccountActionError.InvalidReason;
         }
@@ -71,7 +72,8 @@ internal sealed class AccountCare
         }
 
         return await _database.WriteForNodeAdminAsync(
-            nodeAdmin,
+            new ActionEntry(LoggedAction.AccountSuspended, nodeAdmin, Account: account, Reason: tidyReason),
+            _time,
             connection =>
             {
                 if (!AccountCareStore.Suspend(connection, account, tidyReason, GetNow()))
@@ -92,7 +94,8 @@ internal sealed class AccountCare
         CancellationToken cancellationToken)
     {
         return _database.WriteForNodeAdminAsync(
-            nodeAdmin,
+            new ActionEntry(LoggedAction.AccountSuspensionLifted, nodeAdmin, Account: account),
+            _time,
             connection => AccountCareStore.LiftSuspension(connection, account),
             cancellationToken);
     }
@@ -104,8 +107,9 @@ internal sealed class AccountCare
         CancellationToken cancellationToken)
     {
         return _database.WriteForNodeAdminAsync(
-            nodeAdmin,
-            connection => AccountDeletionStore.Restore(connection, account, GetNow()),
+            new ActionEntry(LoggedAction.AccountRestored, nodeAdmin, Account: account),
+            _time,
+            connection => AccountArchive.TryRestore(connection, account, _time.GetUtcNow()),
             cancellationToken);
     }
 
@@ -142,12 +146,6 @@ internal sealed class AccountCare
             : result;
     }
 
-    private static bool IsAllowedReason(string reason)
-    {
-        return reason.Length is > 0 and <= LongestReason
-            && !reason.Any(letter => char.IsControl(letter) && letter != '\n');
-    }
-
     private ResetResult Reset(SqliteConnection connection, AccountId nodeAdmin, AccountId account)
     {
         if (!AccountStore.IsNodeAdmin(connection, nodeAdmin))
@@ -164,6 +162,7 @@ internal sealed class AccountCare
         var code = OneTimeCode.Create();
         long expiresAt = (_time.GetUtcNow() + ResetLifetime).ToUnixTimeMilliseconds();
         AccountCareStore.ResetLogin(connection, account, code.Hash(), expiresAt);
+        connection.LogForNode(new ActionEntry(LoggedAction.AccountLoginReset, nodeAdmin, Account: account), _time);
         return new ResetResult(AccountActionError.None, Code: code, Owner: owner);
     }
 

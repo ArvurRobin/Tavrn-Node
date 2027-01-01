@@ -6,6 +6,7 @@ namespace Tavrn.Node.SignUp;
 /// <param name="MinimumAge">In years.</param>
 /// <param name="HasRules">Whether the Node has rules that must be accepted.</param>
 /// <param name="NeedsApproval">Whether a Node Admin has to approve the account.</param>
+/// <param name="Server">The Server to which the person was invited, if any.</param>
 /// <param name="IsEncrypted">False shows a notice that others in the same network could read along.</param>
 internal sealed record SignUpState(
     string NodeName,
@@ -13,4 +14,5 @@ internal sealed record SignUpState(
     int MinimumAge,
     bool HasRules,
     bool NeedsApproval,
+    InvitingServer? Server,
     bool IsEncrypted);

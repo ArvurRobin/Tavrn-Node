@@ -8,8 +8,9 @@ and voice chat. It works on its own and can optionally join a Network through a
 **Status:** early. A Node can be started and set up in the browser, which creates its first Node Admin. People can
 create accounts, log in with a second factor, manage their account and delete it. Node Admins manage the Node in the
 browser, where they can also suspend an account, reset a lost login or restore a deleted account. With a mail server,
-the Node sends invitations and reset links by email. Apps can keep a live connection to the Node, and a small test
-client shows it. There are no Servers or chat features yet.
+the Node sends invitations and reset links by email. People can create Servers, join them and arrange their channels,
+roles and permissions, for now only with a small test client that shows the live connection of apps. There are no
+messages or other chat features yet.
 
 ## Build
 

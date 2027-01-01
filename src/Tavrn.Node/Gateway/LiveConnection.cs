@@ -4,6 +4,7 @@ using Google.Protobuf;
 using Tavrn.Node.Accounts;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
+using Channel = System.Threading.Channels.Channel;
 
 namespace Tavrn.Node.Gateway;
 

@@ -11,6 +11,7 @@ internal static class GatewayEndpoint
     public static void AddGateway(this IServiceCollection services)
     {
         services.AddSingleton<LiveConnections>();
+        services.AddSingleton<EventMessages>();
         services.AddSingleton<EventFeed>();
         services.AddHostedService(provider => provider.GetRequiredService<EventFeed>());
         services.AddHostedService<LiveConnectionCare>();

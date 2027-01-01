@@ -68,9 +68,17 @@ internal sealed class NodeMail
     }
 
     /// <summary>Deletes the settings. The Node sends no emails after that.</summary>
-    public async Task RemoveAsync(CancellationToken cancellationToken)
+    public async Task RemoveAsync(
+        CancellationToken cancellationToken,
+        Action<SqliteConnection>? alongside = null)
     {
-        await _database.WriteAsync(MailSettingsStore.Remove, cancellationToken);
+        await _database.WriteAsync(
+            connection =>
+            {
+                alongside?.Invoke(connection);
+                return MailSettingsStore.Remove(connection);
+            },
+            cancellationToken);
         _settings = null;
     }
 

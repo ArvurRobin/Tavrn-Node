@@ -6,6 +6,7 @@
 <title>Manage this Node</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/steps.js" defer></script>
+<script src="servers.js" defer></script>
 <script src="admin.js" defer></script>
 </head>
 <body>
@@ -83,11 +84,70 @@
     </fieldset>
     <label class="check" id="approval"><input type="checkbox" id="needs-approval">
       <span>I approve each new account before it can be used.</span></label>
+    <label class="check" id="server-invites"><input type="checkbox" id="allows-server-invites">
+      <span>An invitation to a Server also lets people create an account. Then the Servers decide with you who gets
+        in.</span></label>
     <label for="minimum-age">Minimum age in years</label>
     <input id="minimum-age" type="number" required min="1" max="99" aria-describedby="minimum-age-hint">
     <p class="hint" id="minimum-age-hint">New users confirm that they are old enough. Nobody checks it.</p>
     <button>Save</button>
   </form>
+</section>
+
+<section>
+  <h2>Servers</h2>
+  <p>You see that a Server exists and who owns it, but not what happens on it.</p>
+  <form id="search-servers">
+    <label for="server-name">Name begins with</label>
+    <input id="server-name" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <button>Search</button>
+  </form>
+  <p id="no-servers">There is no such Server.</p>
+  <ul class="entries" id="servers"></ul>
+  <p class="hint" id="more-servers" hidden>There are more Servers. Enter more of the name to find them.</p>
+</section>
+
+<section>
+  <h2>New Servers</h2>
+  <form id="server-creation">
+    <fieldset>
+      <legend>Who can create Servers on this Node?</legend>
+      <label class="check"><input type="radio" name="creation-mode" value="nodeAdmins">
+        <span>Only Node Admins.</span></label>
+      <label class="check"><input type="radio" name="creation-mode" value="chosenAccounts">
+        <span>Node Admins, and the accounts that you choose below.</span></label>
+      <label class="check"><input type="radio" name="creation-mode" value="everyone">
+        <span>Everyone with an account.</span></label>
+    </fieldset>
+    <label for="servers-per-account">Servers that one account can have</label>
+    <input id="servers-per-account" type="number" required min="1" max="1000" aria-describedby="servers-hint">
+    <p class="hint" id="servers-hint">Does not count for Node Admins.</p>
+    <button>Save</button>
+  </form>
+  <div id="server-creators">
+    <form id="add-creator">
+      <label for="creator-name">Username of an account that can create Servers</label>
+      <input id="creator-name" required maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button>Add</button>
+    </form>
+    <p id="no-creators">No account is chosen.</p>
+    <ul class="entries" id="creators"></ul>
+  </div>
+</section>
+
+<section>
+  <h2>Limits for Servers</h2>
+  <p>Each Server chooses its own values within these limits. The default counts until it does. A stricter limit counts at
+    once.</p>
+  <div id="server-settings"></div>
+</section>
+
+<section>
+  <h2>Log</h2>
+  <p>What Node Admins have done. Entries are deleted after a year.</p>
+  <p id="no-log">There are no entries yet.</p>
+  <ul class="entries" id="log"></ul>
+  <div id="older-log" hidden></div>
 </section>
 
 <section>
@@ -97,7 +157,7 @@
     <input id="inactive-months" type="number" required min="6" max="120" aria-describedby="inactive-months-hint">
     <p class="hint" id="inactive-months-hint">People with an email address are told 30 days before, if this Node can send
       emails. For 30 days after the deletion, they can restore the account by logging in. The last Node Admin is never
-      deleted.</p>
+      deleted. The Owner of a Server is only deleted after you have named someone else.</p>
     <button>Save</button>
   </form>
 </section>
@@ -183,6 +243,22 @@
     <input id="confirm-code" maxlength="64" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"
       aria-describedby="confirm-hint">
     <p class="hint" id="confirm-hint">Or a backup code. Each code works only once.</p>
+    <button value="confirmed">Confirm</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="server-action">
+  <form method="dialog">
+    <h2 id="server-action-title"></h2>
+    <p id="server-action-text"></p>
+    <div id="server-action-more" hidden>
+      <label for="server-action-value" id="server-action-label"></label>
+      <input id="server-action-value" autocomplete="off" autocapitalize="none" spellcheck="false">
+    </div>
+    <label for="server-action-reason">Reason</label>
+    <textarea id="server-action-reason" rows="4" maxlength="500" aria-describedby="server-action-hint"></textarea>
+    <p class="hint" id="server-action-hint">It appears in the log of the Node and in the log of the Server.</p>
     <button value="confirmed">Confirm</button>
     <button value="" class="secondary">Cancel</button>
   </form>

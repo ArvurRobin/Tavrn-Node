@@ -15,7 +15,7 @@ const errorTexts =
   usernameTaken: "This username is already taken. Choose another one in the first step.",
   invalidPassword: "The password needs 12 to 256 characters.",
   ageNotConfirmed: "Please confirm your age.",
-  rulesNotAccepted: "Please accept the rules of the Node.",
+  rulesNotAccepted: "Please accept the rules.",
   authenticatorExpired: "This took too long. Go back, continue again and scan the new code. You can delete the old "
     + "entry in your authenticator app.",
   wrongAuthenticatorCode: "The code of the authenticator app is wrong or too old. Enter the newest one. "
@@ -55,6 +55,7 @@ onSubmit("step-authenticator", async () =>
     password: passwordOf("password"),
     confirmsAge: byId("confirms-age").checked,
     acceptsRules: byId("accepts-rules").checked,
+    acceptsServerRules: byId("accepts-server-rules").checked,
     ticket: prepared.ticket,
     authenticatorCode: valueOf("authenticator-code"),
   });
@@ -89,6 +90,25 @@ window.addEventListener("beforeunload", (event) =>
 // Another invitation opened in the same tab only changes the part behind the "#", which does not reload the page.
 window.addEventListener("hashchange", () => location.reload());
 
+/** Shows to which Server the invitation leads, if it leads to one. */
+function showServer(server)
+{
+  if (!server)
+  {
+    return;
+  }
+
+  byId("server").hidden = false;
+  byId("server-text").textContent = server.isJoined
+    ? `You are invited to the Server ${server.displayName}. Your new account joins it at once.`
+    : `You are invited to the Server ${server.displayName}. Keep the invitation, and enter it in the app once you can `
+      + "log in.";
+  const mustAccept = server.isJoined && server.rules !== "";
+  byId("server-rules-box").hidden = !mustAccept;
+  byId("server-rules").textContent = server.rules;
+  byId("accepts-server-rules").required = mustAccept;
+}
+
 async function start()
 {
   const state = await ask("start", { inviteCode });
@@ -102,6 +122,7 @@ async function start()
   byId("rules").hidden = !state.hasRules;
   byId("accepts-rules").required = state.hasRules;
   byId("needs-approval").hidden = !state.needsApproval;
+  showServer(state.server);
   byId("unencrypted").hidden = state.isEncrypted;
   if (state.username)
   {

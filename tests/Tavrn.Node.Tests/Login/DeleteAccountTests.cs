@@ -182,8 +182,8 @@ public sealed class DeleteAccountTests : IAsyncLifetime
 
     private async Task ArchiveAsync(AccountId account)
     {
-        Assert.True(await _test.Database.WriteAsync(
-            connection => AccountArchive.TryAdd(connection, account, deletesMessages: false, _test.Clock.Now),
+        Assert.Equal(ArchiveResult.Archived, await _test.Database.WriteAsync(
+            connection => AccountArchive.Add(connection, account, deletesMessages: false, _test.Clock.Now),
             TestEnd));
     }
 

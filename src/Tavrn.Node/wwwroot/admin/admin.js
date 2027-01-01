@@ -22,6 +22,9 @@ const errorTexts =
     + "this machine. The address of the Node must look like https://example.org.",
   mailPasswordNeeded: "Enter the password too. The saved one only works with the mail server and username it was saved "
     + "with.",
+  invalidServerCreation: "The number of Servers must be between 1 and 1000.",
+  invalidServerLimit: "These numbers do not fit together. The default must lie between the lowest and the highest.",
+  notAMember: "There is no such member. The new Owner has to join the Server first.",
   invalidReason: "Please enter a reason with up to 500 characters.",
   ownAccount: "You cannot do this to your own account.",
   wrongCode: "The code is wrong or was used before. Each one works only once, so wait for the next one.",
@@ -177,6 +180,7 @@ async function refresh()
     showInvites(state.invites);
     showMailUse(state.mail);
     await searchAccounts();
+    await refreshServers();
   }
 
   return state;
@@ -215,10 +219,12 @@ async function copyLink(id)
   }
 }
 
-/** Only open sign-up can need approval. */
+/** Only open sign-up can need approval, and if you create every account, invitations to Servers cannot do it. */
 function showApproval()
 {
-  byId("approval").hidden = document.querySelector("input[name=sign-up-mode]:checked").value !== "open";
+  const mode = document.querySelector("input[name=sign-up-mode]:checked").value;
+  byId("approval").hidden = mode !== "open";
+  byId("server-invites").hidden = mode === "adminCreated";
 }
 
 for (const choice of document.querySelectorAll("input[name=sign-up-mode]"))
@@ -234,6 +240,7 @@ onSubmit("sign-up", () =>
     mode,
     needsApproval: mode === "open" && byId("needs-approval").checked,
     minimumAge: Number(valueOf("minimum-age")),
+    allowsServerInvites: mode !== "adminCreated" && byId("allows-server-invites").checked,
   }, "The choices about new accounts are saved.");
 });
 
@@ -332,6 +339,7 @@ async function start()
   document.querySelector(`input[name=sign-up-mode][value=${state.signUp.mode}]`).checked = true;
   byId("needs-approval").checked = state.signUp.needsApproval;
   byId("minimum-age").value = state.signUp.minimumAge;
+  byId("allows-server-invites").checked = state.signUp.allowsServerInvites;
   byId("operator-name").value = state.legal.operatorName;
   byId("postal-address").value = state.legal.postalAddress;
   byId("email").value = state.legal.email;
@@ -341,6 +349,7 @@ async function start()
   byId("inactive-months").value = state.inactiveMonths;
   showMailSettings(state.mail);
   showApproval();
+  await showServerSettings();
   byId("administration").hidden = false;
 }
 

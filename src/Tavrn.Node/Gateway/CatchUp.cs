@@ -3,6 +3,8 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
+using Tavrn.Node.Servers;
+using Tavrn.Node.Servers.Access;
 using Tavrn.Node.Storage;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -18,11 +20,15 @@ internal sealed class CatchUp
 
     private readonly Database _database;
     private readonly EventFeed _feed;
+    private readonly EventMessages _messages;
+    private readonly Permissions _permissions;
 
-    public CatchUp(Database database, EventFeed feed)
+    public CatchUp(Database database, EventFeed feed, EventMessages messages, Permissions permissions)
     {
         _database = database;
         _feed = feed;
+        _messages = messages;
+        _permissions = permissions;
     }
 
     /// <summary>Sends the hello and all missed events.</summary>
@@ -76,6 +82,7 @@ internal sealed class CatchUp
             LastEventId = (ulong)last,
             IsResumed = seen is not null && CanContinue(database, seen, last),
             SecondsBetweenSignsOfLife = (uint)LiveConnection.PauseBetweenSignsOfLife.TotalSeconds,
+            Servers = { ServerMessages.DescribeAllJoined(database, _permissions, session.Account) },
         };
     }
 
@@ -92,19 +99,22 @@ internal sealed class CatchUp
         long last,
         CancellationToken cancellationToken)
     {
+        AccountId account = connection.Session.Account;
+        var audience = new HashSet<AccountId> { account };
         while (true)
         {
-            List<(long Id, byte[]? Message)> missed = await _database.ReadAsync(
-                database => EventLog.ReadMissed(database, connection.Session.Account, seen, last, MostAtOnce)
-                    .ConvertAll(stored => (stored.Id, EventMessages.Create(database, stored))),
-                cancellationToken);
+            (List<StoredEvent> missed, List<(AccountId Account, byte[] Message)> messages) =
+                await _database.ReadAsync(
+                    database =>
+                    {
+                        List<StoredEvent> next = EventLog.ReadMissed(database, account, seen, last, MostAtOnce);
+                        return (next, _messages.Create(database, next, audience));
+                    },
+                    cancellationToken);
 
-            foreach ((_, byte[]? message) in missed)
+            foreach ((_, byte[] message) in messages)
             {
-                if (message is not null)
-                {
-                    await connection.SendNowAsync(message, cancellationToken);
-                }
+                await connection.SendNowAsync(message, cancellationToken);
             }
 
             if (missed.Count < MostAtOnce)

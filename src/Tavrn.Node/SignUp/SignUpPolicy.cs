@@ -1,3 +1,4 @@
+using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 
 namespace Tavrn.Node.SignUp;
@@ -23,10 +24,18 @@ internal sealed class SignUpPolicy
 
     /// <param name="settings">Must be allowed, see <see cref="SignUpSettings.IsAllowed"/>.</param>
     /// <param name="cancellationToken">Gives up waiting.</param>
-    public async Task SaveAsync(SignUpSettings settings, CancellationToken cancellationToken)
+    /// <param name="alongside">Also runs within the change, for example to write it into the log.</param>
+    public async Task SaveAsync(
+        SignUpSettings settings,
+        CancellationToken cancellationToken,
+        Action<SqliteConnection>? alongside = null)
     {
         await _database.WriteAsync(
-            connection => SignUpSettingsStore.Write(connection, settings),
+            connection =>
+            {
+                alongside?.Invoke(connection);
+                return SignUpSettingsStore.Write(connection, settings);
+            },
             cancellationToken);
         _current = settings;
     }
