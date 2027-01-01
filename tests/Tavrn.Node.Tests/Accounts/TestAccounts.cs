@@ -22,6 +22,9 @@ internal sealed class TestAccounts : IAsyncDisposable
 {
     public const string Password = "correct horse battery";
 
+    // Hashing a password is slow on purpose, and the tests create thousands of accounts. So all share one real hash.
+    private static readonly Lazy<Task<byte[]>> s_passwordHash = new(HashPasswordAsync);
+
     private readonly TemporaryFolder _temporary = new();
     private readonly OneTimeCode[] _backupCodes = [OneTimeCode.Create(), OneTimeCode.Create()];
     private Database? _database;
@@ -107,8 +110,15 @@ internal sealed class TestAccounts : IAsyncDisposable
     /// <summary>Creates an account that can be used at once.</summary>
     public async Task<AccountId> SignUpAsync(string username, CancellationToken cancellationToken)
     {
-        await Accounts.SignUpAsync(NewAccount(username), isWaiting: false, cancellationToken);
-        return await FindIdAsync(username, cancellationToken);
+        byte[] passwordHash = await s_passwordHash.Value;
+        return await Database.WriteAsync(
+            connection => Accounts.Add(
+                connection,
+                NewAccount(username),
+                passwordHash,
+                isNodeAdmin: false,
+                isWaiting: false),
+            cancellationToken);
     }
 
     /// <summary>Creates the first Node Admin of the Node.</summary>
@@ -265,5 +275,11 @@ internal sealed class TestAccounts : IAsyncDisposable
         Authenticator.Dispose();
         Passwords.Dispose();
         _temporary.Dispose();
+    }
+
+    private static async Task<byte[]> HashPasswordAsync()
+    {
+        using var passwords = new PasswordHasher();
+        return await passwords.HashAsync(Password, CancellationToken.None);
     }
 }
