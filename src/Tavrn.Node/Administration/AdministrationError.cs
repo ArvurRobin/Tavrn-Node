@@ -79,4 +79,8 @@ internal enum AdministrationError
     /// <summary>The next try is only possible after a waiting time.</summary>
     [JsonStringEnumMemberName("tooManyTries")]
     TooManyTries,
+
+    /// <summary>Other exports are running at the moment.</summary>
+    [JsonStringEnumMemberName("tooManyExports")]
+    TooManyExports,
 }

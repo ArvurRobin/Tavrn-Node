@@ -1,0 +1,231 @@
+using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
+using Tavrn.Node.Accounts;
+using Tavrn.Node.Servers;
+using Tavrn.Protocol.Messages;
+
+namespace Tavrn.Node.Chat;
+
+/// <summary>
+/// Reads messages the way apps get them. Whoever calls it has already checked that the person can read the channel.
+/// </summary>
+internal static class MessageReader
+{
+    // Reactions, the thread and the own reactions come with the message, so a page needs one query and not fifty.
+    private const string Columns = """
+        SELECT messages.message_id, messages.channel_id, messages.thread_id, COALESCE(author_id, 0),
+            CASE WHEN accounts.deleted_at IS NULL THEN COALESCE(accounts.username, '') ELSE '' END,
+            sent_at, COALESCE(edited_at, 0), messages.text,
+            is_deleted = 1 OR COALESCE(accounts.deletes_messages, 0) = 1,
+            COALESCE(reply_to_id, 0), pinned_at IS NOT NULL,
+            (SELECT group_concat(emoji || ' ' || count, ' ') FROM (
+                SELECT emoji, COUNT(*) AS count FROM reactions WHERE reactions.message_id = messages.message_id
+                GROUP BY emoji ORDER BY count DESC, emoji)),
+            EXISTS (SELECT 1 FROM polls WHERE polls.message_id = messages.message_id),
+            COALESCE((SELECT threads.thread_id FROM threads WHERE threads.server_number = messages.server_number
+                AND threads.channel_id = messages.channel_id AND threads.message_id = messages.message_id), 0),
+            (SELECT group_concat(emoji, ' ') FROM reactions
+                WHERE reactions.message_id = messages.message_id AND account_id = $account)
+        """;
+
+    private const string FromMessages = "FROM messages LEFT JOIN accounts ON accounts.account_id = author_id";
+
+    private const string FindSql = $"""
+        {Columns} {FromMessages}
+        WHERE messages.message_id = $message AND messages.server_number = $server
+        """;
+
+    private const string InPlace = $"""
+        {Columns} {FromMessages}
+        WHERE messages.server_number = $server AND messages.channel_id = $channel AND messages.thread_id = $thread
+        """;
+
+    private const string ReadBeforeSql = $"""
+        {InPlace} AND messages.message_id < $limit ORDER BY messages.message_id DESC LIMIT $most
+        """;
+
+    private const string ReadAfterSql = $"""
+        {InPlace} AND messages.message_id > $limit ORDER BY messages.message_id LIMIT $most
+        """;
+
+    private const string ReadPinnedSql = $"""
+        {InPlace} AND pinned_at IS NOT NULL ORDER BY messages.message_id DESC
+        """;
+
+    // The index finds the words together with the Server. The channels are checked here, because a list of up to 200
+    // of them would make the query of the index slow.
+    private const string SearchSql = $"""
+        {Columns} FROM message_search JOIN messages ON messages.message_id = message_search.rowid
+        JOIN accounts ON accounts.account_id = author_id
+        WHERE message_search MATCH $query AND message_search.rowid < $limit
+            AND messages.server_number = $server
+            AND messages.channel_id IN (SELECT value FROM json_each($channels))
+            AND ($author = 0 OR author_id = $author)
+            AND deletes_messages = 0
+        ORDER BY message_search.rowid DESC LIMIT $most
+        """;
+
+    /// <summary>Returns a message as everyone sees it, also if it is deleted.</summary>
+    public static Message? Find(SqliteConnection connection, ServerNumber server, long message)
+    {
+        Message? found = connection.ReadFirst(
+            FindSql,
+            reader => Read(reader, withOwnMarks: false),
+            ("$message", message),
+            ("$server", server.Value),
+            ("$account", null));
+        if (found is { Poll: not null })
+        {
+            PollStore.Fill(connection, server, found, account: null);
+        }
+
+        return found;
+    }
+
+    /// <summary>Returns the messages of a place that are closest to a limit, the oldest first.</summary>
+    /// <param name="connection">Any connection.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="reader">Whose own reactions and votes are included.</param>
+    /// <param name="place">Which channel or thread.</param>
+    /// <param name="limit">Messages before or after this one.</param>
+    /// <param name="isAfter">Whether the messages after the limit are wanted.</param>
+    /// <param name="most">How many. One more is read, to know whether there are more.</param>
+    public static MessagePage ReadPage(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId reader,
+        Place place,
+        long limit,
+        bool isAfter,
+        int most)
+    {
+        List<Message> messages = connection.ReadAll(
+            isAfter ? ReadAfterSql : ReadBeforeSql,
+            row => Read(row, withOwnMarks: true),
+            ("$server", server.Value),
+            ("$account", reader.Value),
+            ("$channel", place.Channel),
+            ("$thread", place.Thread),
+            ("$limit", limit),
+            ("$most", most + 1));
+        MessagePage page = CreatePage(connection, server, reader, messages, most);
+        if (!isAfter)
+        {
+            List<Message> sorted = [.. page.Messages.Reverse()];
+            page.Messages.Clear();
+            page.Messages.AddRange(sorted);
+        }
+
+        return page;
+    }
+
+    public static MessagePage ReadPinned(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId reader,
+        Place place)
+    {
+        List<Message> messages = connection.ReadAll(
+            ReadPinnedSql,
+            row => Read(row, withOwnMarks: true),
+            ("$server", server.Value),
+            ("$account", reader.Value),
+            ("$channel", place.Channel),
+            ("$thread", place.Thread));
+        return CreatePage(connection, server, reader, messages, messages.Count);
+    }
+
+    /// <summary>Returns the messages that a search finds, the newest first.</summary>
+    /// <param name="connection">Any connection.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="reader">Whose own reactions and votes are included.</param>
+    /// <param name="search">What to look for, and where.</param>
+    /// <param name="most">How many. One more is read, to know whether there are more.</param>
+    public static MessagePage Search(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId reader,
+        SearchQuery search,
+        int most)
+    {
+        List<Message> messages = connection.ReadAll(
+            SearchSql,
+            row => Read(row, withOwnMarks: true),
+            ("$query", search.Words),
+            ("$limit", search.Before),
+            ("$server", server.Value),
+            ("$account", reader.Value),
+            ("$channels", search.Channels),
+            ("$author", search.Author),
+            ("$most", most + 1));
+        return CreatePage(connection, server, reader, messages, most);
+    }
+
+    private static MessagePage CreatePage(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId reader,
+        List<Message> messages,
+        int most)
+    {
+        var page = new MessagePage { HasMore = messages.Count > most };
+        foreach (Message message in messages.Take(most))
+        {
+            if (message.Poll is not null)
+            {
+                PollStore.Fill(connection, server, message, reader);
+            }
+
+            page.Messages.Add(message);
+        }
+
+        return page;
+    }
+
+    private static Message Read(SqliteDataReader reader, bool withOwnMarks)
+    {
+        var message = new Message
+        {
+            MessageId = (ulong)reader.GetInt64(0),
+            ChannelId = (ulong)reader.GetInt64(1),
+            ThreadId = (ulong)reader.GetInt64(2),
+            SentAtMs = (ulong)reader.GetInt64(5),
+            IsDeleted = reader.GetBoolean(8),
+            StartedThreadId = (ulong)reader.GetInt64(13),
+        };
+        if (message.IsDeleted)
+        {
+            return message;
+        }
+
+        message.AuthorId = (ulong)reader.GetInt64(3);
+        message.AuthorName = reader.GetString(4);
+        message.EditedAtMs = (ulong)reader.GetInt64(6);
+        message.Text = reader.GetString(7);
+        message.ReplyToId = (ulong)reader.GetInt64(9);
+        message.IsPinned = reader.GetBoolean(10);
+        AddReactions(message, reader.GetValue(11) as string);
+        if (reader.GetBoolean(12))
+        {
+            // Filled later, because this row is still being read.
+            message.Poll = new Poll();
+        }
+
+        if (withOwnMarks)
+        {
+            message.OwnMarks = ReactionStore.DescribeOwn(message.MessageId, reader.GetValue(14) as string);
+        }
+
+        return message;
+    }
+
+    /// <summary>Reads pairs of an emoji and a number. No emoji contains a space.</summary>
+    private static void AddReactions(Message message, string? stored)
+    {
+        string[] parts = stored?.Split(' ') ?? [];
+        for (int i = 0; i < parts.Length; i += 2)
+        {
+            message.Reactions.Add(new Reaction { Emoji = parts[i], Count = uint.Parse(parts[i + 1]) });
+        }
+    }
+}

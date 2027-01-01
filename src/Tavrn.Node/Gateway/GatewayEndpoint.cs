@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Tavrn.Node.Login;
+using Tavrn.Node.Presence;
 using Tavrn.Protocol;
 
 namespace Tavrn.Node.Gateway;
@@ -16,6 +17,10 @@ internal static class GatewayEndpoint
         services.AddHostedService(provider => provider.GetRequiredService<EventFeed>());
         services.AddHostedService<LiveConnectionCare>();
         services.AddSingleton<CatchUp>();
+        services.AddSingleton<LiveSignals>();
+        services.AddSingleton<OnlineStatus>();
+        services.AddSingleton<PresenceFeed>();
+        services.AddHostedService(provider => provider.GetRequiredService<PresenceFeed>());
         services.AddSingleton<LiveRequests>();
         services.AddSingleton<LiveGateway>();
     }

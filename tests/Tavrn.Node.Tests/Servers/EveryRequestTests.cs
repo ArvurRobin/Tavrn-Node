@@ -37,10 +37,12 @@ public sealed class EveryRequestTests : IAsyncLifetime
                 continue;
             }
 
-            // Only the position in a list is no name, so that one may be anything.
+            // The position in a list is no name, so that one may be anything. Whoever searches for messages of a
+            // stranger finds nothing.
             IEnumerable<FieldDescriptor> names = content.MessageType.Fields.InDeclarationOrder()
                 .Where(field => field.Name.EndsWith("_id", StringComparison.Ordinal))
-                .Where(field => field.Name is not ("after_account_id" or "before_entry_id"));
+                .Where(field => field.Name is not ("after_account_id" or "before_entry_id"
+                    or "before_message_id" or "after_message_id" or "after_report_id" or "author_id"));
             foreach (FieldDescriptor name in names)
             {
                 data.Add(content.FieldNumber, name.Name);
@@ -141,8 +143,12 @@ public sealed class EveryRequestTests : IAsyncLifetime
         List<PermissionLevel> exact =
         [
             TestServers.Level(needed.Value.Permission, needed.Value.Level),
-            TestServers.Level(Permission.Messages, PermissionLevels.MessagesRead),
         ];
+        if (needed.Value.Permission != Permission.Messages)
+        {
+            exact.Add(TestServers.Level(Permission.Messages, PermissionLevels.MessagesRead));
+        }
+
         if (request.ContentCase == Content.DeleteRole)
         {
             // The members of the role become normal users, and nobody can give them more than they have themselves.
@@ -151,7 +157,7 @@ public sealed class EveryRequestTests : IAsyncLifetime
         }
 
         await MoveToTheTopAsync(role, exact);
-        Request own = await ReplaceForeignInviteAsync(author, request.Clone());
+        Request own = await AdaptAsync(author, request.Clone());
         await _test.SucceedAsync(author, own);
     }
 
@@ -227,9 +233,19 @@ public sealed class EveryRequestTests : IAsyncLifetime
         }
     }
 
-    /// <summary>Who may only invite cannot cancel the invitations of others, so the request gets an own one.</summary>
-    private async Task<Request> ReplaceForeignInviteAsync(AccountId author, Request request)
+    /// <summary>
+    /// Who may only invite cannot cancel the invitations of others, so the request gets an own one. And writing into a
+    /// thread needs one more permission than writing into the channel.
+    /// </summary>
+    private async Task<Request> AdaptAsync(AccountId author, Request request)
     {
+        if (request.SendMessage is not null)
+        {
+            Assert.Equal(ErrorCode.NotAllowed, await _test.FailAsync(author, request.Clone()));
+            request.SendMessage.ThreadId = 0;
+            request.SendMessage.ReplyToId = 0;
+        }
+
         if (request.CancelInvite is not null)
         {
             Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(author, request.Clone()));
@@ -281,6 +297,8 @@ public sealed class EveryRequestTests : IAsyncLifetime
             "servers", "roles", "groups", "role_levels", "group_levels", "server_members", "group_members",
             "categories", "channels", "channel_levels", "server_invites", "server_applications", "server_bans",
             "server_time_outs", "server_settings", "action_log", "event_log",
+            "messages", "threads", "reactions", "mentions", "polls", "poll_options", "poll_votes", "read_markers",
+            "message_removals", "reports", "notices",
         ];
         IEnumerable<string> counts = tables.Select(table => $"(SELECT COUNT(*) FROM {table})");
         return (string)await _test.Accounts.ReadAsync($"SELECT {string.Join(" || ' ' || ", counts)}", TestEnd);

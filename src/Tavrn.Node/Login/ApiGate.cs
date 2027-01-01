@@ -58,7 +58,7 @@ internal sealed class ApiGate
                 or LoginError.WaitingForApproval
                 or LoginError.Suspended
                 or LoginError.AccountDeleted => StatusCodes.Status403Forbidden,
-            LoginError.TooManyTries => StatusCodes.Status429TooManyRequests,
+            LoginError.TooManyTries or LoginError.TooManyExports => StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };
 

@@ -12,18 +12,22 @@ internal sealed class CommandLoop
         quit                         Ends the client. It continues with the first missed event next time.
 
         {ServerCommands.Help}
+
+        {ChatCommands.Help}
         """;
 
     private readonly NodeChannel _channel;
     private readonly NodeClient _client;
     private readonly ServerCommands _servers;
+    private readonly ChatCommands _chat;
     private readonly string _sessionKey;
 
-    public CommandLoop(NodeChannel channel, NodeClient client, ServerCommands servers, string sessionKey)
+    public CommandLoop(NodeChannel channel, NodeClient client, JoinedServers servers, string sessionKey)
     {
         _channel = channel;
         _client = client;
-        _servers = servers;
+        _servers = new ServerCommands(client, servers);
+        _chat = new ChatCommands(client, servers, _servers);
         _sessionKey = sessionKey;
     }
 
@@ -70,7 +74,7 @@ internal sealed class CommandLoop
     {
         try
         {
-            if (!await _servers.TryRunAsync(words, stop))
+            if (!await _chat.TryRunAsync(words, stop) && !await _servers.TryRunAsync(words, stop))
             {
                 Console.WriteLine(Help);
             }

@@ -4,7 +4,6 @@ using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Security.Authentication;
 using System.Text.Json.Nodes;
-using System.Threading.Channels;
 using Tavrn.Client;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -43,8 +42,8 @@ public sealed class NodeClientTests : IAsyncLifetime
     {
         string phoneKey = await LogInAsync(0);
         string laptopKey = await LogInAsync(1);
-        var phone = new Listener();
-        var laptop = new Listener();
+        var phone = new TestListener();
+        var laptop = new TestListener();
         var phoneClient = new NodeClient(_channel, phoneKey, seenEvents: null, phone);
         var laptopClient = new NodeClient(_channel, laptopKey, seenEvents: null, laptop);
         _ = phoneClient.RunAsync(_stop.Token);
@@ -68,7 +67,7 @@ public sealed class NodeClientTests : IAsyncLifetime
     public async Task Client_ContinuesAfterARestartOfTheNode()
     {
         string key = await LogInAsync(0);
-        var listener = new Listener();
+        var listener = new TestListener();
         var client = new NodeClient(_channel, key, seenEvents: null, listener);
         _ = client.RunAsync(_stop.Token);
         await listener.Hellos.ReceiveAsync(TestEnd);
@@ -86,7 +85,7 @@ public sealed class NodeClientTests : IAsyncLifetime
     public async Task Client_EndsWhenItsDeviceIsLoggedOut()
     {
         string key = await LogInAsync(0);
-        var listener = new Listener();
+        var listener = new TestListener();
         var client = new NodeClient(_channel, key, seenEvents: null, listener);
         Task<ClientEnd> running = client.RunAsync(_stop.Token);
         await listener.Hellos.ReceiveAsync(TestEnd);
@@ -119,7 +118,7 @@ public sealed class NodeClientTests : IAsyncLifetime
             NodeLogin.LogInAsync(channel, "Robin", RunningNode.Password, _backupCodes[1], "Test", TestEnd));
         Assert.True(channel.HasWrongKey);
 
-        var client = new NodeClient(channel, key, seenEvents: null, new Listener());
+        var client = new NodeClient(channel, key, seenEvents: null, new TestListener());
         Assert.Equal(ClientEnd.WrongKey, await client.RunAsync(_stop.Token));
 
         // The code was not used up, because it never reached the Node.
@@ -145,7 +144,7 @@ public sealed class NodeClientTests : IAsyncLifetime
         }
 
         string key = await LogInAsync(0);
-        var listener = new Listener();
+        var listener = new TestListener();
         _ = new NodeClient(_channel, key, seenEvents: null, listener).RunAsync(_stop.Token);
         await listener.Hellos.ReceiveAsync(TestEnd);
 
@@ -241,52 +240,5 @@ public sealed class NodeClientTests : IAsyncLifetime
             TestEnd);
         Assert.Null(answer.Error);
         return answer.SessionKey!;
-    }
-
-    private sealed class Listener : INodeListener
-    {
-        public Inbox<NodeHello> Hellos { get; } = new();
-
-        public Inbox<Event> Events { get; } = new();
-
-        public Task OnConnectedAsync(NodeHello hello)
-        {
-            Hellos.Add(hello);
-            return Task.CompletedTask;
-        }
-
-        public Task OnEventAsync(Event change)
-        {
-            // Logins of the test itself also cause events, which are not what the tests are about.
-            if (change.SessionsChanged is null)
-            {
-                Events.Add(change);
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task OnDisconnectedAsync()
-        {
-            return Task.CompletedTask;
-        }
-    }
-
-    /// <summary>Lets a test wait for the next thing that a listener hears.</summary>
-    private sealed class Inbox<T>
-    {
-        private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(20);
-
-        private readonly Channel<T> _items = System.Threading.Channels.Channel.CreateUnbounded<T>();
-
-        public void Add(T item)
-        {
-            _items.Writer.TryWrite(item);
-        }
-
-        public Task<T> ReceiveAsync(CancellationToken cancellationToken)
-        {
-            return _items.Reader.ReadAsync(cancellationToken).AsTask().WaitAsync(s_patience, cancellationToken);
-        }
     }
 }

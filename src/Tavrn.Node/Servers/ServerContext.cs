@@ -14,16 +14,19 @@ namespace Tavrn.Node.Servers;
 /// <param name="Connection">The connection of the change, or one that only reads.</param>
 /// <param name="Row">The Server.</param>
 /// <param name="Access">What the member may do.</param>
-/// <param name="Permissions">Learns when something changes.</param>
+/// <param name="Services">The parts of the Node that keep something in memory.</param>
 /// <param name="Time">The current time.</param>
 internal sealed record ServerContext(
     SqliteConnection Connection,
     ServerRow Row,
     MemberAccess Access,
-    Permissions Permissions,
+    ServerServices Services,
     DateTimeOffset Time)
 {
     public ServerNumber Server => Row.Number;
+
+    /// <summary>Learns when something changes that counts for permissions.</summary>
+    public Permissions Permissions => Services.Permissions;
 
     public AccountId Account => Access.Account;
 
@@ -38,6 +41,38 @@ internal sealed record ServerContext(
     public void Require(Permission permission, int level)
     {
         Require(Access.Can(permission, level, Time), ErrorCode.NotAllowed);
+    }
+
+    /// <summary>
+    /// Ends the request with an error if the member cannot read the channel. It looks the same as if the channel did
+    /// not exist.
+    /// </summary>
+    public void RequireReadable(long channel)
+    {
+        Require(Access.CanRead(channel), ErrorCode.NotFound);
+    }
+
+    /// <summary>Ends the request with an error if the member does not have this permission in a channel.</summary>
+    /// <param name="channel">Which channel.</param>
+    /// <param name="permission">What the request needs.</param>
+    /// <param name="level">From <see cref="Protocol.PermissionLevels"/>.</param>
+    public void RequireInChannel(long channel, Permission permission, int level)
+    {
+        Require(Access.CanInChannel(channel, permission, level, Time), ErrorCode.NotAllowed);
+    }
+
+    /// <summary>
+    /// Counts a message for the limit of the Server, and ends the request with an error if there are too many.
+    /// </summary>
+    public void CountMessage()
+    {
+        long atOnce = SettingStore.Read(Connection, Server, ServerSetting.MessagesAtOnce).Value;
+        long perSecond = SettingStore.Read(Connection, Server, ServerSetting.MessagesPerSecond).Value;
+        TimeSpan wait = Services.Limits.Count(Server, atOnce, perSecond);
+        if (wait > TimeSpan.Zero)
+        {
+            throw new RefusedException(ErrorCode.TryAgain, wait);
+        }
     }
 
     /// <summary>Ends the request with an error if something is not as it has to be.</summary>

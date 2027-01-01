@@ -37,7 +37,8 @@ internal sealed class ServerCommands
 
         time-out <user> <seconds> <reason>
         remove <user> <reason>, ban <user> <reason>, unban <user>
-        hand-over <user>, delete, restore, leave
+        hand-over <user>, delete, restore
+        leave [nothing]              Leaves the Server. With "nothing", your messages there are deleted.
         """;
 
     private readonly NodeClient _client;
@@ -139,7 +140,10 @@ internal sealed class ServerCommands
                 await ChangeServerAsync(server => server.JoinMode = ParseJoinMode(words[0]), stop),
             ["rules", .. string[] text] =>
                 await ChangeServerAsync(server => server.Rules = string.Join(' ', text), stop),
-            ["leave"] => new Request { LeaveServer = new LeaveServerRequest() },
+            ["leave"] or ["leave", "nothing"] => new Request
+            {
+                LeaveServer = new LeaveServerRequest { DeletesMessages = words.Length > 1 },
+            },
             ["delete"] => new Request { DeleteServer = new DeleteServerRequest() },
             ["restore"] => new Request { RestoreServer = new RestoreServerRequest() },
             ["invite", string hours] =>
@@ -322,7 +326,9 @@ internal sealed class ServerCommands
         return new Request { SetChannelRule = request };
     }
 
-    private async Task<ulong> FindChannelAsync(string name, CancellationToken stop)
+    /// <summary>Finds a channel of the chosen Server.</summary>
+    /// <exception cref="UnknownNameException">There is none with this name.</exception>
+    public async Task<ulong> FindChannelAsync(string name, CancellationToken stop)
     {
         LoadedServer loaded = await LoadAsync(stop);
         return Found(loaded.Access?.Channels.FirstOrDefault(one => IsSame(one.Name, name)), name).ChannelId;

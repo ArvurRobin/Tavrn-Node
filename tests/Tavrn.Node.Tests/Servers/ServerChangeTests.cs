@@ -367,5 +367,6 @@ public sealed class ServerChangeTests : IAsyncLifetime
         await _test.Accounts.Database.WriteAsync(
             connection => ServerCleaner.RemoveOld(connection, _test.Accounts.Clock.Now),
             TestEnd);
+        await _test.Accounts.RemoveMessagesAsync(TestEnd);
     }
 }

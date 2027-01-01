@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
+using Tavrn.Node.Reports;
 
 namespace Tavrn.Node.Servers;
 
@@ -26,6 +28,18 @@ internal static class Memberships
     }
 
     /// <summary>
+    /// Tells everyone on the Servers where an account has written that its messages are hidden now, because it has come
+    /// into the archive, or that they are back. It may have left some of them.
+    /// </summary>
+    public static void AnnounceMessages(SqliteConnection connection, AccountId account)
+    {
+        foreach (ServerNumber server in MessageStore.ListServersOf(connection, account))
+        {
+            EventLog.AddForServer(connection, EventKind.MessagesOfAccountChanged, server, account.Value);
+        }
+    }
+
+    /// <summary>
     /// Removes what the Servers know about an account whose time in the archive is over. Only the entries in their logs
     /// stay, without a name.
     /// </summary>
@@ -34,9 +48,11 @@ internal static class Memberships
         // Everything else about a Server hangs on its Owner, so its deleted Servers go together with the account.
         foreach (ServerRow server in ServerStore.ListOwned(connection, account))
         {
-            ServerStore.Remove(connection, server.Number);
+            ServerStore.Expire(connection, server.Number);
         }
 
         MemberStore.ForgetAccount(connection, account);
+        ReportStore.RemoveOf(connection, account);
+        Notices.RemoveAll(connection, account);
     }
 }

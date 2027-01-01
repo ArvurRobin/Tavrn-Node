@@ -19,6 +19,9 @@ public sealed class RestApiTests : IAsyncLifetime
         "accounts/lift-suspension",
         "accounts/reset",
         "accounts/restore",
+        "accounts/export",
+        "accounts/delete-messages",
+        "reports/decide",
         "sign-up",
         "legal",
         "connections",
@@ -116,6 +119,7 @@ public sealed class RestApiTests : IAsyncLifetime
     [InlineData("POST", "/api/account/email")]
     [InlineData("POST", "/api/account/remove-email")]
     [InlineData("POST", "/api/account/delete")]
+    [InlineData("POST", "/api/account/export")]
     [InlineData("GET", "/api/admin")]
     public async Task Everything_WithoutLogin_IsRefused(string method, string path)
     {
@@ -145,6 +149,7 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/servers", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/servers/settings", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/log", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/reports", user));
         foreach (string path in s_adminPaths)
         {
             Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("POST", $"/api/admin/{path}", user));
@@ -349,6 +354,55 @@ public sealed class RestApiTests : IAsyncLifetime
         JsonNode link = await ReadAsync(response);
         Assert.Equal("notSetUp", (string)link["mail"]!);
         Assert.Equal(19, ((string)link["code"]!).Length);
+    }
+
+    [Fact]
+    public async Task Export_IsAFileThatNeedsTheSecondFactor()
+    {
+        string key = await LogInAppAsync("Robin", _backupCodes[0]);
+        var wrong = new JsonObject { ["code"] = "000000" };
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            await SendForStatusAsync("POST", "/api/account/export", key, wrong));
+
+        var right = new JsonObject { ["code"] = _backupCodes[1] };
+        using HttpResponseMessage response = await SendAsync("POST", "/api/account/export", key, right);
+
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.True(response.Headers.CacheControl!.NoStore);
+        Assert.Equal("Robin", (string)(await ReadAsync(response))["account"]![0]!["username"]!);
+    }
+
+    [Fact]
+    public async Task PublicReport_ReachesTheNodeAdminWithoutATraceInTheLog()
+    {
+        Assert.Contains("report", await _node.Browser.GetStringAsync("/report/", TestEnd), StringComparison.Ordinal);
+        Assert.True((bool)JsonNode.Parse(await _node.Browser.GetStringAsync("/api/report", TestEnd))!["isOpen"]!);
+        var form = new JsonObject
+        {
+            ["place"] = "Tavern",
+            ["reason"] = "It shows my flat.",
+            ["name"] = "Carla",
+            ["email"] = "",
+            ["isHonest"] = true,
+        };
+        await _node.SendAsync("/api/report", form, TestEnd);
+
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        JsonNode report = (await GetAsync("/api/admin/reports", admin))["reports"]!.AsArray().Single()!;
+        Assert.Equal(("Carla", "It shows my flat."), ((string)report["reporter"]!, (string)report["reason"]!));
+        var decision = new JsonObject
+        {
+            ["id"] = (long)report["id"]!,
+            ["isUpheld"] = true,
+            ["answer"] = "Deleted",
+            ["deletesMessage"] = false,
+        };
+        Assert.Equal(
+            HttpStatusCode.OK,
+            await SendForStatusAsync("POST", "/api/admin/reports/decide", admin, decision));
+        Assert.Empty((await GetAsync("/api/admin/reports", admin))["reports"]!.AsArray());
+        Assert.DoesNotContain("flat", _node.ReadLog(), StringComparison.Ordinal);
     }
 
     private static JsonObject CreateMailSettings(int port, string code)

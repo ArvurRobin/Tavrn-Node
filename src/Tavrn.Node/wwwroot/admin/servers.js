@@ -35,6 +35,11 @@ const actionNames =
   ServerCreatorAdded: "Allowed to create Servers:",
   ServerCreatorRemoved: "No longer allowed to create Servers:",
   NodeSettingsChanged: "Changed settings:",
+  RecoveryCommandUsed: "Recovery command used on the machine of the Node for",
+  AccountDataExported: "Downloaded the data of",
+  AccountMessagesDeleted: "Deleted the messages of",
+  MessageDeleted: "Deleted a message of",
+  ReportDecided: "Decided a report",
 };
 
 function describeValue(value)

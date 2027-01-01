@@ -26,4 +26,24 @@ internal enum EventKind
 
     /// <summary>An application was refused. Only the person who has applied learns about it.</summary>
     ApplicationRefused = 8,
+
+    /// <summary>A message is new, or something about it has changed. The item is the message.</summary>
+    MessageChanged = 9,
+
+    /// <summary>
+    /// What someone has done with a message, such as a reaction. Only the same person learns about it.
+    /// </summary>
+    OwnMarksChanged = 10,
+
+    /// <summary>A thread is new, has another name or is gone. The item is the thread.</summary>
+    ThreadChanged = 11,
+
+    /// <summary>All messages of someone have disappeared or come back. The item is the account.</summary>
+    MessagesOfAccountChanged = 12,
+
+    /// <summary>There is a new report, or one was decided.</summary>
+    ReportsChanged = 13,
+
+    /// <summary>The notices of an account.</summary>
+    NoticesChanged = 14,
 }

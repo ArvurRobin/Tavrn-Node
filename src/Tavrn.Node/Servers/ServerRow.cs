@@ -32,4 +32,13 @@ internal sealed record ServerRow(
     public bool IsSuspended => SuspensionReason is not null;
 
     public bool IsDeleted => DeletedAt is not null;
+
+    /// <summary>
+    /// Tells whether the time in the archive is over. Parts of the Server can already be gone then, so nobody can
+    /// restore it.
+    /// </summary>
+    public bool IsExpired(DateTimeOffset now)
+    {
+        return DeletedAt <= (now - ServerMessages.ArchiveTime).ToUnixTimeMilliseconds();
+    }
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Exports;
 using Tavrn.Node.Login;
 using Tavrn.Node.Web;
 
@@ -25,6 +26,11 @@ internal static class AdministrationEndpoints
         api.MapLinks(gate, services.GetRequiredService<PersonalLinks>());
         api.MapMail(gate, services.GetRequiredService<MailAdministration>());
         api.MapServers(gate, services.GetRequiredService<ServerAdministration>());
+        api.MapAccountData(
+            gate,
+            services.GetRequiredService<AccountDataAdministration>(),
+            services.GetRequiredService<AccountExport>());
+        api.MapReports(gate, services.GetRequiredService<ReportAdministration>());
     }
 
     private static void MapNode(this RouteGroupBuilder api, ApiGate gate, NodeAdministration node)
@@ -97,7 +103,7 @@ internal static class AdministrationEndpoints
             AdministrationFormat.Default.CreatedLink)));
         api.MapPost("/accounts/reset", gate.ForNodeAdmins((context, session) => AdministrationAnswer.AnswerAsync(
             context,
-            AdministrationFormat.Default.ResetLoginRequest,
+            AdministrationFormat.Default.ConfirmedAccountRequest,
             request => links.ResetLoginAsync(session, request, context.RequestAborted),
             AdministrationFormat.Default.CreatedLink)));
     }
@@ -118,6 +124,19 @@ internal static class AdministrationEndpoints
             await mail.RemoveAsync(session.Account, context.RequestAborted);
             context.Response.StatusCode = StatusCodes.Status204NoContent;
         }));
+    }
+
+    private static void MapReports(this RouteGroupBuilder api, ApiGate gate, ReportAdministration reports)
+    {
+        api.MapGet("/reports", gate.ForNodeAdmins(async (context, _) => await JsonExchange.AnswerAsync(
+            context,
+            await reports.ListAsync(context.RequestAborted),
+            AdministrationFormat.Default.NodeReportList)));
+        api.MapPost("/reports/decide", gate.ForNodeAdmins((context, session) => AdministrationAnswer.AnswerAsync(
+            context,
+            AdministrationFormat.Default.DecideNodeReportRequest,
+            request => reports.DecideAsync(session.Account, request, context.RequestAborted),
+            AdministrationFormat.Default.DecidedReport)));
     }
 
     private static async Task SearchAccountsAsync(HttpContext context, AccountCare care)

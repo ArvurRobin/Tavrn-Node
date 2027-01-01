@@ -70,13 +70,19 @@ internal static class EventLog
     }
 
     /// <summary>Tells one account that something about a Server has changed for it.</summary>
+    /// <param name="connection">The connection of the change itself.</param>
+    /// <param name="kind">What has changed.</param>
+    /// <param name="server">Where.</param>
+    /// <param name="account">Whose devices learn about it.</param>
+    /// <param name="item">Which part of the Server, if the kind needs it.</param>
     public static void AddForMember(
         SqliteConnection connection,
         EventKind kind,
         ServerNumber server,
-        AccountId account)
+        AccountId account,
+        long? item = null)
     {
-        Add(connection, kind, account, server, item: null);
+        Add(connection, kind, account, server, item);
     }
 
     /// <summary>Returns the number of the newest event, or 0 if there was never one.</summary>

@@ -4,7 +4,10 @@ using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Servers;
 
-/// <summary>Deletes what the Servers must not keep any longer. Runs once a day.</summary>
+/// <summary>
+/// Deletes what the Servers must not keep any longer. Runs once a day. Whole Servers and their messages are deleted by
+/// <see cref="Chat.MessageRemover"/>.
+/// </summary>
 internal static class ServerCleaner
 {
     /// <summary>How long the log of the Node itself is kept.</summary>
@@ -14,10 +17,7 @@ internal static class ServerCleaner
     public static int RemoveOld(SqliteConnection connection, DateTimeOffset now)
     {
         long nowMs = now.ToUnixTimeMilliseconds();
-        int removed = ServerStore.RemoveOld(
-            connection,
-            (now - ServerMessages.ArchiveTime).ToUnixTimeMilliseconds())
-            + JoinStore.RemoveOldInvites(connection, nowMs)
+        int removed = JoinStore.RemoveOldInvites(connection, nowMs)
             + JoinStore.RemoveOldApplications(
                 connection,
                 (now - Joining.ApplicationLifetime).ToUnixTimeMilliseconds())

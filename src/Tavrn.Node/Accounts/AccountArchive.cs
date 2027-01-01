@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Accounts;
@@ -37,6 +38,11 @@ internal static class AccountArchive
         SessionStore.RemoveAll(connection, account);
         AccountCareStore.RemoveReset(connection, account);
         Memberships.Announce(connection, account);
+        if (deletesMessages)
+        {
+            Memberships.AnnounceMessages(connection, account);
+        }
+
         return ArchiveResult.Archived;
     }
 
@@ -44,12 +50,18 @@ internal static class AccountArchive
     /// <returns>False if there is no such account in the archive.</returns>
     public static bool TryRestore(SqliteConnection connection, AccountId account, DateTimeOffset now)
     {
+        bool hidMessages = AccountDeletionStore.DeletesMessages(connection, account);
         if (!AccountDeletionStore.Restore(connection, account, now.ToUnixTimeMilliseconds()))
         {
             return false;
         }
 
         Memberships.Announce(connection, account);
+        if (hidMessages)
+        {
+            Memberships.AnnounceMessages(connection, account);
+        }
+
         return true;
     }
 
@@ -61,6 +73,11 @@ internal static class AccountArchive
         List<AccountId> accounts = AccountDeletionStore.ListArchived(connection, latest);
         foreach (AccountId account in accounts)
         {
+            if (AccountDeletionStore.DeletesMessages(connection, account))
+            {
+                MessageRemovals.AddAuthor(connection, account, server: null);
+            }
+
             Memberships.Forget(connection, account);
             AccountDeletionStore.Empty(connection, account);
         }

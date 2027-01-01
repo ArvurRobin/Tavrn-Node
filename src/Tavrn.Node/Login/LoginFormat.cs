@@ -29,4 +29,5 @@ namespace Tavrn.Node.Login;
 [JsonSerializable(typeof(ConfirmEmailRequest))]
 [JsonSerializable(typeof(RemoveEmailRequest))]
 [JsonSerializable(typeof(DeleteAccountRequest))]
+[JsonSerializable(typeof(ExportAccountRequest))]
 internal sealed partial class LoginFormat : JsonSerializerContext;

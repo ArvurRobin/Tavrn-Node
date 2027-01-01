@@ -1,9 +1,12 @@
+using System.Buffers.Binary;
 using System.Collections.Frozen;
 using Google.Protobuf;
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
+using Tavrn.Node.Reports;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -21,13 +24,13 @@ internal sealed class ServerRequests
     private static readonly FrozenDictionary<Content, Route> s_routes = CreateRoutes().ToFrozenDictionary();
 
     private readonly Database _database;
-    private readonly Permissions _permissions;
+    private readonly ServerServices _services;
     private readonly TimeProvider _time;
 
-    public ServerRequests(Database database, Permissions permissions, TimeProvider time)
+    public ServerRequests(Database database, ServerServices services, TimeProvider time)
     {
         _database = database;
-        _permissions = permissions;
+        _services = services;
         _time = time;
     }
 
@@ -57,7 +60,7 @@ internal sealed class ServerRequests
         }
         catch (RefusedException refusal)
         {
-            return new Reply { Error = refusal.Error };
+            return refusal.ToReply();
         }
     }
 
@@ -72,7 +75,8 @@ internal sealed class ServerRequests
         {
             // These also work while the Server is suspended.
             [Content.LoadServer] = Route.Read((context, _) => ServerActions.Load(context), worksSuspended: true),
-            [Content.LeaveServer] = Route.Change((context, _) => Joining.Leave(context), worksSuspended: true),
+            [Content.LeaveServer] =
+                Route.Change((context, request) => Joining.Leave(context, request.LeaveServer), worksSuspended: true),
             [Content.DeleteServer] = Route.Change((context, _) => ServerActions.Delete(context), worksSuspended: true),
             [Content.RestoreServer] =
                 Route.Change((context, _) => ServerActions.Restore(context), worksSuspended: true, worksDeleted: true),
@@ -134,6 +138,44 @@ internal sealed class ServerRequests
             [Content.BanMember] = Route.Change((context, request) => MemberActions.Ban(context, request.BanMember)),
             [Content.LiftBan] = Route.Change((context, request) => MemberActions.LiftBan(context, request.LiftBan)),
             [Content.ListBans] = Route.Read((context, _) => MemberActions.ListBans(context)),
+
+            [Content.SendMessage] =
+                Route.Change((context, request) => MessageActions.Send(context, request.SendMessage)),
+            [Content.EditMessage] =
+                Route.Change((context, request) => MessageActions.Edit(context, request.EditMessage)),
+            [Content.DeleteMessage] =
+                Route.Change((context, request) => MessageActions.Delete(context, request.DeleteMessage)),
+            [Content.LoadMessages] =
+                Route.Read((context, request) => MessageActions.Load(context, request.LoadMessages)),
+            [Content.SearchMessages] =
+                Route.Read((context, request) => SearchActions.Search(context, request.SearchMessages)),
+            [Content.PinMessage] = Route.Change((context, request) => MessageActions.Pin(context, request.PinMessage)),
+            [Content.LoadPins] = Route.Read((context, request) => MessageActions.LoadPins(context, request.LoadPins)),
+            [Content.React] = Route.Change((context, request) => ReactionActions.React(context, request.React)),
+            [Content.ListReactions] =
+                Route.Read((context, request) => ReactionActions.List(context, request.ListReactions)),
+            [Content.Vote] = Route.Change((context, request) => PollActions.Vote(context, request.Vote)),
+            [Content.ClosePoll] = Route.Change((context, request) => PollActions.Close(context, request.ClosePoll)),
+
+            [Content.StartThread] =
+                Route.Change((context, request) => ThreadActions.Start(context, request.StartThread)),
+            [Content.RenameThread] =
+                Route.Change((context, request) => ThreadActions.Rename(context, request.RenameThread)),
+            [Content.DeleteThread] =
+                Route.Change((context, request) => ThreadActions.Delete(context, request.DeleteThread)),
+            [Content.ListThreads] =
+                Route.Read((context, request) => ThreadActions.List(context, request.ListThreads)),
+
+            [Content.ListOnline] = Route.Read((context, _) => MemberActions.ListOnline(context)),
+            [Content.MarkRead] =
+                Route.Repeatable((context, request) => ReadMarkerActions.MarkRead(context, request.MarkRead)),
+            [Content.LoadUnread] = Route.Read((context, _) => ReadMarkerActions.LoadUnread(context)),
+
+            [Content.Report] = Route.Change((context, request) => ReportActions.Add(context, request.Report)),
+            [Content.ListReports] =
+                Route.Read((context, request) => ReportActions.List(context, request.ListReports)),
+            [Content.DecideReport] =
+                Route.Change((context, request) => ReportActions.Decide(context, request.DecideReport)),
         };
     }
 
@@ -179,7 +221,7 @@ internal sealed class ServerRequests
 
         (ServerRow server, bool isWaiting) = Joining.Join(
             connection,
-            _permissions,
+            _services.Permissions,
             account,
             ReadServerId(request),
             request.JoinServer,
@@ -232,10 +274,48 @@ internal sealed class ServerRequests
                 cancellationToken);
         }
 
+        if (route.IsRepeatable)
+        {
+            return await _database.WriteAsync(
+                FindSource(request),
+                connection => route.Answer(CreateContext(connection, account, request, route), request),
+                cancellationToken);
+        }
+
         ServerContext.Require(ActionId.TryRead(request.ActionId, out ActionId? action), ErrorCode.InvalidRequest);
+        CountMessage(account, request.ContentCase);
         return await _database.WriteAsync(
+            FindSource(request),
             connection => Change(connection, account, request, route, action!.Value),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Counts a message for the limit of its author. This happens before the request waits for the database, so that
+    /// nobody can fill the queue.
+    /// </summary>
+    private void CountMessage(AccountId account, Content content)
+    {
+        if (content is not (Content.SendMessage or Content.EditMessage or Content.StartThread))
+        {
+            return;
+        }
+
+        TimeSpan wait = _services.Limits.Count(account);
+        if (wait > TimeSpan.Zero)
+        {
+            throw new RefusedException(ErrorCode.TryAgain, wait);
+        }
+    }
+
+    /// <summary>
+    /// Returns a number for the Server, so that the database takes the changes of each Server in turn. A part of its
+    /// random ID is enough: if two Servers ever had the same number, they would only share their turn.
+    /// </summary>
+    private static long FindSource(Request request)
+    {
+        ReadOnlySpan<byte> id = request.ServerId.Span;
+        return id.Length < sizeof(long) ? 0 : BinaryPrimitives.ReadInt64LittleEndian(id);
     }
 
     private Reply Change(
@@ -280,7 +360,7 @@ internal sealed class ServerRequests
         Route route)
     {
         ServerRow? server = ReadServerId(request) is ServerId id ? ServerStore.Find(connection, id) : null;
-        MemberAccess? access = server is null ? null : _permissions.Find(connection, server.Number, account);
+        MemberAccess? access = server is null ? null : _services.Permissions.Find(connection, server.Number, account);
         ServerContext.Require(access is not null, ErrorCode.NotFound);
 
         // For everyone except its Owner, a deleted Server no longer exists.
@@ -288,7 +368,7 @@ internal sealed class ServerRequests
             || (route.WorksDeleted && access!.IsOwner && !server.IsDeletedByNodeAdmin);
         ServerContext.Require(isInReach, ErrorCode.NotFound);
         ServerContext.Require(!server.IsSuspended || route.WorksSuspended, ErrorCode.ServerSuspended);
-        return new ServerContext(connection, server, access!, _permissions, _time.GetUtcNow());
+        return new ServerContext(connection, server, access!, _services, _time.GetUtcNow());
     }
 
     private long GetNow()
@@ -305,9 +385,17 @@ internal sealed class ServerRequests
 
         public bool AnswersRepeats { get; private init; }
 
+        public bool IsRepeatable { get; private init; }
+
         public static Route Read(Func<ServerContext, Request, Reply> answer, bool worksSuspended = false)
         {
             return new Route(answer, IsChange: false) { WorksSuspended = worksSuspended };
+        }
+
+        /// <summary>A change that does no harm when it is made again, so nobody has to remember it.</summary>
+        public static Route Repeatable(Func<ServerContext, Request, Reply> answer)
+        {
+            return new Route(answer, IsChange: true) { IsRepeatable = true };
         }
 
         /// <param name="answer">Makes the change.</param>

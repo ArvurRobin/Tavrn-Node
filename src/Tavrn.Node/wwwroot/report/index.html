@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Report illegal content</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/steps.js" defer></script>
+<script src="report.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Report illegal content</h1>
+<noscript><p class="error">This page needs JavaScript. Please switch it on for this page. You can also write to the
+  operator, whose address is in the <a href="/legal">legal information</a>.</p></noscript>
+
+<p class="error" id="error" role="alert" hidden></p>
+
+<div id="closed" hidden>
+  <p>People need an invitation or an operator to get an account on this Node, so its content is not public. Members
+    report messages in the app. Everyone else can write to the operator, whose address is in the
+    <a href="/legal">legal information</a>.</p>
+</div>
+
+<form id="report" hidden>
+  <p>Have you found something on this Node that is against the law? Tell its operator here. If you have an account, you
+    can also report the message itself in the app.</p>
+  <label for="place">Where is it?</label>
+  <textarea id="place" rows="2" required maxlength="500" aria-describedby="place-hint"></textarea>
+  <p class="hint" id="place-hint">The name of the Server and the channel, who has written it, and when.</p>
+  <label for="reason">What is it, and why do you think it is illegal?</label>
+  <textarea id="reason" rows="6" required maxlength="4000"></textarea>
+  <label for="name">Your name</label>
+  <input id="name" maxlength="100" autocomplete="name" aria-describedby="contact-hint">
+  <label for="email">Your email address</label>
+  <input id="email" type="email" maxlength="254" autocomplete="email" aria-describedby="contact-hint">
+  <p class="hint" id="contact-hint">The operator uses both only for this report. You can leave them empty, for example if
+    it is about the sexual abuse of children. Without an email address, nobody can tell you the decision.</p>
+  <label class="check"><input type="checkbox" id="is-honest" required>
+    <span>To the best of my knowledge, everything I have written is correct and complete.</span></label>
+  <p class="hint">The operator can read your report until it is decided. Then the Node deletes it. More about that is in the
+    <a href="/legal" target="_blank">legal information</a>.</p>
+  <button>Send report</button>
+</form>
+
+<div id="finished" hidden>
+  <h2>Your report has arrived</h2>
+  <p id="finished-text"></p>
+</div>
+</main>
+</body>
+</html>

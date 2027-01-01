@@ -42,13 +42,14 @@ internal static class AdministrationAnswer
         return s_answers.AnswerAsync(context, requestFormat, run, answerFormat);
     }
 
-    private static Task RefuseAsync(HttpContext context, AdministrationProblem problem)
+    public static Task RefuseAsync(HttpContext context, AdministrationProblem problem)
     {
         context.Response.StatusCode = problem.Error switch
         {
             AdministrationError.NotAllowed => StatusCodes.Status403Forbidden,
             AdministrationError.NotFound => StatusCodes.Status404NotFound,
-            AdministrationError.TooManyTries => StatusCodes.Status429TooManyRequests,
+            AdministrationError.TooManyTries or AdministrationError.TooManyExports =>
+                StatusCodes.Status429TooManyRequests,
             _ => StatusCodes.Status400BadRequest,
         };
 

@@ -4,9 +4,11 @@ using OtpNet;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
+using Tavrn.Node.Presence;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol.Messages;
@@ -19,6 +21,9 @@ namespace Tavrn.Node.Tests.Accounts;
 internal sealed class TestAccounts : IAsyncDisposable
 {
     public const string Password = "correct horse battery";
+
+    // Hashing a password is slow on purpose, and the tests create thousands of accounts. So all share one real hash.
+    private static readonly Lazy<Task<byte[]>> s_passwordHash = new(HashPasswordAsync);
 
     private readonly TemporaryFolder _temporary = new();
     private readonly OneTimeCode[] _backupCodes = [OneTimeCode.Create(), OneTimeCode.Create()];
@@ -38,6 +43,11 @@ internal sealed class TestAccounts : IAsyncDisposable
     public NodeKeys Keys => _keys!;
 
     public Permissions Permissions { get; private set; } = null!;
+
+    public OnlineStatus Online { get; } = new();
+
+    /// <summary>What answering requests about Servers needs.</summary>
+    public ServerServices Services { get; private set; } = null!;
 
     public AccountService Accounts { get; private set; } = null!;
 
@@ -59,10 +69,11 @@ internal sealed class TestAccounts : IAsyncDisposable
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
-        Assert.True(Database.TryOpen(_temporary.File("tavrn.db"), changes, TimeProvider.System, out _database));
+        _database = TestDatabase.Open(_temporary.File("tavrn.db"), changes);
         var store = new NodeKeyStore(DataFolder.Open(_temporary.Path), _database);
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
         Permissions = new Permissions(_database);
+        Services = new ServerServices(Permissions, new MessageLimits(Clock), Online);
         Accounts = new AccountService(_database, Passwords, _keys, Permissions, Clock);
         Administration = new AccountAdministration(_database, Clock);
         SecondFactor = new SecondFactor(_database, _keys, Clock);
@@ -99,8 +110,15 @@ internal sealed class TestAccounts : IAsyncDisposable
     /// <summary>Creates an account that can be used at once.</summary>
     public async Task<AccountId> SignUpAsync(string username, CancellationToken cancellationToken)
     {
-        await Accounts.SignUpAsync(NewAccount(username), isWaiting: false, cancellationToken);
-        return await FindIdAsync(username, cancellationToken);
+        byte[] passwordHash = await s_passwordHash.Value;
+        return await Database.WriteAsync(
+            connection => Accounts.Add(
+                connection,
+                NewAccount(username),
+                passwordHash,
+                isNodeAdmin: false,
+                isWaiting: false),
+            cancellationToken);
     }
 
     /// <summary>Creates the first Node Admin of the Node.</summary>
@@ -215,6 +233,13 @@ internal sealed class TestAccounts : IAsyncDisposable
         }
     }
 
+    /// <summary>Deletes all messages and Servers that have to go at the moment.</summary>
+    public async Task RemoveMessagesAsync(CancellationToken cancellationToken)
+    {
+        using var remover = new MessageRemover(Database, Clock);
+        await remover.RunOnceAsync(cancellationToken);
+    }
+
     /// <summary>
     /// Returns how SQLite would run the query, one line per table, for example whether it uses an index.
     /// </summary>
@@ -250,5 +275,11 @@ internal sealed class TestAccounts : IAsyncDisposable
         Authenticator.Dispose();
         Passwords.Dispose();
         _temporary.Dispose();
+    }
+
+    private static async Task<byte[]> HashPasswordAsync()
+    {
+        using var passwords = new PasswordHasher();
+        return await passwords.HashAsync(Password, CancellationToken.None);
     }
 }

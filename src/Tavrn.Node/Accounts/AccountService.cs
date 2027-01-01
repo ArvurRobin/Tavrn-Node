@@ -175,17 +175,8 @@ internal sealed class AccountService : IAccounts
         }
     }
 
-    private static bool IsFor(NodeInvite invite, string username)
-    {
-        return invite.Username is null || invite.Username.Equals(username, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private bool IsFree(SqliteConnection connection, string username)
-    {
-        return Usernames.IsFree(connection, username, GetNow());
-    }
-
-    private AccountId Add(
+    /// <summary>Stores an account whose password is already hashed, as part of a larger change.</summary>
+    public AccountId Add(
         SqliteConnection connection,
         NewAccount account,
         byte[] passwordHash,
@@ -199,6 +190,16 @@ internal sealed class AccountService : IAccounts
         SecondFactorStore.AddAuthenticator(connection, id, _safe.Seal(account.Authenticator, id), account.UsedStep);
         SecondFactorStore.AddBackupCodes(connection, id, account.BackupCodes);
         return id;
+    }
+
+    private static bool IsFor(NodeInvite invite, string username)
+    {
+        return invite.Username is null || invite.Username.Equals(username, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool IsFree(SqliteConnection connection, string username)
+    {
+        return Usernames.IsFree(connection, username, GetNow());
     }
 
     private long GetNow()

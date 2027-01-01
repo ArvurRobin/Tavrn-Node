@@ -2,6 +2,8 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.ActionLogs;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Reset;
 
@@ -115,6 +117,12 @@ internal static class NodeAdminReset
         var code = OneTimeCode.Create();
         long expiresAt = (TimeProvider.System.GetUtcNow() + s_lifetime).ToUnixTimeMilliseconds();
         AccountCareStore.ResetLogin(connection, chosen.Id, code.Hash(), expiresAt);
+
+        // The other Node Admins should notice it. The command cannot know who sits at the machine, so the entry names
+        // the account itself.
+        connection.LogForNode(
+            new ActionEntry(LoggedAction.RecoveryCommandUsed, chosen.Id, Account: chosen.Id),
+            TimeProvider.System);
         transaction.Commit();
         ShowLink(chosen.Username, code, port);
         return ExitCode.Success;

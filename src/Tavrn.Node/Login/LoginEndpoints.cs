@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Exports;
 using Tavrn.Node.Storage;
 using Tavrn.Node.Web;
 
@@ -24,6 +25,7 @@ internal static class LoginEndpoints
         NodeLogin login = services.GetRequiredService<NodeLogin>();
         Sessions sessions = services.GetRequiredService<Sessions>();
         OwnAccount account = services.GetRequiredService<OwnAccount>();
+        AccountExport export = services.GetRequiredService<AccountExport>();
         OwnEmail email = services.GetRequiredService<OwnEmail>();
         Database database = services.GetRequiredService<Database>();
 
@@ -79,6 +81,7 @@ internal static class LoginEndpoints
             context,
             LoginFormat.Default.DeleteAccountRequest,
             request => DeleteAccountAsync(context, session, request, account))));
+        own.MapPost("/export", gate.ForUsers((context, session) => ExportAsync(context, session, account, export)));
     }
 
     private static async Task AnswerStateAsync(HttpContext context, Database database)
@@ -120,6 +123,34 @@ internal static class LoginEndpoints
         await sessions.EndAsync(session, context.RequestAborted);
         SessionCookie.Remove(context);
         context.Response.StatusCode = StatusCodes.Status204NoContent;
+    }
+
+    private static async Task ExportAsync(
+        HttpContext context,
+        Session session,
+        OwnAccount account,
+        AccountExport export)
+    {
+        ExportAccountRequest? request = await JsonExchange.ReadAsync(
+            context,
+            LoginFormat.Default.ExportAccountRequest);
+        if (request is null)
+        {
+            await ApiGate.RefuseAsync(context, LoginError.InvalidRequest);
+            return;
+        }
+
+        bool isRunning = await export.TryRunAsync(session.Account, async () =>
+        {
+            LoginProblem problem = await account.AllowExportAsync(session, request, context.RequestAborted);
+            await (problem.Error == LoginError.None
+                ? export.SendAsync(context, session.Account)
+                : ApiGate.RefuseAsync(context, problem));
+        });
+        if (!isRunning)
+        {
+            await ApiGate.RefuseAsync(context, LoginError.TooManyExports);
+        }
     }
 
     private static async Task<LoginProblem> DeleteAccountAsync(

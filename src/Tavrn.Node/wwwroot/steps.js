@@ -55,9 +55,9 @@ function showStep(id)
 
 /**
  * Sends a request and returns the answer. If the Node refuses, it returns null and shows the reason, unless there is a
- * function for this error among the reactions.
+ * function for this error among the reactions. The last function says what to read from the answer.
  */
-async function ask(path, request, reactions = {})
+async function ask(path, request, reactions = {}, read = (response) => response.json())
 {
   const options = request === undefined
     ? {}
@@ -66,12 +66,12 @@ async function ask(path, request, reactions = {})
   try
   {
     const response = await fetch(apiPath + path, options);
-    const answer = response.status === 204 ? {} : await response.json();
     if (response.ok)
     {
-      return answer;
+      return response.status === 204 ? {} : await read(response);
     }
 
+    const answer = await response.json();
     if (answer.error === "notLoggedIn")
     {
       location.replace("/login/");
@@ -125,11 +125,28 @@ function onSubmit(stepId, action)
 
 function saveAsFile(name, type, content)
 {
+  saveBlob(name, new Blob([content], { type }));
+}
+
+function saveBlob(name, blob)
+{
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([content], { type }));
+  link.href = URL.createObjectURL(blob);
   link.download = name;
   link.click();
   URL.revokeObjectURL(link.href);
+}
+
+/** Sends a request whose answer is a file, and saves that. Returns null if the Node refuses. */
+async function askForFile(path, request, name)
+{
+  const blob = await ask(path, request, {}, (response) => response.blob());
+  if (blob)
+  {
+    saveBlob(name, blob);
+  }
+
+  return blob;
 }
 
 /** The passwords are not needed any more once everything is done. */

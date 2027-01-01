@@ -26,6 +26,11 @@ internal static class AccountCareStore
         WHERE account_id = $id AND suspended_at IS NOT NULL
         """;
 
+    private const string IsSuspendedSql = """
+        SELECT EXISTS (
+            SELECT 1 FROM accounts WHERE account_id = $id AND suspended_at IS NOT NULL AND username IS NOT NULL)
+        """;
+
     private const string FindOwnerSql = """
         SELECT account_id, username, email FROM accounts
         WHERE account_id = $id AND is_waiting = 0 AND username IS NOT NULL AND deleted_at IS NULL
@@ -78,6 +83,11 @@ internal static class AccountCareStore
     public static bool LiftSuspension(SqliteConnection connection, AccountId id)
     {
         return connection.Run(LiftSuspensionSql, ("$id", id.Value)) == 1;
+    }
+
+    public static bool IsSuspended(SqliteConnection connection, AccountId id)
+    {
+        return connection.ReadAnswer(IsSuspendedSql, ("$id", id.Value));
     }
 
     /// <summary>Returns the owner of an account in use, or nothing if there is no such account.</summary>

@@ -126,7 +126,7 @@ internal static class Program
         using var stop = new CancellationTokenSource();
 
         Task<ClientEnd> connected = client.RunAsync(stop.Token);
-        var loop = new CommandLoop(channel, client, new ServerCommands(client, servers), profile.SessionKey!);
+        var loop = new CommandLoop(channel, client, servers, profile.SessionKey!);
         Task commands = loop.RunAsync(stop.Token);
         await Task.WhenAny(connected, commands);
         await stop.CancelAsync();

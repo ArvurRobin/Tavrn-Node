@@ -117,6 +117,50 @@ internal static class MailTexts
             """);
     }
 
+    /// <summary>
+    /// Confirms a report of the public form. It repeats nothing of the report, because anyone can enter any address
+    /// there.
+    /// </summary>
+    public static MailMessage ReportReceived(string recipient, string nodeName, string nodeAddress)
+    {
+        return new MailMessage(recipient, $"Your report to {nodeName}", $"""
+            Hello,
+
+            {nodeName} has received a report with this email address. The operator will check it and tell you the
+            decision by email. After that, the Node deletes your report and your address.
+
+            If you did not report anything, please tell the operator:
+
+            {nodeAddress}/legal
+            """);
+    }
+
+    /// <summary>Tells someone without an account what became of the report.</summary>
+    public static MailMessage ReportDecided(
+        string recipient,
+        string nodeName,
+        string nodeAddress,
+        bool isUpheld,
+        string answer)
+    {
+        string decision = isUpheld
+            ? "and has acted on it"
+            : "and has found no reason to act";
+        return new MailMessage(recipient, $"Decision about your report to {nodeName}", $"""
+            Hello,
+
+            the operator of {nodeName} has checked your report {decision}. The reason:
+
+            {answer}
+
+            People have made this decision, not a program. If you disagree, you can write to the operator. You can also
+            go to an out-of-court dispute settlement body or to a court. Your report and your address are now deleted
+            from the Node. This is how you reach the operator:
+
+            {nodeAddress}/legal
+            """);
+    }
+
     /// <summary>Lets a Node Admin check the mail settings.</summary>
     public static MailMessage Test(string recipient, string nodeName)
     {

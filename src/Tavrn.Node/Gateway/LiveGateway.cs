@@ -13,13 +13,20 @@ internal sealed class LiveGateway
     private readonly LiveConnections _connections;
     private readonly CatchUp _catchUp;
     private readonly LiveRequests _requests;
+    private readonly LiveSignals _signals;
     private readonly TimeProvider _time;
 
-    public LiveGateway(LiveConnections connections, CatchUp catchUp, LiveRequests requests, TimeProvider time)
+    public LiveGateway(
+        LiveConnections connections,
+        CatchUp catchUp,
+        LiveRequests requests,
+        LiveSignals signals,
+        TimeProvider time)
     {
         _connections = connections;
         _catchUp = catchUp;
         _requests = requests;
+        _signals = signals;
         _time = time;
     }
 
@@ -152,12 +159,21 @@ internal sealed class LiveGateway
                         WaitSeconds = 1,
                     };
                 connection.Send(new NodeMessage { Reply = reply }.ToByteArray());
+                if (message.Request.MarkRead is not null && reply.Error == ErrorCode.Unspecified)
+                {
+                    _signals.MoveReadMarker(connection, message.Request);
+                }
+
                 break;
 
             case AppMessage.ContentOneofCase.Signal:
                 if (message.Signal.SignOfLife is not null)
                 {
                     _connections.SendSignOfLife(connection);
+                }
+                else if (message.Signal.Typing is Typing typing && connection.TryCountRequest())
+                {
+                    await _signals.ShowTypingAsync(connection.Session.Account, typing, cancellationToken);
                 }
 
                 break;

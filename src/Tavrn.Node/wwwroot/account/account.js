@@ -25,6 +25,7 @@ const errorTexts =
   emailTaken: "This email address already belongs to another account on this Node.",
   emailNotSent: "The Node could not send an email to this address. Check it, or try again later.",
   wrongEmailCode: "The code from the email is wrong or too old.",
+  tooManyExports: "Other downloads are running at the moment. Please try again in a few minutes.",
 };
 
 let ticket = null;
@@ -160,6 +161,16 @@ async function removeEmail()
   }
 }
 
+async function exportData()
+{
+  const code = await askForCode("The file contains everything that this Node stores about you. Keep it in a safe "
+    + "place.");
+  if (code !== null && await askForFile("account/export", { code }, "tavrn-data.json"))
+  {
+    showNotice("Your data is saved as a file.");
+  }
+}
+
 onSubmit("delete-account", async () =>
 {
   const deletesMessages = document.querySelector("input[name=messages]:checked").value === "delete";
@@ -203,6 +214,7 @@ async function refresh()
 
   showUsername(state);
   byId("node-name").textContent = state.nodeName;
+  byId("account-id").textContent = state.accountId;
   byId("node-admin").hidden = !state.isNodeAdmin;
   byId("backup-code-count").textContent = state.backupCodeCount;
   showSessions(state);
@@ -213,6 +225,7 @@ async function refresh()
 byId("log-out").append(createButton("Log out", logOut));
 byId("remove-email").append(createButton("Delete address", removeEmail));
 byId("end-others").append(createButton("Log out all other devices", () => endSessions(null)));
+byId("export-data").append(createButton("Download my data", exportData));
 byId("replace-backup-codes").append(createButton("Create new backup codes", replaceBackupCodes));
 byId("prepare-authenticator").append(createButton("Set up a new authenticator app", prepareAuthenticator));
 refresh();

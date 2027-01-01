@@ -61,6 +61,7 @@ internal sealed class EventMessages
             AccountId = (ulong)account.Id.Value,
             Username = account.Username,
             IsNodeAdmin = account.IsNodeAdmin,
+            HidesOnlineStatus = account.HidesOnlineStatus,
         };
     }
 
@@ -93,6 +94,9 @@ internal sealed class EventMessages
             case EventKind.SessionsChanged:
                 return new Event { SessionsChanged = new SessionsChanged() };
 
+            case EventKind.NoticesChanged:
+                return new Event { NoticesChanged = new NoticesChanged() };
+
             default:
                 throw new InvalidOperationException($"No message exists for the event {stored.Kind}.");
         }
@@ -113,6 +117,12 @@ internal sealed class EventMessages
         ServerRow? server = ServerStore.Read(connection, stored.Server!.Value);
         if (server is null)
         {
+            return;
+        }
+
+        if (ChatEvents.Describes(stored.Kind))
+        {
+            AddChatEvent(connection, stored, server, audience, messages);
             return;
         }
 
@@ -137,6 +147,33 @@ internal sealed class EventMessages
             }
 
             if (message is not null)
+            {
+                messages.Add((account, message));
+            }
+        }
+    }
+
+    private void AddChatEvent(
+        SqliteConnection connection,
+        StoredEvent stored,
+        ServerRow server,
+        IReadOnlySet<AccountId> audience,
+        List<(AccountId Account, byte[] Message)> messages)
+    {
+        // Nobody can open the Server while it is closed. When it opens again, apps load everything anew.
+        if (audience.Count == 0
+            || server.IsSuspended
+            || server.IsDeleted
+            || ChatEvents.Describe(connection, server.Number, stored) is not (Event change, var isVisible))
+        {
+            return;
+        }
+
+        change.ServerId = ByteString.CopyFrom(server.Id.ToByteArray());
+        byte[] message = Finish(change, stored);
+        foreach (AccountId account in FindRecipients(connection, stored, audience))
+        {
+            if (_permissions.Find(connection, server.Number, account) is MemberAccess access && isVisible(access))
             {
                 messages.Add((account, message));
             }

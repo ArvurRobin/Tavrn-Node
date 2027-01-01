@@ -66,6 +66,11 @@ public sealed class NodeAdminResetTests : IAsyncLifetime
         (int exitCode, _, _) = await RunAsync(_test.FolderPath, "ROBIN");
 
         Assert.Equal(ExitCode.Success, exitCode);
+        Assert.Equal(
+            "Robin",
+            await _test.ReadAsync(
+                "SELECT username FROM action_log JOIN accounts ON accounts.account_id = actor_id WHERE action = 81",
+                TestEnd));
         Assert.Equal(2L, await CountLoginsAsync());
         Assert.Equal(
             "Robin",

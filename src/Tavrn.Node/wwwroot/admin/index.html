@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <script src="/steps.js" defer></script>
 <script src="servers.js" defer></script>
+<script src="reports.js" defer></script>
 <script src="admin.js" defer></script>
 </head>
 <body>
@@ -26,6 +27,16 @@
 </section>
 
 <section>
+  <h2>Reports</h2>
+  <p>You get reports about Servers and their Admins, those that the moderators of a Server have not decided within 7 days,
+    and those of people without an account. The sooner you decide, the better: once you know of illegal content, you can
+    be liable for it.</p>
+  <p id="no-reports">There are no open reports.</p>
+  <ul class="entries" id="reports"></ul>
+  <p class="hint" id="more-reports" hidden>There are more reports. They appear once you have decided these.</p>
+</section>
+
+<section>
   <h2>Accounts</h2>
   <form id="search-accounts">
     <label for="account-name">Username begins with</label>
@@ -42,6 +53,15 @@
   <p id="no-found-accounts">There is no such account.</p>
   <ul class="entries" id="found-accounts"></ul>
   <p class="hint" id="more-accounts" hidden>There are more accounts. Enter more of the name to find them.</p>
+  <h3>Messages of a deleted account</h3>
+  <form id="delete-messages">
+    <label for="deleted-account-id">Account number</label>
+    <input id="deleted-account-id" required inputmode="numeric" pattern="[0-9]{7,9}" autocomplete="off"
+      aria-describedby="deleted-account-hint">
+    <p class="hint" id="deleted-account-hint">If someone has deleted the account but left the messages, and now asks you to
+      delete them as well. The name is gone, so they have to tell you the number of the account.</p>
+    <button>Delete messages</button>
+  </form>
 </section>
 
 <section>
@@ -260,6 +280,18 @@
     <textarea id="server-action-reason" rows="4" maxlength="500" aria-describedby="server-action-hint"></textarea>
     <p class="hint" id="server-action-hint">It appears in the log of the Node and in the log of the Server.</p>
     <button value="confirmed">Confirm</button>
+    <button value="" class="secondary">Cancel</button>
+  </form>
+</dialog>
+
+<dialog id="decide-report">
+  <form method="dialog">
+    <h2 id="decide-title"></h2>
+    <label for="decide-answer">Reason for your decision</label>
+    <textarea id="decide-answer" rows="4" maxlength="500" aria-describedby="decide-hint"></textarea>
+    <p class="hint" id="decide-hint">The person who has reported it gets this text, and so does the author if you delete the
+      message. It also appears in the log.</p>
+    <button value="confirmed">Decide</button>
     <button value="" class="secondary">Cancel</button>
   </form>
 </dialog>

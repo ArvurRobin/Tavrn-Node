@@ -18,7 +18,7 @@
 
 <div id="account" hidden>
 <p>You are logged in as <strong id="username"></strong> on <span id="node-name"></span>.</p>
-<p>There are no Servers and chats in this version yet.</p>
+<p>The apps for chatting are still being built.</p>
 <p id="node-admin" hidden><a href="/admin/">Manage this Node</a></p>
 <div id="log-out"></div>
 
@@ -104,6 +104,13 @@
 </section>
 
 <section>
+  <h2>Your data</h2>
+  <p>Download a copy of everything that this Node stores about you: your account, your Servers, your messages, reactions
+    and votes. Text files such as this one (JSON) can be opened in any editor.</p>
+  <div id="export-data"></div>
+</section>
+
+<section>
   <h2>Delete account</h2>
   <p>Your account is closed at once, and all devices are logged out. For 30 days, you can restore it by logging in.
     After that, your data is removed for good.</p>
@@ -111,7 +118,8 @@
     <fieldset>
       <legend>What happens to your messages on this Node?</legend>
       <label class="check"><input type="radio" name="messages" value="keep" checked>
-        <span>They stay, but show "Deleted user" instead of your name.</span></label>
+        <span>They stay, but show "Deleted user" instead of your name. Note down your account number
+          <strong id="account-id"></strong>: with it, the operator can still delete them later.</span></label>
       <label class="check"><input type="radio" name="messages" value="delete">
         <span>They are hidden at once, and deleted together with the account.</span></label>
     </fieldset>

@@ -58,8 +58,6 @@ public sealed class EventLogUpdateTests : IDisposable
 
     private Database Open(SchemaChange[] changes)
     {
-        string file = _temporary.File("tavrn.db");
-        Assert.True(Database.TryOpen(file, changes, TimeProvider.System, out Database? database));
-        return database;
+        return TestDatabase.Open(_temporary.File("tavrn.db"), changes);
     }
 }

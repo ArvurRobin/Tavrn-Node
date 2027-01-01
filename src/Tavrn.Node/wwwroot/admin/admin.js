@@ -29,6 +29,7 @@ const errorTexts =
   ownAccount: "You cannot do this to your own account.",
   wrongCode: "The code is wrong or was used before. Each one works only once, so wait for the next one.",
   tooManyTries: "There were too many wrong codes. Please try again in {wait}.",
+  tooManyExports: "Other downloads are running at the moment. Please try again in a few minutes.",
 };
 
 const mailProblems =
@@ -96,6 +97,11 @@ function showFoundAccount(account)
     item.append(createElement("br"), createButton("Reset login", () => resetLogin(account)));
   }
 
+  if (account.suspendedAt)
+  {
+    item.append(createButton("Download data", () => exportData(account)));
+  }
+
   item.append(account.suspendedAt
     ? createButton("Lift suspension", () =>
       change("/accounts/lift-suspension", { accountId }, `${username} can log in again.`))
@@ -122,6 +128,30 @@ async function suspend({ accountId, username })
     await change("/accounts/suspend", { accountId, reason }, `${username} is suspended.`);
   }
 }
+
+/** Whoever is suspended still has the right to get their data, but cannot log in to do so. */
+async function exportData({ accountId, username })
+{
+  const code = await askForCode(`The file contains everything that this Node stores about ${username}, also their `
+    + "messages. Only do this if they have asked for it, and send it only to them. The log will show it.");
+  if (code !== null && await askForFile("/accounts/export", { accountId, code }, `tavrn-data-${accountId}.json`))
+  {
+    await refresh();
+    showNotice(`The data of ${username} is saved as a file.`);
+  }
+}
+
+onSubmit("delete-messages", async () =>
+{
+  const accountId = Number(valueOf("deleted-account-id"));
+  const code = await askForCode(`All messages of the deleted account ${accountId} disappear for good.`);
+  if (code !== null && await ask("/accounts/delete-messages", { accountId, code }))
+  {
+    byId("deleted-account-id").value = "";
+    await refresh();
+    showNotice("The messages are hidden now, and are deleted within minutes.");
+  }
+});
 
 async function resetLogin({ accountId, username, hasEmail })
 {
@@ -180,6 +210,7 @@ async function refresh()
     showInvites(state.invites);
     showMailUse(state.mail);
     await searchAccounts();
+    await refreshReports();
     await refreshServers();
   }
 

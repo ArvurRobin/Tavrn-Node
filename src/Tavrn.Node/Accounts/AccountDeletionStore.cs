@@ -33,6 +33,8 @@ internal static class AccountDeletionStore
                     AND suspended_at IS NULL AND deleted_at IS NULL AND password_hash IS NOT NULL)
         """;
 
+    private const string DeletesMessagesSql = "SELECT deletes_messages FROM accounts WHERE account_id = $id";
+
     private const string ArchiveSql = """
         UPDATE accounts SET deleted_at = $now, deletes_messages = $deletesMessages
         WHERE account_id = $id AND deleted_at IS NULL AND username IS NOT NULL
@@ -44,16 +46,22 @@ internal static class AccountDeletionStore
         WHERE account_id = $id AND deleted_at IS NOT NULL
         """;
 
-    // The empty row stays, so that the number is never given out again.
+    // The empty row stays, so that the number is never given out again. It also still says whether the messages are
+    // hidden, because deleting them takes a while.
     private const string EmptySql = """
         DELETE FROM authenticators WHERE account_id = $id;
         DELETE FROM backup_codes WHERE account_id = $id;
         DELETE FROM login_resets WHERE account_id = $id;
         UPDATE accounts
         SET username = NULL, password_hash = NULL, email = NULL, is_node_admin = 0, created_at = 0,
-            suspended_at = NULL, suspension_reason = NULL, deleted_at = NULL, deletes_messages = 0,
+            suspended_at = NULL, suspension_reason = NULL, deleted_at = NULL, hides_online_status = 0,
             last_used_at = 0, warned_at = NULL
         WHERE account_id = $id;
+        """;
+
+    private const string HideMessagesOfEmptySql = """
+        UPDATE accounts SET deletes_messages = 1
+        WHERE account_id = $id AND username IS NULL AND deletes_messages = 0
         """;
 
     private const string SetLastUsedSql = """
@@ -71,6 +79,12 @@ internal static class AccountDeletionStore
     public static bool IsLastNodeAdmin(SqliteConnection connection, AccountId account)
     {
         return connection.ReadAnswer(IsLastNodeAdminSql, ("$id", account.Value));
+    }
+
+    /// <summary>Tells whether the messages of a deleted account are hidden and go together with it.</summary>
+    public static bool DeletesMessages(SqliteConnection connection, AccountId account)
+    {
+        return connection.ReadAnswer(DeletesMessagesSql, ("$id", account.Value));
     }
 
     /// <returns>False if there is no such account, or if it is already deleted.</returns>
@@ -101,6 +115,13 @@ internal static class AccountDeletionStore
         SessionStore.RemoveAll(connection, account);
         ReservedUsernameStore.RemoveAll(connection, account);
         connection.Run(EmptySql, ("$id", account.Value));
+    }
+
+    /// <summary>Hides the messages that someone left behind when the account was deleted.</summary>
+    /// <returns>False if the account still exists, or if its messages are already hidden.</returns>
+    public static bool HideMessagesOfEmpty(SqliteConnection connection, AccountId account)
+    {
+        return connection.Run(HideMessagesOfEmptySql, ("$id", account.Value)) == 1;
     }
 
     /// <summary>Remembers that the owner has used the account today.</summary>

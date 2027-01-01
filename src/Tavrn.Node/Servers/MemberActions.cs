@@ -32,6 +32,15 @@ internal static class MemberActions
         };
     }
 
+    /// <summary>Lists who is online at the moment and does not hide it.</summary>
+    public static Reply ListOnline(ServerContext context)
+    {
+        IEnumerable<ulong> online = context.Services.Online
+            .FindOnline(MemberStore.ListIds(context.Connection, context.Server))
+            .Select(account => (ulong)account.Value);
+        return new Reply { AccountList = new AccountList { AccountIds = { online } } };
+    }
+
     public static Reply SetRole(ServerContext context, SetMemberRoleRequest request)
     {
         context.Require(Permission.RolesAndGroups, PermissionLevels.RolesAndGroupsAssign);
