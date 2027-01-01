@@ -28,10 +28,30 @@ internal sealed class EventPrinter : INodeListener
         {
             Event.ContentOneofCase.AccountChanged => $"The account is now {Describe(change.AccountChanged)}.",
             Event.ContentOneofCase.SessionsChanged => "A device was logged in or out.",
+            Event.ContentOneofCase.NoticesChanged => "There is a new notice, or one is gone.",
+            >= Event.ContentOneofCase.MessageChanged when !change.ServerId.IsEmpty => DescribeChat(change),
             _ when !change.ServerId.IsEmpty => DescribeOnServer(change),
             _ => "Something this version does not know.",
         };
         Console.WriteLine($"Event {change.EventId}: {text}");
+        return Task.CompletedTask;
+    }
+
+    public Task OnSignalAsync(NodeSignal signal)
+    {
+        string? text = signal.ContentCase switch
+        {
+            NodeSignal.ContentOneofCase.Typing => $"{signal.Typing.AccountId} is typing.",
+            NodeSignal.ContentOneofCase.PresenceChanged => Describe(signal.PresenceChanged),
+            NodeSignal.ContentOneofCase.ReadMarkerMoved =>
+                $"Read up to #{signal.ReadMarkerMoved.Marker.MessageId} on another device.",
+            _ => null,
+        };
+        if (text is not null)
+        {
+            Console.WriteLine(text);
+        }
+
         return Task.CompletedTask;
     }
 
@@ -64,6 +84,34 @@ internal sealed class EventPrinter : INodeListener
             Event.ContentOneofCase.ApplicationRefused => "Your application for a Server was refused.",
             _ => "Something this version does not know.",
         };
+    }
+
+    private string DescribeChat(Event change)
+    {
+        string name = _servers.FindName(change.ServerId);
+        return change.ContentCase switch
+        {
+            Event.ContentOneofCase.MessageChanged => $"{name}: {ChatAnswers.Describe(change.MessageChanged)}",
+            Event.ContentOneofCase.OwnMarksChanged =>
+                Describe(change.OwnMarksChanged),
+            Event.ContentOneofCase.MessagesOfAccountChanged =>
+                $"The messages of {change.MessagesOfAccountChanged.AccountId} on {name} are gone or back.",
+            Event.ContentOneofCase.ThreadChanged => $"{name}: {ChatAnswers.Describe(change.ThreadChanged)}",
+            Event.ContentOneofCase.ThreadRemoved => $"Thread {change.ThreadRemoved.ThreadId} on {name} is gone.",
+            Event.ContentOneofCase.ReportsChanged => $"The reports on {name} have changed.",
+            _ => "Something this version does not know.",
+        };
+    }
+
+    private static string Describe(OwnMarks marks)
+    {
+        string votes = marks.Votes.Count == 0 ? "" : $" Your votes: {string.Join(", ", marks.Votes)}";
+        return $"Your reactions to #{marks.MessageId}: {string.Concat(marks.Reactions)}{votes}";
+    }
+
+    private static string Describe(PresenceChanged presence)
+    {
+        return $"Online: {string.Join(", ", presence.OnlineIds)} Offline: {string.Join(", ", presence.OfflineIds)}";
     }
 
     private static string Describe(Account account)

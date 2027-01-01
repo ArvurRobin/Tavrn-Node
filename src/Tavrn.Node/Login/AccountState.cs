@@ -14,6 +14,7 @@ namespace Tavrn.Node.Login;
 /// <param name="BackupCodeCount">How many unused backup codes are left.</param>
 /// <param name="CurrentSessionId">The session that asks.</param>
 /// <param name="Sessions">All devices on which they are logged in.</param>
+/// <param name="AccountId">See <see cref="Accounts.AccountId"/>.</param>
 internal sealed record AccountState(
     string Username,
     long? NextUsernameChange,
@@ -23,4 +24,5 @@ internal sealed record AccountState(
     bool CanAddEmail,
     long BackupCodeCount,
     long CurrentSessionId,
-    IReadOnlyList<SessionInfo> Sessions);
+    IReadOnlyList<SessionInfo> Sessions,
+    long AccountId);

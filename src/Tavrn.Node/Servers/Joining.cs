@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
@@ -97,10 +98,14 @@ internal static class Joining
         return (server, IsWaiting: false);
     }
 
-    public static Reply Leave(ServerContext context)
+    public static Reply Leave(ServerContext context, LeaveServerRequest request)
     {
-        // The messages come with a later version. It has to look at the choice in the request.
         ServerContext.Require(!context.Access.IsOwner, ErrorCode.IsOwner);
+        if (request.DeletesMessages)
+        {
+            MessageRemovals.AddAuthor(context.Connection, context.Account, context.Server);
+        }
+
         RemoveMember(context.Connection, context.Permissions, context.Server, context.Account);
         return new Reply();
     }
@@ -291,6 +296,7 @@ internal static class Joining
     {
         bool hadApplied = JoinStore.RemoveApplication(connection, server, account);
         MemberStore.Add(connection, server, account, permissions.GetLayout(connection, server).UserRole.Id);
+        ReadMarkerStore.Start(connection, server, account);
         permissions.MarkChanged(connection, server);
         EventLog.AddForMember(connection, EventKind.ServerChanged, server, account);
         EventLog.AddForServer(connection, EventKind.MemberChanged, server, account.Value);

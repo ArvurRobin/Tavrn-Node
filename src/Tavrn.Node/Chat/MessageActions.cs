@@ -1,0 +1,199 @@
+using Tavrn.Node.Events;
+using Tavrn.Node.Reports;
+using Tavrn.Node.Servers;
+using Tavrn.Protocol;
+using Tavrn.Protocol.Messages;
+
+namespace Tavrn.Node.Chat;
+
+/// <summary>What members do with messages: send, edit, delete, read and pin.</summary>
+internal static class MessageActions
+{
+    private const int MessagesPerPage = 50;
+    private const int MostPins = 50;
+
+    /// <summary>Saves a message and tells everyone who can read the channel.</summary>
+    public static Reply Send(ServerContext context, SendMessageRequest request)
+    {
+        Place place = FindPlace(context, request.ChannelId, request.ThreadId);
+        context.RequireInChannel(place.Channel, Permission.Messages, PermissionLevels.MessagesSend);
+        if (place.Thread != 0)
+        {
+            context.RequireInChannel(
+                place.Channel,
+                Permission.ThreadsAndPolls,
+                PermissionLevels.ThreadsAndPollsTakePart);
+        }
+
+        string text = CheckText(request.Text);
+        Poll? poll = request.Poll is null ? null : PollActions.Check(context, place, request.Poll);
+        IReadOnlyCollection<Mention> mentions = Mentions.Find(context, place.Channel, text);
+        long? replyTo = CheckReply(context, place, request.ReplyToId);
+        context.CountMessage();
+
+        var message = new NewMessage(place, context.Account, text, replyTo, context.Now);
+        long id = MessageStore.Add(context.Connection, context.Server, message);
+        Mentions.Set(context, id, place, mentions, isNew: true);
+        if (poll is not null)
+        {
+            PollStore.Add(context.Connection, context.Server, id, poll);
+        }
+
+        // Nobody has to read the own messages, and whoever answers has seen what was there before.
+        ReadMarkerStore.Set(context.Connection, context.Server, context.Account, place, id);
+        context.Announce(EventKind.MessageChanged, id);
+        return new Reply { CreatedId = (ulong)id };
+    }
+
+    public static Reply Edit(ServerContext context, EditMessageRequest request)
+    {
+        MessageRow message = FindReadable(context, request.MessageId);
+        ServerContext.Require(message.Author == context.Account, ErrorCode.NotAllowed);
+        context.RequireInChannel(message.Place.Channel, Permission.Messages, PermissionLevels.MessagesSend);
+
+        // People have voted on the question as it was.
+        ServerContext.Require(
+            PollStore.Find(context.Connection, context.Server, message.Id) is null,
+            ErrorCode.NotAllowed);
+        string text = CheckText(request.Text);
+        if (text == message.Text)
+        {
+            return new Reply();
+        }
+
+        IReadOnlyCollection<Mention> mentions = Mentions.Find(context, message.Place.Channel, text);
+        context.CountMessage();
+        MessageStore.Edit(context.Connection, context.Server, message.Id, text, context.Now);
+        Mentions.Set(context, message.Id, message.Place, mentions, isNew: false);
+        context.Announce(EventKind.MessageChanged, message.Id);
+        return new Reply();
+    }
+
+    /// <summary>Deletes a message. Everyone can do that with the own ones, also during a time-out.</summary>
+    public static Reply Delete(ServerContext context, DeleteMessageRequest request)
+    {
+        MessageRow message = FindReadable(context, request.MessageId);
+        if (message.Author != context.Account)
+        {
+            context.RequireInChannel(
+                message.Place.Channel,
+                Permission.ModerateMessages,
+                PermissionLevels.ModerateMessagesDelete);
+            string? reason = EnteredText.TidyReason(request.Reason);
+            ServerContext.Require(reason is not null, ErrorCode.InvalidReason);
+            string channel = FindChannelName(context, message.Place.Channel);
+            Notices.Add(
+                context.Connection,
+                message.Author,
+                new NewNotice(NoticeKind.MessageDeleted, context.Server, channel, reason!),
+                context.Now);
+            context.Log(LoggedAction.MessageDeleted, message.Author, channel, reason!);
+        }
+
+        MessageStore.Clear(context.Connection, context.Server, message.Id);
+        context.Announce(EventKind.MessageChanged, message.Id);
+        return new Reply();
+    }
+
+    public static Reply Load(ServerContext context, LoadMessagesRequest request)
+    {
+        Place place = FindPlace(context, request.ChannelId, request.ThreadId);
+        ServerContext.Require(
+            request.BeforeMessageId == 0 || request.AfterMessageId == 0,
+            ErrorCode.InvalidRequest);
+        bool isAfter = request.AfterMessageId != 0;
+        MessagePage page = MessageReader.ReadPage(
+            context.Connection,
+            context.Server,
+            context.Account,
+            place,
+            isAfter ? (long)request.AfterMessageId : ReadLimit(request.BeforeMessageId),
+            isAfter,
+            MessagesPerPage);
+        return new Reply { MessagePage = page };
+    }
+
+    public static Reply Pin(ServerContext context, PinMessageRequest request)
+    {
+        MessageRow message = FindReadable(context, request.MessageId);
+        context.RequireInChannel(
+            message.Place.Channel,
+            Permission.ModerateMessages,
+            PermissionLevels.ModerateMessagesPin);
+        if (message.IsPinned == request.IsPinned)
+        {
+            return new Reply();
+        }
+
+        ServerContext.Require(
+            !request.IsPinned
+                || MessageStore.CountPins(context.Connection, context.Server, message.Place) < MostPins,
+            ErrorCode.TooMany);
+        MessageStore.SetPin(
+            context.Connection,
+            context.Server,
+            message.Id,
+            request.IsPinned ? context.Now : null);
+        context.Announce(EventKind.MessageChanged, message.Id);
+        return new Reply();
+    }
+
+    public static Reply LoadPins(ServerContext context, LoadPinsRequest request)
+    {
+        Place place = FindPlace(context, request.ChannelId, request.ThreadId);
+        MessagePage page = MessageReader.ReadPinned(context.Connection, context.Server, context.Account, place);
+        return new Reply { MessagePage = page };
+    }
+
+    /// <summary>Returns a channel or thread, unless the member cannot read it.</summary>
+    public static Place FindPlace(ServerContext context, ulong channel, ulong thread)
+    {
+        context.RequireReadable((long)channel);
+        if (thread != 0)
+        {
+            ThreadRow? row = ThreadStore.Find(context.Connection, context.Server, (long)thread);
+            ServerContext.Require(row is not null && row.Channel == (long)channel, ErrorCode.NotFound);
+        }
+
+        return new Place((long)channel, (long)thread);
+    }
+
+    /// <summary>Returns a message that is not deleted, unless the member cannot read it.</summary>
+    public static MessageRow FindReadable(ServerContext context, ulong id)
+    {
+        MessageRow? message = MessageStore.Find(context.Connection, context.Server, (long)id);
+        ServerContext.Require(message is not null, ErrorCode.NotFound);
+        context.RequireReadable(message!.Place.Channel);
+        return message;
+    }
+
+    public static string FindChannelName(ServerContext context, long channel)
+    {
+        return ChannelStore.Find(context.Connection, context.Server, channel)?.Name ?? "";
+    }
+
+    /// <summary>Turns "before this message" into a number, where 0 stands for the newest messages.</summary>
+    public static long ReadLimit(ulong before)
+    {
+        return before is 0 or > long.MaxValue ? long.MaxValue : (long)before;
+    }
+
+    private static string CheckText(string entered)
+    {
+        string? text = EnteredText.TidyMessage(entered);
+        ServerContext.Require(text is not null, ErrorCode.InvalidText);
+        return text!;
+    }
+
+    private static long? CheckReply(ServerContext context, Place place, ulong replyTo)
+    {
+        if (replyTo == 0)
+        {
+            return null;
+        }
+
+        MessageRow? answered = MessageStore.Find(context.Connection, context.Server, (long)replyTo);
+        ServerContext.Require(answered is not null && answered.Place == place, ErrorCode.NotFound);
+        return answered!.Id;
+    }
+}

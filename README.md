@@ -9,8 +9,9 @@ and voice chat. It works on its own and can optionally join a Network through a
 create accounts, log in with a second factor, manage their account and delete it. Node Admins manage the Node in the
 browser, where they can also suspend an account, reset a lost login or restore a deleted account. With a mail server,
 the Node sends invitations and reset links by email. People can create Servers, join them and arrange their channels,
-roles and permissions, for now only with a small test client that shows the live connection of apps. There are no
-messages or other chat features yet.
+roles and permissions. They can chat there with replies, reactions, mentions, pinned messages, threads, polls and search,
+and report messages to the moderators. For now, all of that only works with a small test client. There are no apps,
+files, voice chats or direct messages yet.
 
 ## Build
 
@@ -70,9 +71,10 @@ dotnet run --project src/Tavrn.TestClient -- localhost:8080
 ```
 
 It first shows the fingerprint of the Node's key. Compare it with the line `KeyInUse` in the log of the Node, then log
-in. `help` lists what you can do. To see how an app catches up, start a second one with its own profile, for example
-`-- localhost:8080 second.json`, break the connection of the first with `drop`, and change your username in the second.
-The profile file keeps you logged in, so do not give it to anyone.
+in. `help` lists what you can do. To chat, choose a channel with `go general` and write with `say Hello`. To see how an
+app catches up, start a second one with its own profile, for example `-- localhost:8080 second.json`, break the
+connection of the first with `drop`, and change your username in the second. The profile file keeps you logged in, so do
+not give it to anyone.
 
 ### Native program
 

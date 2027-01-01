@@ -66,7 +66,8 @@ internal sealed class OwnAccount
             _mail.Settings is not null,
             backupCodes,
             session.Id,
-            await _sessions.ListAsync(session.Account, cancellationToken));
+            await _sessions.ListAsync(session.Account, cancellationToken),
+            session.Account.Value);
     }
 
     /// <summary>Logs out one or all other devices.</summary>
@@ -81,6 +82,24 @@ internal sealed class OwnAccount
             connection => _ = request.SessionId is long sessionId
                 ? SessionStore.Remove(connection, session.Account, sessionId)
                 : SessionStore.RemoveOthers(connection, session.Account, session.Id),
+            cancellationToken);
+        return LoginProblem.From(confirmation);
+    }
+
+    /// <summary>
+    /// Confirms that the owner wants a copy of all data. Changes nothing but the code, which is used up.
+    /// </summary>
+    public async Task<LoginProblem> AllowExportAsync(
+        Session session,
+        ExportAccountRequest request,
+        CancellationToken cancellationToken)
+    {
+        Confirmation confirmation = await _secondFactor.ConfirmAsync(
+            session.Account,
+            request.Code,
+            _ =>
+            {
+            },
             cancellationToken);
         return LoginProblem.From(confirmation);
     }

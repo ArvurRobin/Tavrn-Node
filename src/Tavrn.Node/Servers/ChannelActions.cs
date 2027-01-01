@@ -1,5 +1,6 @@
 using Google.Protobuf.Collections;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -62,6 +63,7 @@ internal static class ChannelActions
         context.Require(Permission.Channels, PermissionLevels.ChannelsCreate);
         Channel channel = FindVisible(context, request.ChannelId);
         ChannelStore.Remove(context.Connection, context.Server, (long)channel.ChannelId);
+        MessageRemovals.AddChannel(context.Connection, context.Server, (long)channel.ChannelId);
         context.Log(LoggedAction.ChannelDeleted, subject: channel.Name);
         context.FinishAccessChange();
         return new Reply();

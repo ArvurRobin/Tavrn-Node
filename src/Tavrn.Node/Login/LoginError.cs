@@ -94,4 +94,8 @@ internal enum LoginError
     /// <summary>The code from the email is wrong or too old.</summary>
     [JsonStringEnumMemberName("wrongEmailCode")]
     WrongEmailCode,
+
+    /// <summary>Other exports are running at the moment.</summary>
+    [JsonStringEnumMemberName("tooManyExports")]
+    TooManyExports,
 }

@@ -12,6 +12,7 @@ using Tavrn.Node.Gateway;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
+using Tavrn.Node.Reports;
 using Tavrn.Node.Reset;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
@@ -64,6 +65,7 @@ internal static class WebServer
         application.MapLogin();
         application.MapReset();
         application.MapAdministration();
+        application.MapPublicReports();
         application.MapLegalPage();
 
         string folder = Path.Combine(AppContext.BaseDirectory, WebFolderName);

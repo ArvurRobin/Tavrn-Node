@@ -50,7 +50,8 @@ internal static class AccountStore
     private const string ReadUsernameSql = "SELECT username FROM accounts WHERE account_id = $id";
 
     private const string FindIdentitySql = """
-        SELECT account_id, username, is_node_admin FROM accounts WHERE account_id = $id AND username IS NOT NULL
+        SELECT account_id, username, is_node_admin, hides_online_status FROM accounts
+        WHERE account_id = $id AND username IS NOT NULL
         """;
 
     private const string SetUsernameSql = "UPDATE accounts SET username = $username WHERE account_id = $id";
@@ -195,7 +196,11 @@ internal static class AccountStore
 
     private static AccountIdentity ReadIdentity(SqliteDataReader reader)
     {
-        return new AccountIdentity(new AccountId(reader.GetInt64(0)), reader.GetString(1), reader.GetBoolean(2));
+        return new AccountIdentity(
+            new AccountId(reader.GetInt64(0)),
+            reader.GetString(1),
+            reader.GetBoolean(2),
+            reader.GetBoolean(3));
     }
 
     private static WaitingAccount ReadWaiting(SqliteDataReader reader)

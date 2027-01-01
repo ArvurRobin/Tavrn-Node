@@ -1,0 +1,149 @@
+using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
+using Tavrn.Node.Accounts;
+using Tavrn.Node.Servers;
+
+namespace Tavrn.Node.Chat;
+
+/// <summary>SQL that changes messages. How they are read for apps is in <see cref="MessageReader"/>.</summary>
+internal static class MessageStore
+{
+    private const string AddSql = """
+        INSERT INTO messages (server_number, channel_id, thread_id, author_id, sent_at, text, reply_to_id)
+        VALUES ($server, $channel, $thread, $author, $now, $text, $replyTo)
+        RETURNING message_id
+        """;
+
+    // Whoever has deleted the account together with its messages is hidden at once, and the messages follow later.
+    private const string FindSql = """
+        SELECT message_id, channel_id, thread_id, author_id, text, pinned_at IS NOT NULL
+        FROM messages JOIN accounts ON account_id = author_id
+        WHERE message_id = $message AND server_number = $server AND is_deleted = 0 AND deletes_messages = 0
+        """;
+
+    private const string ExistsSql = """
+        SELECT EXISTS (
+            SELECT 1 FROM messages
+            WHERE message_id = $message AND server_number = $server
+                AND ($channel = 0 OR (channel_id = $channel AND thread_id = $thread)))
+        """;
+
+    private const string EditSql = """
+        UPDATE messages SET text = $text, edited_at = $now WHERE message_id = $message AND server_number = $server
+        """;
+
+    private const string SetPinSql = """
+        UPDATE messages SET pinned_at = $pinnedAt WHERE message_id = $message AND server_number = $server
+        """;
+
+    private const string CountPinsSql = """
+        SELECT COUNT(*) FROM messages
+        WHERE server_number = $server AND channel_id = $channel AND thread_id = $thread AND pinned_at IS NOT NULL
+        """;
+
+    // The triggers of the table remove the words from the search.
+    private const string ClearSql = """
+        DELETE FROM reactions WHERE message_id = $message AND server_number = $server;
+        DELETE FROM mentions WHERE message_id = $message AND server_number = $server;
+        DELETE FROM polls WHERE message_id = $message AND server_number = $server;
+        UPDATE messages
+        SET text = '', is_deleted = 1, author_id = NULL, edited_at = NULL, reply_to_id = NULL, pinned_at = NULL
+        WHERE message_id = $message AND server_number = $server;
+        """;
+
+    private const string ListServersOfSql = "SELECT DISTINCT server_number FROM messages WHERE author_id = $author";
+
+    // SQLite keeps the last number here, also when all messages are deleted.
+    private const string ReadNewestSql = "SELECT seq FROM sqlite_sequence WHERE name = 'messages'";
+
+    /// <returns>The number of the message.</returns>
+    public static long Add(SqliteConnection connection, ServerNumber server, NewMessage message)
+    {
+        return (long)connection.ReadValue(
+            AddSql,
+            ("$server", server.Value),
+            ("$channel", message.Place.Channel),
+            ("$thread", message.Place.Thread),
+            ("$author", message.Author.Value),
+            ("$now", message.SentAt),
+            ("$text", message.Text),
+            ("$replyTo", message.ReplyTo))!;
+    }
+
+    /// <summary>Returns a message of this Server, or nothing if there is none or if it is deleted.</summary>
+    public static MessageRow? Find(SqliteConnection connection, ServerNumber server, long message)
+    {
+        return connection.ReadFirst(
+            FindSql,
+            reader => new MessageRow(
+                reader.GetInt64(0),
+                new Place(reader.GetInt64(1), reader.GetInt64(2)),
+                new AccountId(reader.GetInt64(3)),
+                reader.GetString(4),
+                reader.GetBoolean(5)),
+            ("$message", message),
+            ("$server", server.Value));
+    }
+
+    /// <summary>
+    /// Tells whether a message is or was in this place. A place without a channel is the whole Server.
+    /// </summary>
+    public static bool Exists(SqliteConnection connection, ServerNumber server, Place place, long message)
+    {
+        return connection.ReadAnswer(
+            ExistsSql,
+            ("$message", message),
+            ("$server", server.Value),
+            ("$channel", place.Channel),
+            ("$thread", place.Thread));
+    }
+
+    public static void Edit(SqliteConnection connection, ServerNumber server, long message, string text, long now)
+    {
+        connection.Run(
+            EditSql,
+            ("$message", message),
+            ("$server", server.Value),
+            ("$text", text),
+            ("$now", now));
+    }
+
+    /// <param name="connection">The connection of the change.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="message">Which message.</param>
+    /// <param name="pinnedAt">In milliseconds since 1970, UTC. Nothing removes the pin.</param>
+    public static void SetPin(SqliteConnection connection, ServerNumber server, long message, long? pinnedAt)
+    {
+        connection.Run(SetPinSql, ("$message", message), ("$server", server.Value), ("$pinnedAt", pinnedAt));
+    }
+
+    public static long CountPins(SqliteConnection connection, ServerNumber server, Place place)
+    {
+        return (long)connection.ReadValue(
+            CountPinsSql,
+            ("$server", server.Value),
+            ("$channel", place.Channel),
+            ("$thread", place.Thread))!;
+    }
+
+    /// <summary>Deletes everything about a message. Only an empty place is left, so that replies make sense.</summary>
+    public static void Clear(SqliteConnection connection, ServerNumber server, long message)
+    {
+        connection.Run(ClearSql, ("$message", message), ("$server", server.Value));
+    }
+
+    /// <summary>Lists the Servers that have messages of an account, whether or not it is still a member.</summary>
+    public static List<ServerNumber> ListServersOf(SqliteConnection connection, AccountId author)
+    {
+        return connection.ReadAll(
+            ListServersOfSql,
+            reader => new ServerNumber(reader.GetInt64(0)),
+            ("$author", author.Value));
+    }
+
+    /// <summary>Returns the number of the newest message of the Node, or 0 if there was never one.</summary>
+    public static long ReadNewest(SqliteConnection connection)
+    {
+        return connection.ReadValue(ReadNewestSql) as long? ?? 0;
+    }
+}

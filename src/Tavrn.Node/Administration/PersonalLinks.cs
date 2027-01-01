@@ -52,7 +52,7 @@ internal sealed class PersonalLinks
     /// <summary>Resets the login of someone who has lost the password or the second factor.</summary>
     public async Task<(AdministrationProblem Problem, CreatedLink? Link)> ResetLoginAsync(
         Session nodeAdmin,
-        ResetLoginRequest request,
+        ConfirmedAccountRequest request,
         CancellationToken cancellationToken)
     {
         ResetResult reset = await _care.ResetLoginAsync(

@@ -29,6 +29,12 @@ internal sealed class LiveConnections : IDisposable
     private long _lastEventId;
 
     /// <summary>
+    /// Tells that an account has connected its first device or lost its last one. Whoever listens must be quick,
+    /// because this runs under the lock.
+    /// </summary>
+    public event Action? AccountsChanged;
+
+    /// <summary>
     /// Adds a connection that has just been opened. It gets no events yet, see <see cref="FollowAsync"/>.
     /// </summary>
     /// <returns>False if there are too many, or if the Node is stopping.</returns>
@@ -45,6 +51,7 @@ internal sealed class LiveConnections : IDisposable
             {
                 connections = new List<LiveConnection>(capacity: 1);
                 _byAccount.Add(connection.Session.Account, connections);
+                AccountsChanged?.Invoke();
             }
 
             connections.Add(connection);
@@ -76,6 +83,7 @@ internal sealed class LiveConnections : IDisposable
                 if (connections.Count == 0)
                 {
                     _byAccount.Remove(connection.Session.Account);
+                    AccountsChanged?.Invoke();
                 }
             }
         }
@@ -158,6 +166,36 @@ internal sealed class LiveConnections : IDisposable
         lock (_lock)
         {
             connection.Send(CreateSignOfLife(_lastEventId));
+        }
+    }
+
+    /// <summary>Returns every account with an open connection.</summary>
+    public IReadOnlySet<AccountId> ListAccounts()
+    {
+        lock (_lock)
+        {
+            return new HashSet<AccountId>(_byAccount.Keys);
+        }
+    }
+
+    /// <summary>Sends something that is not an event, and that nobody has to get later.</summary>
+    /// <param name="accounts">Who gets it, on all devices that are connected.</param>
+    /// <param name="message">The finished message.</param>
+    /// <param name="except">A device that already knows it, or nothing.</param>
+    public void Send(IReadOnlyCollection<AccountId> accounts, byte[] message, LiveConnection? except = null)
+    {
+        lock (_lock)
+        {
+            foreach (AccountId account in accounts)
+            {
+                foreach (LiveConnection connection in Find(account))
+                {
+                    if (connection.FollowsEvents && connection != except)
+                    {
+                        connection.Send(message);
+                    }
+                }
+            }
         }
     }
 

@@ -21,7 +21,7 @@ namespace Tavrn.Node.Administration;
 [JsonSerializable(typeof(AccountRequest))]
 [JsonSerializable(typeof(FoundAccounts))]
 [JsonSerializable(typeof(SuspendAccountRequest))]
-[JsonSerializable(typeof(ResetLoginRequest))]
+[JsonSerializable(typeof(ConfirmedAccountRequest))]
 [JsonSerializable(typeof(CreatedLink))]
 [JsonSerializable(typeof(SaveMailRequest))]
 [JsonSerializable(typeof(TestMailRequest))]
@@ -37,6 +37,9 @@ namespace Tavrn.Node.Administration;
 [JsonSerializable(typeof(AdministeredSetting))]
 [JsonSerializable(typeof(ServerLimitRequest))]
 [JsonSerializable(typeof(NodeLogPage))]
+[JsonSerializable(typeof(NodeReportList))]
+[JsonSerializable(typeof(DecideNodeReportRequest))]
+[JsonSerializable(typeof(DecidedReport))]
 [JsonSerializable(typeof(SignUpSettings))]
 [JsonSerializable(typeof(LegalInformation))]
 internal sealed partial class AdministrationFormat : JsonSerializerContext;

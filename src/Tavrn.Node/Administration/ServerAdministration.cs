@@ -227,7 +227,7 @@ internal sealed class ServerAdministration
             LoggedAction.ServerRestored,
             nodeAdmin,
             request,
-            server => server.IsDeleted,
+            server => server.IsDeleted && !server.IsExpired(_time.GetUtcNow()),
             (connection, server) => ServerStore.Restore(connection, server.Number),
             cancellationToken);
     }

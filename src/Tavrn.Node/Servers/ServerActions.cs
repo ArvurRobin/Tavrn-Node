@@ -87,6 +87,7 @@ internal static class ServerActions
     public static Reply Restore(ServerContext context)
     {
         ServerContext.Require(context.Row.IsDeleted, ErrorCode.InvalidRequest);
+        ServerContext.Require(!context.Row.IsExpired(context.Time), ErrorCode.NotFound);
         ServerContext.Require(
             ServerCreation.HasRoom(context.Connection, context.Account),
             ErrorCode.TooMany);

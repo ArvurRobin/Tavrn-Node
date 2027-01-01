@@ -82,7 +82,14 @@ internal static class ServerStore
     private const string ListNumbersSql = "SELECT server_number FROM servers";
 
     // A test checks that this uses an index.
-    internal const string RemoveOldSql = "DELETE FROM servers WHERE deleted_at IS NOT NULL AND deleted_at <= $latest";
+    internal const string FindExpiredSql = """
+        SELECT server_number FROM servers WHERE deleted_at IS NOT NULL AND deleted_at <= $latest LIMIT 1
+        """;
+
+    // Nobody can restore it from then on.
+    private const string ExpireSql = """
+        UPDATE servers SET deleted_at = 0, is_deleted_by_node_admin = 1 WHERE server_number = $server
+        """;
 
     /// <summary>Returns the Server with this public ID, also if it is deleted or suspended.</summary>
     public static ServerRow? Find(SqliteConnection connection, ServerId id)
@@ -204,17 +211,24 @@ internal static class ServerStore
         return connection.ReadAll(ListNumbersSql, reader => new ServerNumber(reader.GetInt64(0)));
     }
 
-    /// <summary>Deletes a Server for good, with everything on it.</summary>
+    /// <summary>Deletes a Server for good, with everything on it. Its messages must already be gone.</summary>
     public static void Remove(SqliteConnection connection, ServerNumber server)
     {
         connection.Run(RemoveSql, ("$server", server.Value));
     }
 
-    /// <summary>Deletes for good what came into the archive at this time or earlier.</summary>
-    /// <returns>How many Servers were deleted.</returns>
-    public static int RemoveOld(SqliteConnection connection, long latest)
+    /// <summary>Returns one of the Servers that came into the archive at this time or earlier.</summary>
+    public static ServerNumber? FindExpired(SqliteConnection connection, long latest)
     {
-        return connection.Run(RemoveOldSql, ("$latest", latest));
+        return connection.ReadValue(FindExpiredSql, ("$latest", latest)) is long server
+            ? new ServerNumber(server)
+            : null;
+    }
+
+    /// <summary>Ends the time in the archive now. The rest follows in small steps.</summary>
+    public static void Expire(SqliteConnection connection, ServerNumber server)
+    {
+        connection.Run(ExpireSql, ("$server", server.Value));
     }
 
     private static ServerRow ReadServer(SqliteDataReader reader)

@@ -66,6 +66,18 @@ internal sealed class MemberAccess
         return _layout.IsVisible(Profile, channel);
     }
 
+    /// <summary>Tells whether the member can read the messages in a channel. Voice channels have none.</summary>
+    public bool CanRead(long channel)
+    {
+        return _layout.IsTextChannel(channel) && CanSee(channel);
+    }
+
+    /// <summary>Tells whether there is such a channel, also if the member does not see it.</summary>
+    public bool HasChannel(long channel)
+    {
+        return _layout.HasChannel(channel);
+    }
+
     /// <summary>Tells whether the member may change something about a role, or about the people who have it.</summary>
     public bool StandsAbove(RoleLayout role)
     {

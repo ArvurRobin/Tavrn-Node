@@ -62,6 +62,11 @@ internal sealed class ServerLayout
         return _channels.ContainsKey(channel);
     }
 
+    public bool IsTextChannel(long channel)
+    {
+        return _channels.TryGetValue(channel, out bool isVoice) && !isVoice;
+    }
+
     /// <summary>Tells whether someone with this profile sees the channel at all.</summary>
     public bool IsVisible(AccessProfile profile, long channel)
     {

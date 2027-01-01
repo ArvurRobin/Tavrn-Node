@@ -104,7 +104,7 @@ internal static class Answers
         return role.Kind == RoleKind.Custom ? role.Name : role.Kind.ToString();
     }
 
-    private static void ShowAll<T>(IReadOnlyCollection<T> entries, Func<T, string> describe)
+    public static void ShowAll<T>(IReadOnlyCollection<T> entries, Func<T, string> describe)
     {
         Console.WriteLine(entries.Count == 0 ? "Nothing." : string.Join('\n', entries.Select(describe)));
     }
