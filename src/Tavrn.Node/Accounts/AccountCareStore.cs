@@ -131,22 +131,22 @@ internal static class AccountCareStore
     }
 
     /// <summary>Reads a row with the columns account_id, username and email.</summary>
-    public static AccountOwner ReadOwner(SqliteDataReader reader)
+    public static AccountOwner ReadOwner(SqliteRow row)
     {
-        return new AccountOwner(new AccountId(reader.GetInt64(0)), reader.GetString(1), reader.GetValue(2) as string);
+        return new AccountOwner(new AccountId(row.GetInt64(0)), row.GetString(1), row.GetStringOrNull(2));
     }
 
-    private static AccountSummary ReadSummary(SqliteDataReader reader)
+    private static AccountSummary ReadSummary(SqliteRow row)
     {
         return new AccountSummary(
-            reader.GetInt64(0),
-            reader.GetString(1),
-            reader.GetInt64(2),
-            IsNodeAdmin: reader.GetBoolean(3),
-            HasEmail: reader.GetBoolean(4),
-            HasLogin: reader.GetBoolean(5),
-            SuspendedAt: reader.GetValue(6) as long?,
-            SuspensionReason: reader.GetValue(7) as string,
-            DeletedAt: reader.GetValue(8) as long?);
+            row.GetInt64(0),
+            row.GetString(1),
+            row.GetInt64(2),
+            IsNodeAdmin: row.GetBoolean(3),
+            HasEmail: row.GetBoolean(4),
+            HasLogin: row.GetBoolean(5),
+            SuspendedAt: row.GetInt64OrNull(6),
+            SuspensionReason: row.GetStringOrNull(7),
+            DeletedAt: row.GetInt64OrNull(8));
     }
 }

@@ -5,7 +5,7 @@ using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Servers;
 
-/// <summary>SQL for the members of Servers, their time-outs and bans.</summary>
+/// <summary>SQL for the members of Servers.</summary>
 /// <remarks>Members whose account is in the archive stay, but nobody sees them until the account is restored.</remarks>
 internal static class MemberStore
 {
@@ -62,39 +62,6 @@ internal static class MemberStore
 
     private const string ListIdsSql = "SELECT account_id FROM server_members WHERE server_number = $server";
     private const string ListServersSql = "SELECT server_number FROM server_members WHERE account_id = $account";
-
-    private const string FindTimeOutSql = """
-        SELECT reason, ends_at FROM server_time_outs
-        WHERE server_number = $server AND account_id = $account AND ends_at > $now
-        """;
-
-    private const string SetTimeOutSql = """
-        INSERT INTO server_time_outs (server_number, account_id, reason, ends_at)
-        VALUES ($server, $account, $reason, $endsAt)
-        ON CONFLICT (server_number, account_id) DO UPDATE SET reason = excluded.reason, ends_at = excluded.ends_at
-        """;
-
-    private const string EndTimeOutSql = """
-        DELETE FROM server_time_outs WHERE server_number = $server AND account_id = $account AND ends_at > $now
-        """;
-
-    private const string RemoveOldTimeOutsSql = "DELETE FROM server_time_outs WHERE ends_at <= $now";
-
-    private const string FindBanSql = """
-        SELECT reason FROM server_bans WHERE server_number = $server AND account_id = $account
-        """;
-
-    private const string BanSql = """
-        INSERT INTO server_bans (server_number, account_id, reason, banned_at)
-        VALUES ($server, $account, $reason, $now)
-        """;
-
-    private const string LiftBanSql = "DELETE FROM server_bans WHERE server_number = $server AND account_id = $account";
-
-    private const string ListBansSql = """
-        SELECT account_id, COALESCE(username, ''), reason, banned_at FROM server_bans JOIN accounts USING (account_id)
-        WHERE server_number = $server ORDER BY banned_at DESC LIMIT $most
-        """;
 
     private const string ForgetAccountSql = """
         DELETE FROM server_invites WHERE created_by = $account;
@@ -183,7 +150,7 @@ internal static class MemberStore
 
     public static List<AccountId> ListIds(SqliteConnection connection, ServerNumber server)
     {
-        return connection.ReadAll(ListIdsSql, reader => new AccountId(reader.GetInt64(0)), ("$server", server.Value));
+        return connection.ReadAll(ListIdsSql, row => new AccountId(row.GetInt64(0)), ("$server", server.Value));
     }
 
     /// <summary>Lists the Servers that an account has joined, also deleted and suspended ones.</summary>
@@ -191,71 +158,8 @@ internal static class MemberStore
     {
         return connection.ReadAll(
             ListServersSql,
-            reader => new ServerNumber(reader.GetInt64(0)),
+            row => new ServerNumber(row.GetInt64(0)),
             ("$account", account.Value));
-    }
-
-    /// <summary>Returns the time-out that holds at the moment, or nothing.</summary>
-    public static TimeOut? FindTimeOut(SqliteConnection connection, ServerNumber server, AccountId account, long now)
-    {
-        return connection.ReadFirst(
-            FindTimeOutSql,
-            reader => new TimeOut(reader.GetString(0), reader.GetInt64(1)),
-            ("$server", server.Value),
-            ("$account", account.Value),
-            ("$now", now));
-    }
-
-    public static void SetTimeOut(SqliteConnection connection, ServerNumber server, AccountId account, TimeOut timeOut)
-    {
-        connection.Run(
-            SetTimeOutSql,
-            ("$server", server.Value),
-            ("$account", account.Value),
-            ("$reason", timeOut.Reason),
-            ("$endsAt", timeOut.EndsAt));
-    }
-
-    /// <returns>False if there was no time-out.</returns>
-    public static bool EndTimeOut(SqliteConnection connection, ServerNumber server, AccountId account, long now)
-    {
-        return connection.Run(
-            EndTimeOutSql,
-            ("$server", server.Value),
-            ("$account", account.Value),
-            ("$now", now)) == 1;
-    }
-
-    public static int RemoveOldTimeOuts(SqliteConnection connection, long now)
-    {
-        return connection.Run(RemoveOldTimeOutsSql, ("$now", now));
-    }
-
-    /// <summary>Returns why the account is banned, or nothing if it is not.</summary>
-    public static string? FindBan(SqliteConnection connection, ServerNumber server, AccountId account)
-    {
-        return (string?)connection.ReadValue(FindBanSql, ("$server", server.Value), ("$account", account.Value));
-    }
-
-    public static void Ban(SqliteConnection connection, ServerNumber server, AccountId account, string reason, long now)
-    {
-        connection.Run(
-            BanSql,
-            ("$server", server.Value),
-            ("$account", account.Value),
-            ("$reason", reason),
-            ("$now", now));
-    }
-
-    /// <returns>False if the account was not banned.</returns>
-    public static bool LiftBan(SqliteConnection connection, ServerNumber server, AccountId account)
-    {
-        return connection.Run(LiftBanSql, ("$server", server.Value), ("$account", account.Value)) == 1;
-    }
-
-    public static List<Ban> ListBans(SqliteConnection connection, ServerNumber server, int most)
-    {
-        return connection.ReadAll(ListBansSql, ReadBan, ("$server", server.Value), ("$most", most));
     }
 
     /// <summary>
@@ -266,31 +170,20 @@ internal static class MemberStore
         connection.Run(ForgetAccountSql, ("$account", account.Value));
     }
 
-    private static Member ReadMember(SqliteDataReader reader)
+    private static Member ReadMember(SqliteRow row)
     {
         var member = new Member
         {
-            AccountId = (ulong)reader.GetInt64(0),
-            Username = reader.GetString(1),
-            RoleId = (ulong)reader.GetInt64(2),
-            TimedOutUntilMs = (ulong)reader.GetInt64(3),
+            AccountId = (ulong)row.GetInt64(0),
+            Username = row.GetString(1),
+            RoleId = (ulong)row.GetInt64(2),
+            TimedOutUntilMs = (ulong)row.GetInt64(3),
         };
-        if (reader.GetValue(4) is string groups)
+        if (row.GetStringOrNull(4) is string groups)
         {
             member.GroupIds.AddRange(groups.Split(' ').Select(ulong.Parse));
         }
 
         return member;
-    }
-
-    private static Ban ReadBan(SqliteDataReader reader)
-    {
-        return new Ban
-        {
-            AccountId = (ulong)reader.GetInt64(0),
-            Username = reader.GetString(1),
-            Reason = reader.GetString(2),
-            BannedAtMs = (ulong)reader.GetInt64(3),
-        };
     }
 }

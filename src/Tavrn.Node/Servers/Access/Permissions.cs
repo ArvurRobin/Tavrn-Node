@@ -68,6 +68,30 @@ internal sealed class Permissions : IDisposable
         return GetLayout(connection, server, version);
     }
 
+    /// <summary>Returns everyone who is a member of a Server.</summary>
+    public IReadOnlyList<AccountId> ListMembers(SqliteConnection connection, ServerNumber server)
+    {
+        long version = LayoutStore.ReadVersion(connection, server);
+        lock (_lock)
+        {
+            if (FindCurrent(server, version)?.AllIds is AccountId[] known)
+            {
+                return known;
+            }
+        }
+
+        AccountId[] members = [.. MemberStore.ListIds(connection, server)];
+        lock (_lock)
+        {
+            if (FindCurrent(server, version) is KeptServer kept)
+            {
+                kept.AllIds = members;
+            }
+        }
+
+        return members;
+    }
+
     /// <summary>
     /// Forgets what is known about a Server. Must be called at the end of every change that concerns its members, their
     /// roles and groups, its channels or its Owner.
@@ -220,6 +244,8 @@ internal sealed class Permissions : IDisposable
         public long Version { get; } = version;
 
         public ServerLayout? Layout { get; set; }
+
+        public AccountId[]? AllIds { get; set; }
 
         public Dictionary<AccountId, MemberAccess> Members { get; } = [];
 

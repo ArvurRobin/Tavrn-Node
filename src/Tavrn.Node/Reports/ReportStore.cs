@@ -106,15 +106,15 @@ internal static class ReportStore
         connection.Run(RemoveOfReporterSql, ("$reporter", reporter.Value));
     }
 
-    private static ReportRow Read(SqliteDataReader reader)
+    private static ReportRow Read(SqliteRow row)
     {
         return new ReportRow(
-            reader.GetInt64(0),
-            reader.GetValue(1) is long server ? new ServerNumber(server) : null,
-            reader.GetValue(2) as long?,
-            reader.GetValue(3) as long?,
-            reader.GetValue(4) is long reporter ? new AccountId(reporter) : null,
-            reader.GetString(5),
-            reader.GetInt64(6));
+            row.GetInt64(0),
+            row.GetInt64OrNull(1) is long server ? new ServerNumber(server) : null,
+            row.GetInt64OrNull(2),
+            row.GetInt64OrNull(3),
+            row.GetInt64OrNull(4) is long reporter ? new AccountId(reporter) : null,
+            row.GetString(5),
+            row.GetInt64(6));
     }
 }

@@ -127,7 +127,7 @@ internal static class ChannelStore
     {
         return connection.ReadAll(
             ListIdsInCategorySql,
-            reader => reader.GetInt64(0),
+            row => row.GetInt64(0),
             ("$server", server.Value),
             ("$category", ToKey(category)));
     }
@@ -225,7 +225,7 @@ internal static class ChannelStore
     {
         return connection.ReadAll(
             ListRuleTargetsSql,
-            reader => new RuleTarget((RuleTargetKind)reader.GetInt64(0), reader.GetInt64(1)),
+            row => new RuleTarget((RuleTargetKind)row.GetInt64(0), row.GetInt64(1)),
             ("$server", server.Value),
             ("$channel", channel));
     }
@@ -235,20 +235,20 @@ internal static class ChannelStore
         return category == 0 ? null : (long)category;
     }
 
-    private static Channel ReadChannel(SqliteDataReader reader)
+    private static Channel ReadChannel(SqliteRow row)
     {
         return new Channel
         {
-            ChannelId = (ulong)reader.GetInt64(0),
-            Kind = (ChannelKind)reader.GetInt64(1),
-            Name = reader.GetString(2),
-            Topic = reader.GetString(3),
-            CategoryId = (ulong)reader.GetInt64(4),
+            ChannelId = (ulong)row.GetInt64(0),
+            Kind = (ChannelKind)row.GetInt64(1),
+            Name = row.GetString(2),
+            Topic = row.GetString(3),
+            CategoryId = (ulong)row.GetInt64(4),
         };
     }
 
-    private static Category ReadCategory(SqliteDataReader reader)
+    private static Category ReadCategory(SqliteRow row)
     {
-        return new Category { CategoryId = (ulong)reader.GetInt64(0), Name = reader.GetString(1) };
+        return new Category { CategoryId = (ulong)row.GetInt64(0), Name = row.GetString(1) };
     }
 }

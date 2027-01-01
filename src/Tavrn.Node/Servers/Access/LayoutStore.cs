@@ -70,7 +70,7 @@ internal static class LayoutStore
     {
         return connection.ReadFirst(
             FindMemberSql,
-            reader => new MemberRow(reader.GetInt64(0), reader.GetBoolean(1), reader.GetInt64(2)),
+            row => new MemberRow(row.GetInt64(0), row.GetBoolean(1), row.GetInt64(2)),
             ("$server", server.Value),
             ("$account", account.Value));
     }
@@ -80,7 +80,7 @@ internal static class LayoutStore
     {
         return connection.ReadAll(
             ReadGroupsOfSql,
-            reader => reader.GetInt64(0),
+            row => row.GetInt64(0),
             ("$server", server.Value),
             ("$account", account.Value));
     }
@@ -90,7 +90,7 @@ internal static class LayoutStore
         var roles = connection.ReadAll(ReadRolesSql, ReadRole, ("$server", server.Value)).ToDictionary(role => role.Id);
         connection.ReadAll(
             ReadRoleLevelsSql,
-            reader => roles[reader.GetInt64(0)].Levels[reader.GetInt32(1)] = reader.GetByte(2),
+            row => roles[row.GetInt64(0)].Levels[row.GetInt32(1)] = row.GetByte(2),
             ("$server", server.Value));
         foreach (RoleLayout role in roles.Values.Where(role => role.IsAdmin))
         {
@@ -100,22 +100,22 @@ internal static class LayoutStore
         return roles;
     }
 
-    private static RoleLayout ReadRole(SqliteDataReader reader)
+    private static RoleLayout ReadRole(SqliteRow row)
     {
         return new RoleLayout(
-            reader.GetInt64(0),
-            (RoleKind)reader.GetInt64(1),
-            reader.GetInt64(2),
+            row.GetInt64(0),
+            (RoleKind)row.GetInt64(1),
+            row.GetInt64(2),
             new byte[PermissionRules.Count]);
     }
 
     private static Dictionary<long, byte[]> ReadGroups(SqliteConnection connection, ServerNumber server)
     {
-        var groups = connection.ReadAll(ReadGroupsSql, reader => reader.GetInt64(0), ("$server", server.Value))
+        var groups = connection.ReadAll(ReadGroupsSql, row => row.GetInt64(0), ("$server", server.Value))
             .ToDictionary(group => group, _ => new byte[PermissionRules.Count]);
         connection.ReadAll(
             ReadGroupLevelsSql,
-            reader => groups[reader.GetInt64(0)][reader.GetInt32(1)] = reader.GetByte(2),
+            row => groups[row.GetInt64(0)][row.GetInt32(1)] = row.GetByte(2),
             ("$server", server.Value));
         return groups;
     }
@@ -125,7 +125,7 @@ internal static class LayoutStore
         var channels = new SortedList<long, bool>();
         connection.ReadAll(
             ReadChannelsSql,
-            reader => channels[reader.GetInt64(0)] = (ChannelKind)reader.GetInt64(1) == ChannelKind.Voice,
+            row => channels[row.GetInt64(0)] = (ChannelKind)row.GetInt64(1) == ChannelKind.Voice,
             ("$server", server.Value));
         return channels;
     }
@@ -138,10 +138,10 @@ internal static class LayoutStore
         connection.ReadAll(ReadChannelLevelsSql, AddLevel, ("$server", server.Value));
         return rules;
 
-        bool AddLevel(SqliteDataReader reader)
+        bool AddLevel(SqliteRow row)
         {
             (long, RuleTarget) key =
-                (reader.GetInt64(0), new RuleTarget((RuleTargetKind)reader.GetInt64(1), reader.GetInt64(2)));
+                (row.GetInt64(0), new RuleTarget((RuleTargetKind)row.GetInt64(1), row.GetInt64(2)));
             if (!rules.TryGetValue(key, out byte[]? levels))
             {
                 levels = new byte[PermissionRules.ChannelCount];
@@ -149,7 +149,7 @@ internal static class LayoutStore
                 rules.Add(key, levels);
             }
 
-            levels[reader.GetInt32(3)] = reader.GetByte(4);
+            levels[row.GetInt32(3)] = row.GetByte(4);
             return true;
         }
     }

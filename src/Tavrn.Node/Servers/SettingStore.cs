@@ -45,7 +45,7 @@ internal static class SettingStore
     {
         return connection.ReadFirst(
             ReadRuleSql,
-            reader => new SettingRule(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2)),
+            row => new SettingRule(row.GetInt64(0), row.GetInt64(1), row.GetInt64(2)),
             ("$setting", (long)setting)) ?? SettingRules.GetInitial(setting);
     }
 

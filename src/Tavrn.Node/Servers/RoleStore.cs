@@ -115,7 +115,7 @@ internal static class RoleStore
     /// <summary>Lists the roles that the Server has created, from the lowest to the highest.</summary>
     public static List<long> ListCustom(SqliteConnection connection, ServerNumber server)
     {
-        return connection.ReadAll(ListCustomSql, reader => reader.GetInt64(0), ("$server", server.Value));
+        return connection.ReadAll(ListCustomSql, row => row.GetInt64(0), ("$server", server.Value));
     }
 
     /// <summary>Numbers the created roles again: the first one gets the rank 1.</summary>
@@ -205,18 +205,18 @@ internal static class RoleStore
         return connection.ReadAll(ListGroupsSql, ReadGroup, ("$server", server.Value));
     }
 
-    private static Role ReadRole(SqliteDataReader reader)
+    private static Role ReadRole(SqliteRow row)
     {
         return new Role
         {
-            RoleId = (ulong)reader.GetInt64(0),
-            Kind = (RoleKind)reader.GetInt64(1),
-            Name = reader.GetString(2),
+            RoleId = (ulong)row.GetInt64(0),
+            Kind = (RoleKind)row.GetInt64(1),
+            Name = row.GetString(2),
         };
     }
 
-    private static Group ReadGroup(SqliteDataReader reader)
+    private static Group ReadGroup(SqliteRow row)
     {
-        return new Group { GroupId = (ulong)reader.GetInt64(0), Name = reader.GetString(1) };
+        return new Group { GroupId = (ulong)row.GetInt64(0), Name = row.GetString(1) };
     }
 }

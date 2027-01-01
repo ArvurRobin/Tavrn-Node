@@ -58,13 +58,13 @@ internal static class RemovalStore
     {
         return connection.ReadFirst(
             FindNextSql,
-            reader => new RemovalRow(
-                reader.GetInt64(0),
-                reader.GetValue(1) is long server ? new ServerNumber(server) : null,
-                reader.GetValue(2) as long?,
-                reader.GetValue(3) as long?,
-                reader.GetValue(4) is long author ? new AccountId(author) : null,
-                reader.GetInt64(5)));
+            row => new RemovalRow(
+                row.GetInt64(0),
+                row.GetInt64OrNull(1) is long server ? new ServerNumber(server) : null,
+                row.GetInt64OrNull(2),
+                row.GetInt64OrNull(3),
+                row.GetInt64OrNull(4) is long author ? new AccountId(author) : null,
+                row.GetInt64(5)));
     }
 
     public static void Finish(SqliteConnection connection, RemovalRow removal)
@@ -103,7 +103,7 @@ internal static class RemovalStore
     {
         List<(ServerNumber Server, long Message)> messages = connection.ReadAll(
             removal.Server is null ? ListOfAuthorEverywhereSql : ListOfAuthorSql,
-            reader => (new ServerNumber(reader.GetInt64(0)), reader.GetInt64(1)),
+            row => (new ServerNumber(row.GetInt64(0)), row.GetInt64(1)),
             ("$author", removal.Author!.Value.Value),
             ("$server", removal.Server?.Value),
             ("$last", removal.LastMessage),

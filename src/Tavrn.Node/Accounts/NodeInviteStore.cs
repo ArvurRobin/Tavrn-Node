@@ -48,7 +48,7 @@ internal static class NodeInviteStore
     {
         return connection.ReadFirst(
             FindSql,
-            reader => new NodeInvite(reader.GetValue(0) as string),
+            row => new NodeInvite(row.GetStringOrNull(0)),
             ("$codeHash", codeHash),
             ("$now", now));
     }
@@ -77,12 +77,12 @@ internal static class NodeInviteStore
         return connection.Run(RemoveExpiredSql, ("$now", now));
     }
 
-    private static OpenInvite ReadInvite(SqliteDataReader reader)
+    private static OpenInvite ReadInvite(SqliteRow row)
     {
         return new OpenInvite(
-            reader.GetFieldValue<byte[]>(0),
-            reader.GetValue(1) as string,
-            reader.GetValue(2) as string,
-            reader.GetInt64(3));
+            row.GetBytes(0),
+            row.GetStringOrNull(1),
+            row.GetStringOrNull(2),
+            row.GetInt64(3));
     }
 }

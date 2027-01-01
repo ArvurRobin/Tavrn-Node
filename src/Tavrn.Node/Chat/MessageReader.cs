@@ -70,10 +70,10 @@ internal static class MessageReader
     {
         Message? found = connection.ReadFirst(
             FindSql,
-            reader => Read(reader, withOwnMarks: false),
+            row => Read(row, withOwnMarks: false),
             ("$message", message),
             ("$server", server.Value),
-            ("$account", null));
+            ("$account", SqliteValue.Nothing));
         if (found is { Poll: not null })
         {
             PollStore.Fill(connection, server, found, account: null);
@@ -182,30 +182,30 @@ internal static class MessageReader
         return page;
     }
 
-    private static Message Read(SqliteDataReader reader, bool withOwnMarks)
+    private static Message Read(SqliteRow row, bool withOwnMarks)
     {
         var message = new Message
         {
-            MessageId = (ulong)reader.GetInt64(0),
-            ChannelId = (ulong)reader.GetInt64(1),
-            ThreadId = (ulong)reader.GetInt64(2),
-            SentAtMs = (ulong)reader.GetInt64(5),
-            IsDeleted = reader.GetBoolean(8),
-            StartedThreadId = (ulong)reader.GetInt64(13),
+            MessageId = (ulong)row.GetInt64(0),
+            ChannelId = (ulong)row.GetInt64(1),
+            ThreadId = (ulong)row.GetInt64(2),
+            SentAtMs = (ulong)row.GetInt64(5),
+            IsDeleted = row.GetBoolean(8),
+            StartedThreadId = (ulong)row.GetInt64(13),
         };
         if (message.IsDeleted)
         {
             return message;
         }
 
-        message.AuthorId = (ulong)reader.GetInt64(3);
-        message.AuthorName = reader.GetString(4);
-        message.EditedAtMs = (ulong)reader.GetInt64(6);
-        message.Text = reader.GetString(7);
-        message.ReplyToId = (ulong)reader.GetInt64(9);
-        message.IsPinned = reader.GetBoolean(10);
-        AddReactions(message, reader.GetValue(11) as string);
-        if (reader.GetBoolean(12))
+        message.AuthorId = (ulong)row.GetInt64(3);
+        message.AuthorName = row.GetString(4);
+        message.EditedAtMs = (ulong)row.GetInt64(6);
+        message.Text = row.GetString(7);
+        message.ReplyToId = (ulong)row.GetInt64(9);
+        message.IsPinned = row.GetBoolean(10);
+        AddReactions(message, row.GetStringOrNull(11));
+        if (row.GetBoolean(12))
         {
             // Filled later, because this row is still being read.
             message.Poll = new Poll();
@@ -213,7 +213,7 @@ internal static class MessageReader
 
         if (withOwnMarks)
         {
-            message.OwnMarks = ReactionStore.DescribeOwn(message.MessageId, reader.GetValue(14) as string);
+            message.OwnMarks = ReactionStore.DescribeOwn(message.MessageId, row.GetStringOrNull(14));
         }
 
         return message;

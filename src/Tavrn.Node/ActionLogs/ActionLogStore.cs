@@ -75,20 +75,20 @@ internal static class ActionLogStore
         return connection.Run(RemoveOldSql, ("$server", server?.Value), ("$latest", latest));
     }
 
-    private static LogEntry ReadEntry(SqliteDataReader reader)
+    private static LogEntry ReadEntry(SqliteRow row)
     {
         return new LogEntry
         {
-            EntryId = (ulong)reader.GetInt64(0),
-            HappenedAtMs = (ulong)reader.GetInt64(1),
-            Action = (LoggedAction)reader.GetInt64(2),
-            ActorId = (ulong)reader.GetInt64(3),
-            ActorName = reader.GetString(4),
-            IsByNodeAdmin = reader.GetBoolean(5),
-            AccountId = (ulong)reader.GetInt64(6),
-            AccountName = reader.GetString(7),
-            Subject = reader.GetString(8),
-            Reason = reader.GetString(9),
+            EntryId = (ulong)row.GetInt64(0),
+            HappenedAtMs = (ulong)row.GetInt64(1),
+            Action = (LoggedAction)row.GetInt64(2),
+            ActorId = (ulong)row.GetInt64(3),
+            ActorName = row.GetString(4),
+            IsByNodeAdmin = row.GetBoolean(5),
+            AccountId = (ulong)row.GetInt64(6),
+            AccountName = row.GetString(7),
+            Subject = row.GetString(8),
+            Reason = row.GetString(9),
         };
     }
 }

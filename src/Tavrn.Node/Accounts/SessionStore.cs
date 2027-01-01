@@ -126,18 +126,18 @@ internal static class SessionStore
         return count;
     }
 
-    private static Session ReadSession(SqliteDataReader reader)
+    private static Session ReadSession(SqliteRow row)
     {
         return new Session(
-            reader.GetInt64(0),
-            new AccountId(reader.GetInt64(1)),
-            reader.GetString(2),
-            reader.GetBoolean(3),
-            reader.GetInt64(4));
+            row.GetInt64(0),
+            new AccountId(row.GetInt64(1)),
+            row.GetString(2),
+            row.GetBoolean(3),
+            row.GetInt64(4));
     }
 
-    private static SessionInfo ReadInfo(SqliteDataReader reader)
+    private static SessionInfo ReadInfo(SqliteRow row)
     {
-        return new SessionInfo(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2), reader.GetInt64(3));
+        return new SessionInfo(row.GetInt64(0), row.GetString(1), row.GetInt64(2), row.GetInt64(3));
     }
 }

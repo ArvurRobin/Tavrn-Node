@@ -20,8 +20,8 @@ internal static class ServerCleaner
         int removed = JoinStore.RemoveOldInvites(connection, nowMs)
             + JoinStore.RemoveOldApplications(
                 connection,
-                (now - Joining.ApplicationLifetime).ToUnixTimeMilliseconds())
-            + MemberStore.RemoveOldTimeOuts(connection, nowMs)
+                (now - ApplicationActions.Lifetime).ToUnixTimeMilliseconds())
+            + TimeOutStore.RemoveOld(connection, nowMs)
             + ActionLogStore.RemoveOld(
                 connection,
                 server: null,

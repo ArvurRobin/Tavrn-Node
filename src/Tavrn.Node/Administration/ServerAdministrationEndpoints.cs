@@ -12,7 +12,11 @@ namespace Tavrn.Node.Administration;
 /// <summary>The part of the REST API with which Node Admins look after the Servers.</summary>
 internal static class ServerAdministrationEndpoints
 {
-    public static void MapServers(this RouteGroupBuilder api, ApiGate gate, ServerAdministration servers)
+    public static void MapServers(
+        this RouteGroupBuilder api,
+        ApiGate gate,
+        ServerAdministration servers,
+        ServerSupervision supervision)
     {
         api.MapGet("/servers", gate.ForNodeAdmins(async (context, _) => await JsonExchange.AnswerAsync(
             context,
@@ -39,16 +43,36 @@ internal static class ServerAdministrationEndpoints
             gate,
             AdministrationFormat.Default.AdministeredSetting,
             servers.SaveSettingAsync);
-        api.MapChange("/servers/limit", gate, AdministrationFormat.Default.ServerLimitRequest, servers.SaveLimitAsync);
-        api.MapChange("/servers/suspend", gate, AdministrationFormat.Default.ServerActionRequest, servers.SuspendAsync);
+        api.MapChange(
+            "/servers/limit",
+            gate,
+            AdministrationFormat.Default.ServerLimitRequest,
+            supervision.SaveLimitAsync);
+        api.MapChange(
+            "/servers/suspend",
+            gate,
+            AdministrationFormat.Default.ServerActionRequest,
+            supervision.SuspendAsync);
         api.MapChange(
             "/servers/lift-suspension",
             gate,
             AdministrationFormat.Default.ServerActionRequest,
-            servers.LiftSuspensionAsync);
-        api.MapChange("/servers/delete", gate, AdministrationFormat.Default.ServerActionRequest, servers.DeleteAsync);
-        api.MapChange("/servers/restore", gate, AdministrationFormat.Default.ServerActionRequest, servers.RestoreAsync);
-        api.MapChange("/servers/owner", gate, AdministrationFormat.Default.NameOwnerRequest, servers.NameOwnerAsync);
+            supervision.LiftSuspensionAsync);
+        api.MapChange(
+            "/servers/delete",
+            gate,
+            AdministrationFormat.Default.ServerActionRequest,
+            supervision.DeleteAsync);
+        api.MapChange(
+            "/servers/restore",
+            gate,
+            AdministrationFormat.Default.ServerActionRequest,
+            supervision.RestoreAsync);
+        api.MapChange(
+            "/servers/owner",
+            gate,
+            AdministrationFormat.Default.NameOwnerRequest,
+            supervision.NameOwnerAsync);
     }
 
     /// <summary>Connects a web address with a change that a Node Admin makes.</summary>

@@ -84,7 +84,7 @@ internal static class JoinStore
             ("$codeHash", codeHash),
             ("$account", (long)invite.CreatedBy),
             ("$expiresAt", (long)invite.ExpiresAtMs),
-            ("$usesLeft", invite.HasUsesLeft ? (long)invite.UsesLeft : null));
+            ("$usesLeft", invite.HasUsesLeft ? (long)invite.UsesLeft : SqliteValue.Nothing));
     }
 
     /// <summary>Gives an invitation another code. The old one becomes worthless.</summary>
@@ -103,7 +103,7 @@ internal static class JoinStore
     {
         return connection.ReadFirst(
             FindInviteSql,
-            reader => new FoundInvite(new ServerNumber(reader.GetInt64(0)), reader.GetInt64(1)),
+            row => new FoundInvite(new ServerNumber(row.GetInt64(0)), row.GetInt64(1)),
             ("$codeHash", codeHash),
             ("$now", now));
     }
@@ -186,15 +186,15 @@ internal static class JoinStore
         return connection.Run(RemoveOldApplicationsSql, ("$latest", latest));
     }
 
-    private static Invite ReadInvite(SqliteDataReader reader)
+    private static Invite ReadInvite(SqliteRow row)
     {
         var invite = new Invite
         {
-            InviteId = (ulong)reader.GetInt64(0),
-            CreatedBy = (ulong)reader.GetInt64(1),
-            ExpiresAtMs = (ulong)reader.GetInt64(2),
+            InviteId = (ulong)row.GetInt64(0),
+            CreatedBy = (ulong)row.GetInt64(1),
+            ExpiresAtMs = (ulong)row.GetInt64(2),
         };
-        if (reader.GetValue(3) is long usesLeft)
+        if (row.GetInt64OrNull(3) is long usesLeft)
         {
             invite.UsesLeft = (uint)usesLeft;
         }
@@ -202,14 +202,14 @@ internal static class JoinStore
         return invite;
     }
 
-    private static Application ReadApplication(SqliteDataReader reader)
+    private static Application ReadApplication(SqliteRow row)
     {
         return new Application
         {
-            AccountId = (ulong)reader.GetInt64(0),
-            Username = reader.GetString(1),
-            Message = reader.GetString(2),
-            CreatedAtMs = (ulong)reader.GetInt64(3),
+            AccountId = (ulong)row.GetInt64(0),
+            Username = row.GetString(1),
+            Message = row.GetString(2),
+            CreatedAtMs = (ulong)row.GetInt64(3),
         };
     }
 }

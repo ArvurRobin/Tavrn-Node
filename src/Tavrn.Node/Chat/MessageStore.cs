@@ -76,12 +76,12 @@ internal static class MessageStore
     {
         return connection.ReadFirst(
             FindSql,
-            reader => new MessageRow(
-                reader.GetInt64(0),
-                new Place(reader.GetInt64(1), reader.GetInt64(2)),
-                new AccountId(reader.GetInt64(3)),
-                reader.GetString(4),
-                reader.GetBoolean(5)),
+            row => new MessageRow(
+                row.GetInt64(0),
+                new Place(row.GetInt64(1), row.GetInt64(2)),
+                new AccountId(row.GetInt64(3)),
+                row.GetString(4),
+                row.GetBoolean(5)),
             ("$message", message),
             ("$server", server.Value));
     }
@@ -145,7 +145,7 @@ internal static class MessageStore
     {
         return connection.ReadAll(
             ListServersOfSql,
-            reader => new ServerNumber(reader.GetInt64(0)),
+            row => new ServerNumber(row.GetInt64(0)),
             ("$author", author.Value));
     }
 

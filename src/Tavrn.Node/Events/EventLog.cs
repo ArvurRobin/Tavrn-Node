@@ -152,13 +152,13 @@ internal static class EventLog
             ("$item", item));
     }
 
-    private static StoredEvent ReadEvent(SqliteDataReader reader)
+    private static StoredEvent ReadEvent(SqliteRow row)
     {
         return new StoredEvent(
-            reader.GetInt64(0),
-            (EventKind)reader.GetInt64(1),
-            reader.GetValue(2) is long account ? new AccountId(account) : null,
-            reader.GetValue(3) is long server ? new ServerNumber(server) : null,
-            reader.GetValue(4) as long?);
+            row.GetInt64(0),
+            (EventKind)row.GetInt64(1),
+            row.GetInt64OrNull(2) is long account ? new AccountId(account) : null,
+            row.GetInt64OrNull(3) is long server ? new ServerNumber(server) : null,
+            row.GetInt64OrNull(4));
     }
 }

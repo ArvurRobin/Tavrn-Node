@@ -62,7 +62,7 @@ internal static class PollStore
             ("$message", message),
             ("$server", server.Value),
             ("$several", poll.AllowsSeveral ? 1 : 0),
-            ("$endsAt", poll.EndsAtMs == 0 ? null : (long)poll.EndsAtMs));
+            ("$endsAt", poll.EndsAtMs == 0 ? SqliteValue.Nothing : (long)poll.EndsAtMs));
         for (int i = 0; i < poll.Options.Count; i++)
         {
             connection.Run(
@@ -79,17 +79,17 @@ internal static class PollStore
     {
         Poll? poll = connection.ReadFirst(
             ReadSql,
-            reader => new Poll
+            row => new Poll
             {
-                AllowsSeveral = reader.GetBoolean(0),
-                EndsAtMs = (ulong)reader.GetInt64(1),
-                VoterCount = (uint)reader.GetInt64(2),
+                AllowsSeveral = row.GetBoolean(0),
+                EndsAtMs = (ulong)row.GetInt64(1),
+                VoterCount = (uint)row.GetInt64(2),
             },
             ("$message", message),
             ("$server", server.Value));
         poll?.Options.AddRange(connection.ReadAll(
             ListOptionsSql,
-            reader => new PollOption { Text = reader.GetString(0), Votes = (uint)reader.GetInt64(1) },
+            row => new PollOption { Text = row.GetString(0), Votes = (uint)row.GetInt64(1) },
             ("$message", message),
             ("$server", server.Value)));
         return poll;
@@ -118,7 +118,7 @@ internal static class PollStore
     {
         return connection.ReadAll(
             ListVotesSql,
-            reader => (uint)reader.GetInt64(0),
+            row => (uint)row.GetInt64(0),
             ("$message", message),
             ("$account", account.Value),
             ("$server", server.Value));

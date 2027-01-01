@@ -78,7 +78,7 @@ internal static class ReactionStore
     {
         return connection.ReadAll(
             ListAccountsSql,
-            reader => (ulong)reader.GetInt64(0),
+            row => (ulong)row.GetInt64(0),
             ("$message", message),
             ("$server", server.Value),
             ("$emoji", emoji),

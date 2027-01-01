@@ -82,7 +82,7 @@ internal static class ServerMessages
         }
 
         // Admins cannot be in a time-out, also if they were before they became Admin.
-        TimeOut? timeOut = access.IsAdmin ? null : MemberStore.FindTimeOut(connection, server, access.Account, now);
+        TimeOut? timeOut = access.IsAdmin ? null : TimeOutStore.Find(connection, server, access.Account, now);
         return new ServerAccess
         {
             RoleId = (ulong)access.Role.Id,

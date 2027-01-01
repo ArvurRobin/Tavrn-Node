@@ -120,6 +120,7 @@ internal sealed class LiveGateway
     {
         while (!connection.IsEnding)
         {
+            await connection.WaitForSlowDeviceAsync(cancellationToken);
             ReceiveResult<AppMessage> result = await connection.ReceiveAsync(cancellationToken);
             if (result.Outcome == ReceiveOutcome.Closed)
             {

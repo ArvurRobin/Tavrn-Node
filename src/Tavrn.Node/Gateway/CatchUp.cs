@@ -51,7 +51,7 @@ internal sealed class CatchUp
             return false;
         }
 
-        await connection.SendNowAsync(new NodeMessage { Hello = hello }.ToByteArray(), cancellationToken);
+        await connection.SendNowAsync(new NodeMessage { Hello = hello }.ToByteArray());
         if (hello.IsResumed)
         {
             await SendMissedAsync(connection, (long)seen!.LastEventId, last, cancellationToken);
@@ -103,24 +103,23 @@ internal sealed class CatchUp
         var audience = new HashSet<AccountId> { account };
         while (true)
         {
-            (List<StoredEvent> missed, List<(AccountId Account, byte[] Message)> messages) =
-                await _database.ReadAsync(
-                    database =>
-                    {
-                        List<StoredEvent> next = EventLog.ReadMissed(database, account, seen, last, MostAtOnce);
-                        return (next, _messages.Create(database, next, audience));
-                    },
-                    cancellationToken);
+            (List<StoredEvent> missed, List<EventDelivery> deliveries) = await _database.ReadAsync(
+                database =>
+                {
+                    List<StoredEvent> next = EventLog.ReadMissed(database, account, seen, last, MostAtOnce);
+                    return (next, _messages.Create(database, next, audience));
+                },
+                cancellationToken);
 
-            foreach ((_, byte[] message) in messages)
+            foreach (EventDelivery delivery in deliveries)
             {
-                await connection.SendNowAsync(message, cancellationToken);
+                await connection.SendNowAsync(delivery.Message);
             }
 
             if (missed.Count < MostAtOnce)
             {
                 // Moves the app past the events of others.
-                await connection.SendNowAsync(LiveConnections.CreateSignOfLife(last), cancellationToken);
+                await connection.SendNowAsync(LiveConnections.CreateSignOfLife(last));
                 return;
             }
 

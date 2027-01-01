@@ -17,13 +17,23 @@ internal sealed class LiveConnection
     /// <summary>How often apps give a sign of life. Shorter pauses would cost phones more battery.</summary>
     public static readonly TimeSpan PauseBetweenSignsOfLife = TimeSpan.FromSeconds(30);
 
-    /// <summary>A device that reads too slowly is disconnected when this many messages wait.</summary>
-    public const int MostWaiting = 256;
+    /// <summary>
+    /// A device that reads too slowly is disconnected when this many messages wait. It is several times what
+    /// <see cref="EventFeed"/> hands out at once, so that a quick device survives a sudden rush.
+    /// </summary>
+    public const int MostWaiting = 1024;
+
+    /// <summary>
+    /// A device gets no further answers while more than this waits for it. Without this, one that asks for page after
+    /// page and never reads them could fill the memory of the Node.
+    /// </summary>
+    public const int MostWaitingBytes = 256 * 1024;
 
     // Long enough for a phone with a bad connection to miss two signs of life.
     private static readonly TimeSpan s_longestSilence = PauseBetweenSignsOfLife * 3;
     private static readonly TimeSpan s_timeForHello = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan s_timeForGoodbye = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan s_pauseForSlowDevice = TimeSpan.FromMilliseconds(50);
 
     private readonly WebSocket _socket;
     private readonly TimeProvider _time;
@@ -33,6 +43,7 @@ internal sealed class LiveConnection
     private readonly Channel<byte[]> _waiting = Channel.CreateBounded<byte[]>(
         new BoundedChannelOptions(MostWaiting) { SingleReader = true });
 
+    private int _waitingBytes;
     private long _patienceStartedAt;
     private TimeSpan _patience = s_timeForHello;
     private volatile bool _isSending;
@@ -110,6 +121,9 @@ internal sealed class LiveConnection
     /// </param>
     public void Send(byte[] message)
     {
+        // Before it is queued, because it may be sent at once.
+        Interlocked.Add(ref _waitingBytes, message.Length);
+
         // After the goodbye, the queue accepts nothing more. That is no reason to break off before it has arrived.
         if (!_waiting.Writer.TryWrite(message) && !_isEnding)
         {
@@ -117,10 +131,30 @@ internal sealed class LiveConnection
         }
     }
 
-    /// <summary>Sends a message right away. Only possible before <see cref="SendWaitingAsync"/> has started.</summary>
-    public async Task SendNowAsync(byte[] message, CancellationToken cancellationToken)
+    /// <summary>Waits as long as the device is too far behind to get more answers.</summary>
+    public async ValueTask WaitForSlowDeviceAsync(CancellationToken cancellationToken)
     {
-        await _socket.SendAsync(message, WebSocketMessageType.Binary, endOfMessage: true, cancellationToken);
+        // This is rare, so looking again and again is cheaper than being ready to be told for every message.
+        while (Volatile.Read(ref _waitingBytes) > MostWaitingBytes
+            && !_isEnding
+            && _socket.State == WebSocketState.Open)
+        {
+            await Task.Delay(s_pauseForSlowDevice, cancellationToken);
+        }
+    }
+
+    /// <summary>Sends a message right away. Only possible before <see cref="SendWaitingAsync"/> has started.</summary>
+    /// <remarks>
+    /// It cannot be cancelled, because being ready for that costs more than the sending itself. That is no loss: when
+    /// a connection ends, whatever is being sent ends with it.
+    /// </remarks>
+    public ValueTask SendNowAsync(byte[] message)
+    {
+        return _socket.SendAsync(
+            message.AsMemory(),
+            WebSocketMessageType.Binary,
+            endOfMessage: true,
+            CancellationToken.None);
     }
 
     /// <summary>Sends what waits in the queue and what is added later, until the connection ends.</summary>
@@ -133,7 +167,8 @@ internal sealed class LiveConnection
             {
                 while (_waiting.Reader.TryRead(out byte[]? message))
                 {
-                    await SendNowAsync(message, cancellationToken);
+                    await SendNowAsync(message);
+                    Interlocked.Add(ref _waitingBytes, -message.Length);
                 }
             }
 

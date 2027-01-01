@@ -287,6 +287,35 @@ public sealed class LiveGatewayTests : IAsyncLifetime
         Assert.Equal((ulong)eventId, (await quick.ReceiveAsync(TestEnd)).Event.EventId);
     }
 
+    [Fact]
+    public async Task App_ThatIsFarBehind_GetsNoFurtherAnswersUntilItHasRead()
+    {
+        // Together more than the network itself can hold between the two programs.
+        const int Messages = 200;
+        var large = new Reply { CreatedServerId = ByteString.CopyFrom(new byte[100_000]) };
+        byte[] message = new NodeMessage { Reply = large }.ToByteArray();
+        TestApp app = await _test.ConnectAsync(_annasPhone, TestEnd);
+        await app.SayHelloAsync(TestEnd);
+        LiveConnection connection = Assert.Single(_test.Connections.List(_anna));
+
+        await connection.WaitForSlowDeviceAsync(TestEnd);
+        for (int i = 0; i < Messages; i++)
+        {
+            connection.Send(message);
+        }
+
+        Task waiting = connection.WaitForSlowDeviceAsync(TestEnd).AsTask();
+        await Task.Delay(200, TestEnd);
+        Assert.False(waiting.IsCompleted);
+
+        for (int i = 0; i < Messages; i++)
+        {
+            await app.ReceiveAsync(TestEnd);
+        }
+
+        await waiting.WaitAsync(TimeSpan.FromSeconds(10), TestEnd);
+    }
+
     private static AppHello CreateHello()
     {
         return new AppHello

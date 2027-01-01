@@ -155,8 +155,8 @@ internal static class AccountDeletionStore
         return connection.ReadAll(ListUnusedSql, ReadId, ("$lastUse", lastUse), ("$lastWarning", lastWarning));
     }
 
-    private static AccountId ReadId(SqliteDataReader reader)
+    private static AccountId ReadId(SqliteRow row)
     {
-        return new AccountId(reader.GetInt64(0));
+        return new AccountId(row.GetInt64(0));
     }
 }

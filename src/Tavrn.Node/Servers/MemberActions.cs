@@ -36,7 +36,7 @@ internal static class MemberActions
     public static Reply ListOnline(ServerContext context)
     {
         IEnumerable<ulong> online = context.Services.Online
-            .FindOnline(MemberStore.ListIds(context.Connection, context.Server))
+            .FindOnline(context.Permissions.ListMembers(context.Connection, context.Server))
             .Select(account => (ulong)account.Value);
         return new Reply { AccountList = new AccountList { AccountIds = { online } } };
     }
@@ -106,7 +106,7 @@ internal static class MemberActions
         MemberAccess member = FindManageable(context, request.AccountId);
         if (request.Seconds == 0)
         {
-            if (MemberStore.EndTimeOut(context.Connection, context.Server, member.Account, context.Now))
+            if (TimeOutStore.End(context.Connection, context.Server, member.Account, context.Now))
             {
                 context.Log(LoggedAction.TimeOutEnded, member.Account);
                 FinishMemberChange(context, member.Account);
@@ -119,7 +119,7 @@ internal static class MemberActions
         ServerContext.Require(!member.IsAdmin, ErrorCode.NotAllowed);
         string reason = RequireReason(request.Reason);
         long endsAt = context.Time.AddSeconds(request.Seconds).ToUnixTimeMilliseconds();
-        MemberStore.SetTimeOut(context.Connection, context.Server, member.Account, new TimeOut(reason, endsAt));
+        TimeOutStore.Set(context.Connection, context.Server, member.Account, new TimeOut(reason, endsAt));
         context.Log(LoggedAction.MemberTimedOut, member.Account, reason: reason);
         FinishMemberChange(context, member.Account);
         return new Reply();
@@ -140,7 +140,7 @@ internal static class MemberActions
         }
 
         string reason = RequireReason(request.Reason);
-        MemberStore.Ban(context.Connection, context.Server, account, reason, context.Now);
+        BanStore.Add(context.Connection, context.Server, account, reason, context.Now);
         if (hasApplied)
         {
             context.Announce(EventKind.ApplicationsChanged);
@@ -160,7 +160,7 @@ internal static class MemberActions
         context.Require(Permission.ModerateMembers, PermissionLevels.ModerateMembersBan);
         var account = new AccountId((long)request.AccountId);
         ServerContext.Require(
-            MemberStore.LiftBan(context.Connection, context.Server, account),
+            BanStore.Lift(context.Connection, context.Server, account),
             ErrorCode.NotFound);
         context.Log(LoggedAction.BanLifted, account);
         return new Reply();
@@ -169,7 +169,7 @@ internal static class MemberActions
     public static Reply ListBans(ServerContext context)
     {
         context.Require(Permission.ModerateMembers, PermissionLevels.ModerateMembersBan);
-        List<Ban> bans = MemberStore.ListBans(context.Connection, context.Server, MostBansListed);
+        List<Ban> bans = BanStore.List(context.Connection, context.Server, MostBansListed);
         return new Reply { BanList = new BanList { Bans = { bans } } };
     }
 

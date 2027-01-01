@@ -51,15 +51,15 @@ internal static class DeletionStore
 
     public static List<Deletion> List(SqliteConnection connection)
     {
-        return connection.ReadAll(ListSql, reader => new Deletion(
-            reader.GetInt64(0),
-            (DeletionKind)reader.GetInt64(1),
-            reader.GetValue(2) as long?,
-            reader.GetValue(3) as long?,
-            reader.GetValue(4) as long?,
-            reader.GetValue(5) as long?,
-            reader.GetBoolean(6),
-            reader.GetInt64(7)));
+        return connection.ReadAll(ListSql, row => new Deletion(
+            row.GetInt64(0),
+            (DeletionKind)row.GetInt64(1),
+            row.GetInt64OrNull(2),
+            row.GetInt64OrNull(3),
+            row.GetInt64OrNull(4),
+            row.GetInt64OrNull(5),
+            row.GetBoolean(6),
+            row.GetInt64(7)));
     }
 
     /// <summary>Forgets entries that no backup needs any more.</summary>

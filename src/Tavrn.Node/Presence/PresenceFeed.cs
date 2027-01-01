@@ -6,6 +6,7 @@ using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
 using Tavrn.Node.Gateway;
 using Tavrn.Node.Servers;
+using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Presence;
@@ -22,6 +23,7 @@ internal sealed class PresenceFeed : BackgroundService
     private readonly Database _database;
     private readonly LiveConnections _connections;
     private readonly OnlineStatus _status;
+    private readonly Permissions _permissions;
     private readonly TimeProvider _time;
 
     // Holds one place at most: it does not matter how much has changed since the last look.
@@ -31,11 +33,13 @@ internal sealed class PresenceFeed : BackgroundService
         Database database,
         LiveConnections connections,
         OnlineStatus status,
+        Permissions permissions,
         TimeProvider time)
     {
         _database = database;
         _connections = connections;
         _status = status;
+        _permissions = permissions;
         _time = time;
         _connections.AccountsChanged += Wake;
     }
@@ -109,7 +113,7 @@ internal sealed class PresenceFeed : BackgroundService
     /// Creates one signal for each Server with changes. Someone who shares several Servers with an account hears of it
     /// several times, which does no harm.
     /// </summary>
-    private static List<(byte[] Signal, List<AccountId> Recipients)> CreateReports(
+    private List<(byte[] Signal, List<AccountId> Recipients)> CreateReports(
         SqliteConnection connection,
         IReadOnlySet<AccountId> connected,
         List<AccountId> online,
@@ -130,7 +134,7 @@ internal sealed class PresenceFeed : BackgroundService
         foreach ((ServerNumber server, PresenceChanged change) in changes)
         {
             byte[] signal = new NodeMessage { Signal = new NodeSignal { PresenceChanged = change } }.ToByteArray();
-            reports.Add((signal, [.. MemberStore.ListIds(connection, server).Where(connected.Contains)]));
+            reports.Add((signal, [.. _permissions.ListMembers(connection, server).Where(connected.Contains)]));
         }
 
         return reports;
