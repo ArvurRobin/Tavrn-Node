@@ -9,7 +9,7 @@ internal enum BackupProblem
     [JsonStringEnumMemberName("none")]
     None,
 
-    /// <summary>The folder is missing, for example because a disk is not connected, or the Node may not write.</summary>
+    /// <summary>The folder is missing, for example with a disk that is not connected, or nobody may write.</summary>
     [JsonStringEnumMemberName("folderUnusable")]
     FolderUnusable,
 

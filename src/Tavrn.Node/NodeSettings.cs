@@ -56,7 +56,7 @@ internal sealed class NodeSettings
             : $"vpnNetworks contains '{wrongNetwork}', which is not a network like 100.64.0.0/10.";
     }
 
-    /// <summary>Without encryption, others could see and delay updates. On the same machine nobody is in between.</summary>
+    /// <summary>Without encryption, others could delay updates. On the same machine, nobody is in between.</summary>
     private static bool IsUpdateAddress(string address)
     {
         return Uri.TryCreate(address, UriKind.Absolute, out Uri? uri)

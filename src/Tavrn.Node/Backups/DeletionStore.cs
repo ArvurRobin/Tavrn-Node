@@ -4,7 +4,7 @@ using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Backups;
 
-/// <summary>SQL for the list of deletions. Most entries are added by the database itself, see schema change 16.</summary>
+/// <summary>SQL for the list of deletions. The database adds most entries by itself, see schema change 16.</summary>
 internal static class DeletionStore
 {
     private const string AddMessageSql = """

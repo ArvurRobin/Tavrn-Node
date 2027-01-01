@@ -4,8 +4,8 @@ namespace Tavrn.Node.Backups;
 internal static class BackupSpeed
 {
     /// <summary>
-    /// At night nobody waits for it, but people may chat. Measured with 200 people and 10 messages per second: 0.05 took
-    /// the Node from 8 to 12 % of a core, above its target of 10 %.
+    /// At night nobody waits for it, but people may chat. Measured with 200 people and 10 messages per second: 0.05
+    /// took the Node from 8 to 12 % of a core, above its target of 10 %.
     /// </summary>
     public const double Nightly = 0.02;
 

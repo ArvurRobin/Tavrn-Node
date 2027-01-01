@@ -15,8 +15,8 @@ namespace Tavrn.Node.Restore;
 /// the file of a move.
 /// </summary>
 /// <remarks>
-/// Everything is prepared in a folder of its own. The data of the Node changes only in the last moment, and the old data
-/// stays beside it.
+/// Everything is prepared in a folder of its own. The data of the Node changes only in the last moment, and the old
+/// data stays beside it.
 /// </remarks>
 internal static class NodeRestore
 {
@@ -154,8 +154,8 @@ internal static class NodeRestore
         {
             throw new RestoreException(
                 $"The list of deletions is missing. It is the file '{DeletionFile.Name}' in the folder of the backups, "
-                + "so copy it next to this backup. Without it, messages and accounts that people have deleted since the "
-                + "backup come back. If the list is lost, add --without-deletions.");
+                + "so copy it next to this backup. Without it, messages and accounts that people have deleted since "
+                + "the backup come back. If the list is lost, add --without-deletions.");
         }
 
         return [.. (saved ?? []).UnionBy(current ?? [], deletion => deletion.Id).OrderBy(deletion => deletion.Id)];
