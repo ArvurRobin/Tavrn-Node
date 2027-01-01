@@ -6,10 +6,19 @@ namespace Tavrn.TestClient;
 /// <summary>Shows in the console what happens on the Node.</summary>
 internal sealed class EventPrinter : INodeListener
 {
+    private readonly JoinedServers _servers;
+
+    /// <param name="servers">Is kept up to date.</param>
+    public EventPrinter(JoinedServers servers)
+    {
+        _servers = servers;
+    }
+
     public Task OnConnectedAsync(NodeHello hello)
     {
         string continuation = hello.IsResumed ? "Missed events follow." : "Starting from the current state.";
         Console.WriteLine($"Connected to \"{hello.NodeName}\" as {Describe(hello.Account)}. {continuation}");
+        _servers.Set(hello.Servers);
         return Task.CompletedTask;
     }
 
@@ -19,6 +28,7 @@ internal sealed class EventPrinter : INodeListener
         {
             Event.ContentOneofCase.AccountChanged => $"The account is now {Describe(change.AccountChanged)}.",
             Event.ContentOneofCase.SessionsChanged => "A device was logged in or out.",
+            _ when !change.ServerId.IsEmpty => DescribeOnServer(change),
             _ => "Something this version does not know.",
         };
         Console.WriteLine($"Event {change.EventId}: {text}");
@@ -29,6 +39,31 @@ internal sealed class EventPrinter : INodeListener
     {
         Console.WriteLine("The connection is lost. Connecting again.");
         return Task.CompletedTask;
+    }
+
+    private string DescribeOnServer(Event change)
+    {
+        if (change.ServerChanged is JoinedServer server)
+        {
+            _servers.Add(server.Server);
+        }
+
+        string name = _servers.FindName(change.ServerId);
+        return change.ContentCase switch
+        {
+            Event.ContentOneofCase.ServerChanged => $"The Server {name} is new or has changed.",
+            Event.ContentOneofCase.ServerRemoved =>
+                $"You are no longer on {_servers.Remove(change.ServerId)}. {change.ServerRemoved.BanReason}".TrimEnd(),
+            Event.ContentOneofCase.AccessChanged =>
+                $"Your channels on {name}: {string.Join(", ", change.AccessChanged.Channels.Select(one => one.Name))}.",
+            Event.ContentOneofCase.RolesChanged => $"The roles or groups on {name} have changed.",
+            Event.ContentOneofCase.MemberChanged =>
+                $"{change.MemberChanged.Username} is now on {name}, or has another role or group.",
+            Event.ContentOneofCase.MemberRemoved => $"{change.MemberRemoved.AccountId} is no longer on {name}.",
+            Event.ContentOneofCase.ApplicationsChanged => $"The applications for {name} have changed.",
+            Event.ContentOneofCase.ApplicationRefused => "Your application for a Server was refused.",
+            _ => "Something this version does not know.",
+        };
     }
 
     private static string Describe(Account account)

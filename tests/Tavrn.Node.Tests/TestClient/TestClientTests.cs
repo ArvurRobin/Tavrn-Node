@@ -52,6 +52,48 @@ public sealed class TestClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Person_UsesTheServerFromTheSetup()
+    {
+        using ConsoleProgram client = Start();
+        await client.TypeAsync("yes", "Robin", RunningNode.Password, _backupCodes[0]);
+        await client.WaitForAsync("Connected to");
+
+        // Each command waits for the one before.
+        await client.TypeAsync(
+            "servers",
+            "channel news",
+            "role helper Messages=2 Channels=1",
+            "rule news role user Messages=1",
+            "show",
+            "members",
+            "set FileMegabytes 9",
+            "settings",
+            "rules Be kind.",
+            "invite 1",
+            "give nobody helper",
+            "create Inn application",
+            "use Inn",
+            "apply",
+            "log",
+            "delete",
+            "restore",
+            "leave",
+            "nonsense");
+
+        await client.WaitForAsync("Tavern: Open, 1 members, joined");
+        await client.WaitForAsync("Your channels on Tavern: general, news.");
+        await client.WaitForAsync("  Role helper: Messages=2");
+        await client.WaitForAsync("Robin: Admin");
+        await client.WaitForAsync("FileMegabytes: 9 (allowed: 0 to 25)");
+        await client.WaitForAsync("Invitation: ");
+        await client.WaitForAsync("There is no \"nobody\".");
+        await client.WaitForAsync("The Server Inn is new or has changed.");
+        await client.WaitForAsync("Robin: ServerCreated  Inn");
+        await client.WaitForAsync("Refused: IsOwner.");
+        await client.WaitForAsync("Ends the client.");
+    }
+
+    [Fact]
     public async Task Person_WhoDoesNotConfirmTheKey_IsNotAskedForThePassword()
     {
         using ConsoleProgram client = Start();

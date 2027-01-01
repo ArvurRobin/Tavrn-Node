@@ -121,11 +121,13 @@ internal static class Program
         SeenEvents? seen = profile.EventLogId is null
             ? null
             : new SeenEvents { LogId = ByteString.CopyFrom(profile.EventLogId), LastEventId = profile.LastEventId };
-        var client = new NodeClient(channel, profile.SessionKey!, seen, new EventPrinter());
+        var servers = new JoinedServers();
+        var client = new NodeClient(channel, profile.SessionKey!, seen, new EventPrinter(servers));
         using var stop = new CancellationTokenSource();
 
         Task<ClientEnd> connected = client.RunAsync(stop.Token);
-        Task commands = new CommandLoop(channel, client, profile.SessionKey!).RunAsync(stop.Token);
+        var loop = new CommandLoop(channel, client, new ServerCommands(client, servers), profile.SessionKey!);
+        Task commands = loop.RunAsync(stop.Token);
         await Task.WhenAny(connected, commands);
         await stop.CancelAsync();
 
