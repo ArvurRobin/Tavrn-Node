@@ -1,0 +1,92 @@
+name: Release
+
+# A tag like v1.4.0 builds the packages of that version and puts them into a draft that nobody else sees. Signing and
+# publishing them is done by a person, see docs/releasing.md. No key is ever stored at GitHub.
+on:
+  push:
+    tags: ["v*"]
+
+  # Shows before the next release that the packages can still be built. Nothing is published then.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/package.sh
+      - deploy/**
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  package:
+    strategy:
+      matrix:
+        include:
+          # A program also runs on newer versions of Linux, but not on older ones. So the oldest one builds it.
+          - system: ubuntu-22.04
+            package: linux-x64
+          - system: windows-2025
+            package: win-x64
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Read the version from the tag
+        run: |
+          version=0.0.1
+          if [ "$GITHUB_REF_TYPE" = tag ]
+          then
+            version=${GITHUB_REF_NAME#v}
+          fi
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build the package
+        run: |
+          dotnet restore --locked-mode
+          dotnet publish src/Tavrn.Node --no-restore --output publish "-p:Version=$VERSION"
+          scripts/package.sh publish "$VERSION" ${{ matrix.package }} packages
+
+      - name: Keep the package for the next job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ matrix.package }}
+          path: packages
+          retention-days: 7
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Get the packages
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Put them into a draft
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "Tavrn Node $GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

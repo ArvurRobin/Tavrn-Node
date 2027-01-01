@@ -38,6 +38,12 @@ public sealed class RestApiTests : IAsyncLifetime
         "servers/delete",
         "servers/restore",
         "servers/owner",
+        "backups",
+        "backups/start",
+        "backups/recovery-file",
+        "updates",
+        "updates/check",
+        "updates/install",
     ];
 
     private readonly RunningNode _node = new();
@@ -150,6 +156,8 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/servers/settings", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/log", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/reports", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/backups", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/updates", user));
         foreach (string path in s_adminPaths)
         {
             Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("POST", $"/api/admin/{path}", user));

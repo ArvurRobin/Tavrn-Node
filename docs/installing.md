@@ -1,8 +1,13 @@
-# Installing the Tavrn Node as a service
+# Installing the Tavrn Node
 
-This is the manual way while Tavrn has no release yet. A later version installs itself.
+There is no release yet. Until then, build a package yourself, on the system on which it should run:
 
-First build the native program as described in the [readme](../README.md). The result is in the folder `publish`.
+```shell
+dotnet publish src/Tavrn.Node --output publish
+scripts/package.sh publish 0.1.0 linux-x64 packages
+```
+
+On Windows, run the second line in Git Bash, with `win-x64`.
 
 The Node listens on port 8080 until you change `port` in the file `settings.json` in its data folder. It has no
 HTTPS yet, so do not open the port to the internet.
@@ -41,23 +46,25 @@ that come through one.
 
 ## Linux
 
-The service runs under its own account, which can write only to `/var/lib/tavrn-node`.
+It needs a 64-bit Linux with systemd that is not older than Ubuntu 22.04 or Debian 12. Unpack the package and run its
+script:
 
 ```shell
-sudo useradd --system --no-create-home --shell /usr/sbin/nologin tavrn-node
-sudo mkdir -p /opt/tavrn-node
-sudo cp -r publish/. /opt/tavrn-node/
-sudo cp deploy/linux/tavrn-node.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tavrn-node
+tar xzf tavrn-node-0.1.0-linux-x64.tar.gz
+cd tavrn-node
+sudo ./install.sh
 ```
+
+It copies the program to `/opt/tavrn-node`, creates the account `tavrn-node` and starts the service, now and with every
+start of the machine. The account can write only to `/var/lib/tavrn-node`. At the end, it shows the setup code. To
+replace the program with another version by hand, run the script of that version.
 
 | Task | Command |
 | --- | --- |
 | See whether it runs | `systemctl status tavrn-node` |
 | Read the technical log | `journalctl -u tavrn-node`, or the files in `/var/lib/tavrn-node/logs` |
 | Stop it | `sudo systemctl stop tavrn-node` |
-| Remove the service | `sudo systemctl disable --now tavrn-node`, then delete the service file and `/opt/tavrn-node` |
+| Remove the service | `sudo systemctl disable --now tavrn-node`, then delete the service file in `/etc/systemd/system` and `/opt/tavrn-node` |
 
 After a crash the service starts again by itself. If something needs your attention first, for example a wrong value
 in `settings.json`, it stays stopped and the log says why. Start it again with `sudo systemctl start tavrn-node`.
@@ -66,27 +73,92 @@ Removing the service keeps the data in `/var/lib/tavrn-node`.
 
 ## Windows
 
-> **Not tested yet.** These steps follow Microsoft's documentation, but nobody has run them with the Tavrn Node so
-> far.
+Unpack the package, for example with `tar -xzf` in a terminal. Then run its script in a PowerShell window opened as
+administrator:
 
-The Node needs the
-[Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist) (x64) by Microsoft.
-Most machines already have it, a fresh Windows Server may not.
-
-Run these commands in a terminal opened as administrator, from the folder that contains `publish`. The service runs
-under the built-in account "Local Service", which has few rights. Only that account and administrators get access
-to the data folder.
-
-```bat
-xcopy /e /i publish "C:\Program Files\Tavrn Node"
-mkdir "C:\ProgramData\Tavrn\tavrn-node"
-icacls "C:\ProgramData\Tavrn\tavrn-node" /inheritance:r /grant "NT AUTHORITY\LocalService:(OI)(CI)F" /grant "BUILTIN\Administrators:(OI)(CI)F"
-sc.exe create "Tavrn Node" binPath= "\"C:\Program Files\Tavrn Node\Tavrn.Node.exe\"" start= auto obj= "NT AUTHORITY\LocalService"
-sc.exe start "Tavrn Node"
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
-Stop it with `sc.exe stop "Tavrn Node"` and remove it with `sc.exe delete "Tavrn Node"`. The data stays in
-`C:\ProgramData\Tavrn\tavrn-node`.
+It copies the program to `C:\Program Files\Tavrn Node` and creates the service "Tavrn Node", which starts with Windows and
+after a crash. The service runs under the built-in account "Local Service", which has few rights. Only that account and
+administrators get access to the data in `C:\ProgramData\Tavrn\tavrn-node`. The package contains the file of Microsoft's
+Visual C++ Redistributable that the Node needs.
+
+Stop it with `sc.exe stop "Tavrn Node"` and remove it with `sc.exe delete "Tavrn Node"`. The data stays.
+
+## Backups
+
+Every night at 3 o'clock, the Node saves itself with all its Servers into one encrypted file, and tests whether that
+file works. It keeps the newest backup of each of the last 7 days, and one for each of the 4 weeks before. All of that
+can be changed under "Manage this Node", where you can also start a backup.
+
+The backups are in the folder `backups` in the data folder. There, they help against mistakes, but not against a broken
+disk. So choose a folder on another disk, or copy the files to another machine regularly, **always together with the file
+`tavrn-node.tavrn-deletions`**. This list remembers what people have deleted since, so that it does not come back with an
+old backup. The files are encrypted, so the other machine cannot read them.
+
+On Linux, first allow the service to write into another folder. Run `sudo systemctl edit tavrn-node` and enter the
+following, then restart the service. The folder must belong to the account `tavrn-node`.
+
+```ini
+[Service]
+ReadWritePaths=/mnt/backups
+```
+
+On Windows, give the account "Local Service" the right to change the folder.
+
+**Keep the recovery file and its password in a safe place.** You got it during the setup, and can create a new one under
+"Manage this Node". On another machine, nothing else can open the backups.
+
+## Restoring a backup
+
+Stop the service and run the command as the account of the service. On the same machine, that is all:
+
+```shell
+sudo systemctl stop tavrn-node
+sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node restore /var/lib/tavrn-node/backups/tavrn-node-20270115T020000Z.tavrn-backup
+sudo systemctl start tavrn-node
+```
+
+On another machine, install the Node there, stop it, and copy the backup, the list of deletions and the recovery file
+to it. The account `tavrn-node` must be able to read them. Then add the recovery file:
+
+```shell
+sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node restore <backup> --recovery-file <recovery file>
+```
+
+On Windows, run the command in a terminal opened as administrator, beginning with
+`"C:\Program Files\Tavrn Node\Tavrn.Node.exe" restore`.
+
+Everything is as it was at the time of the backup, except for what people have deleted since. Everybody has to log in
+again. What was there before is kept in a folder whose name begins with `replaced-`, until you delete it.
+
+## Moving to another machine
+
+Unlike a backup, this takes along everything up to the last moment, and nobody has to log in again:
+
+1. Install the Node on the new machine and stop it there.
+2. Stop the Node on the old machine, and write it into one file. Choose a password for it:
+   ```shell
+   sudo systemctl stop tavrn-node
+   sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node move /var/lib/tavrn-node/node.transfer
+   ```
+3. Copy the file to the new machine, run `Tavrn.Node restore node.transfer` there the same way, and start the service.
+
+The old Node does not start any more, because two copies of the same Node would confuse every app. Once the new one
+works, delete the file and the old data folder. The file contains the keys of the Node, so nobody else may get it.
+
+## Updates
+
+Once a day, the Node looks for a new version at GitHub, which sees the IP address of the Node then. It tells you under
+"Manage this Node" and by email, and you start the installation with one click. You can also let the Node install new
+versions by itself at a chosen hour, or switch the whole thing off there. To look at another address, change
+`updateAddress` in `settings.json`. With an empty address, the Node never looks.
+
+The Node only installs versions that are signed with the key of Tavrn. Before, it makes a backup. Then it starts the new
+version and lets nobody in until that works. If it does not, the Node returns to the old version with the old data by
+itself, and tells you.
 
 ## Locked out
 

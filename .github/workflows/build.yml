@@ -68,3 +68,52 @@ jobs:
         run: dotnet test --no-build --configuration Release --timeout 5m
         env:
           TAVRN_NODE_PROGRAM: ${{ github.workspace }}/publish/Tavrn.Node
+
+      - name: Install the package as a service on Linux
+        if: runner.os == 'Linux'
+        run: |
+          scripts/package.sh publish 0.1.0 linux-x64 packages
+          scripts/test-install.sh packages/tavrn-node-0.1.0-linux-x64.tar.gz
+
+      - name: Install the package as a service on Windows
+        if: runner.os == 'Windows'
+        run: |
+          scripts/package.sh publish 0.1.0 win-x64 packages
+          powershell -ExecutionPolicy Bypass -File scripts/test-install.ps1 packages/tavrn-node-0.1.0-win-x64.tar.gz
+
+  # Real updates of the native program, with a key that only exists during the test. On its own, because it builds the
+  # program twice more.
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: ubuntu-24.04
+            package: linux-x64
+          - system: windows-2025
+            package: win-x64
+    runs-on: ${{ matrix.system }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Install .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Build the tests
+        run: |
+          dotnet restore --locked-mode
+          dotnet build --no-restore --configuration Release
+
+      - name: Update to a version that works and to one that does not
+        run: scripts/test-update.sh ${{ matrix.package }}

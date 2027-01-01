@@ -25,6 +25,8 @@ internal static class AccountStore
 
     private const string ApproveSql = "UPDATE accounts SET is_waiting = 0 WHERE account_id = $id AND is_waiting = 1";
 
+    private const string ExistsSql = "SELECT EXISTS (SELECT 1 FROM accounts WHERE account_id = $id)";
+
     private const string RemoveWaitingSql = """
         DELETE FROM backup_codes
         WHERE account_id = (SELECT account_id FROM accounts WHERE account_id = $id AND is_waiting = 1);
@@ -165,6 +167,12 @@ internal static class AccountStore
     public static bool RemoveWaiting(SqliteConnection connection, AccountId id)
     {
         return connection.ReadValue(RemoveWaitingSql, ("$id", id.Value)) is not null;
+    }
+
+    /// <summary>Tells whether the number belongs to an account, also to an empty one.</summary>
+    public static bool Exists(SqliteConnection connection, AccountId id)
+    {
+        return connection.ReadAnswer(ExistsSql, ("$id", id.Value));
     }
 
     /// <summary>Returns what is needed to check a login, or nothing if nobody has this username.</summary>

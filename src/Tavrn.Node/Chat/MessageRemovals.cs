@@ -18,12 +18,12 @@ internal static class MessageRemovals
     /// <summary>Notes the messages of a channel that was just deleted, with all its threads.</summary>
     public static void AddChannel(SqliteConnection connection, ServerNumber server, long channel)
     {
-        Add(connection, server, channel, thread: null, account: null);
+        AddPlace(connection, server, channel, thread: null);
     }
 
     public static void AddThread(SqliteConnection connection, ServerNumber server, long thread)
     {
-        Add(connection, server, channel: null, thread, account: null);
+        AddPlace(connection, server, channel: null, thread);
     }
 
     /// <summary>Notes what someone has written so far.</summary>
@@ -32,22 +32,29 @@ internal static class MessageRemovals
     /// <param name="server">On which Server, or nothing for all.</param>
     public static void AddAuthor(SqliteConnection connection, AccountId account, ServerNumber? server)
     {
-        Add(connection, server, channel: null, thread: null, account);
+        AddAuthor(connection, account, server, MessageStore.ReadNewest(connection));
     }
 
-    private static void Add(
-        SqliteConnection connection,
-        ServerNumber? server,
-        long? channel,
-        long? thread,
-        AccountId? account)
+    /// <summary>The same up to a message, for a time that is over.</summary>
+    public static void AddAuthor(SqliteConnection connection, AccountId account, ServerNumber? server, long lastMessage)
     {
         connection.Run(
             AddSql,
             ("$server", server?.Value),
+            ("$channel", null),
+            ("$thread", null),
+            ("$account", account.Value),
+            ("$last", lastMessage));
+    }
+
+    private static void AddPlace(SqliteConnection connection, ServerNumber server, long? channel, long? thread)
+    {
+        connection.Run(
+            AddSql,
+            ("$server", server.Value),
             ("$channel", channel),
             ("$thread", thread),
-            ("$account", account?.Value),
+            ("$account", null),
             ("$last", MessageStore.ReadNewest(connection)));
     }
 }

@@ -29,6 +29,14 @@ const errorTexts =
   ownAccount: "You cannot do this to your own account.",
   wrongCode: "The code is wrong or was used before. Each one works only once, so wait for the next one.",
   tooManyTries: "There were too many wrong codes. Please try again in {wait}.",
+  invalidBackupSettings: "Something in the settings for backups is not valid. The folder must be a complete path, such "
+    + "as /mnt/backups.",
+  backupFolderUnusable: "The Node cannot write into this folder. How to allow it is described in the instructions for "
+    + "installing the Node.",
+  backupRunning: "A backup is being made already.",
+  invalidRecoveryPassword: "The password needs 12 to 256 characters.",
+  invalidUpdateSettings: "The hour must be between 0 and 23.",
+  noUpdate: "This version cannot be installed any more. Please reload the page.",
   tooManyExports: "Other downloads are running at the moment. Please try again in a few minutes.",
 };
 
@@ -212,6 +220,8 @@ async function refresh()
     await searchAccounts();
     await refreshReports();
     await refreshServers();
+    await refreshBackups();
+    await refreshUpdates();
   }
 
   return state;
@@ -381,6 +391,8 @@ async function start()
   showMailSettings(state.mail);
   showApproval();
   await showServerSettings();
+  await showBackupSettings();
+  await showUpdateSettings();
   byId("administration").hidden = false;
 }
 

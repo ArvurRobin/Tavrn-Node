@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Backups;
 using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Chat;
@@ -124,6 +125,13 @@ internal static class MessageStore
             ("$server", server.Value),
             ("$channel", place.Channel),
             ("$thread", place.Thread))!;
+    }
+
+    /// <summary>Deletes a single message, and notes that, so that a restored backup does not bring it back.</summary>
+    public static void Delete(SqliteConnection connection, ServerNumber server, long message)
+    {
+        Clear(connection, server, message);
+        DeletionStore.AddMessage(connection, server, message);
     }
 
     /// <summary>Deletes everything about a message. Only an empty place is left, so that replies make sense.</summary>

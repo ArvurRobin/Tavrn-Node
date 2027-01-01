@@ -195,6 +195,8 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.Data.Sqlite": "[11.0.1, )",
+          "Microsoft.Extensions.Hosting.Systemd": "[11.0.1, )",
+          "Microsoft.Extensions.Hosting.WindowsServices": "[11.0.1, )",
           "NSec.Cryptography": "[26.4.0, )",
           "Otp.NET": "[1.4.1, )"
         }
@@ -203,8 +205,6 @@
         "type": "Project",
         "dependencies": {
           "MailKit": "[5.2.1, )",
-          "Microsoft.Extensions.Hosting.Systemd": "[11.0.1, )",
-          "Microsoft.Extensions.Hosting.WindowsServices": "[11.0.1, )",
           "Net.Codecrete.QrCodeGenerator": "[3.2.1, )",
           "Tavrn.Hosting": "[1.0.0, )",
           "Tavrn.Protocol": "[1.0.0, )"

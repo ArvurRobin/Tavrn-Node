@@ -10,8 +10,9 @@ create accounts, log in with a second factor, manage their account and delete it
 browser, where they can also suspend an account, reset a lost login or restore a deleted account. With a mail server,
 the Node sends invitations and reset links by email. People can create Servers, join them and arrange their channels,
 roles and permissions. They can chat there with replies, reactions, mentions, pinned messages, threads, polls and search,
-and report messages to the moderators. For now, all of that only works with a small test client. There are no apps,
-files, voice chats or direct messages yet.
+and report messages to the moderators. The Node backs itself up every night, can be restored or moved to another machine,
+and can update itself once there are signed releases. For now, chatting only works with a small test client. There are no
+apps, files, voice chats or direct messages yet.
 
 ## Build
 
@@ -84,7 +85,14 @@ Build the native program into the folder `publish`:
 dotnet publish src/Tavrn.Node --output publish
 ```
 
-To run the Node as a system service, see [Installing the Tavrn Node as a service](docs/installing.md).
+To run the Node as a system service, see [Installing the Tavrn Node](docs/installing.md). How a version is published is
+described in [Releasing the Tavrn Node](docs/releasing.md).
+
+This tests real updates of the native program, one that works and one that is broken:
+
+```shell
+scripts/test-update.sh linux-x64
+```
 
 If the folder `core` is empty, run `git submodule update --init`.
 

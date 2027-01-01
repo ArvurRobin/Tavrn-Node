@@ -17,17 +17,20 @@ internal sealed class ExpiredEntryCleaner : BackgroundService
 
     private readonly Database _database;
     private readonly InactiveAccounts _inactiveAccounts;
+    private readonly NodeDoor _door;
     private readonly TimeProvider _time;
 
-    public ExpiredEntryCleaner(Database database, InactiveAccounts inactiveAccounts, TimeProvider time)
+    public ExpiredEntryCleaner(Database database, InactiveAccounts inactiveAccounts, NodeDoor door, TimeProvider time)
     {
         _database = database;
         _inactiveAccounts = inactiveAccounts;
+        _door = door;
         _time = time;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await _door.WhenOpenAsync(stoppingToken);
         using var timer = new PeriodicTimer(s_pause, _time);
         do
         {

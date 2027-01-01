@@ -28,6 +28,29 @@ internal static class DataFolderOpener
         }
     }
 
+    /// <summary>Makes sure that no other Node works with the folder, which would destroy the database.</summary>
+    public static bool TryLock(DataFolder dataFolder, [NotNullWhen(true)] out DataFolderLock? folderLock)
+    {
+        try
+        {
+            folderLock = DataFolderLock.TryTake(dataFolder);
+        }
+        catch (UnauthorizedAccessException error)
+        {
+            Console.Error.WriteLine($"The data folder '{dataFolder.Path}' cannot be used: {error.Message}");
+            folderLock = null;
+            return false;
+        }
+
+        if (folderLock is null)
+        {
+            Console.Error.WriteLine(
+                $"A Tavrn Node is using the data folder '{dataFolder.Path}' at the moment. Stop it first.");
+        }
+
+        return folderLock is not null;
+    }
+
     public static bool TryLoadSettings(DataFolder dataFolder, [NotNullWhen(true)] out NodeSettings? settings)
     {
         bool isLoaded = SettingsFile.TryLoadOrCreate(

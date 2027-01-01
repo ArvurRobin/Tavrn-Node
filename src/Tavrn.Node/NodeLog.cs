@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging;
+using Tavrn.Node.Backups;
 using Tavrn.Node.Mail;
+using Tavrn.Node.Updates;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
 
@@ -40,6 +42,24 @@ internal static partial class NodeLog
 
     [LoggerMessage(Level = LogLevel.Error, Message = "New events could not be read. Trying again.")]
     public static partial void EventsUnreadable(ILogger logger, Exception error);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "A backup was made in {DurationS} s.")]
+    public static partial void BackupCreated(ILogger logger, long durationS);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "There is no new backup: {Problem}.")]
+    public static partial void BackupFailed(ILogger logger, BackupProblem problem);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Looking for a new version failed: {Problem}.")]
+    public static partial void UpdateCheckFailed(ILogger logger, UpdateProblem problem);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Stopping to start version {Version}.")]
+    public static partial void UpdateStarting(ILogger logger, Version version);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Version {Version} was not installed: {Problem}.")]
+    public static partial void UpdateNotInstalled(ILogger logger, Version version, UpdateProblem problem);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Version {Version} did not work and was undone.")]
+    public static partial void UpdateUndone(ILogger logger, string version);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Stopped.")]
     public static partial void NodeStopped(ILogger logger);

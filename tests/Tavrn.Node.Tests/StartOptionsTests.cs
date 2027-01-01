@@ -29,12 +29,49 @@ public sealed class StartOptionsTests
     {
         StartOptions options = StartOptions.Parse(arguments)!;
 
-        Assert.True(options.ResetsNodeAdmin);
+        Assert.Equal(StartCommand.ResetNodeAdmin, options.Command);
         Assert.Equal(username, options.NodeAdmin);
         Assert.EndsWith(folder, options.DataFolder, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Parse_WithRestore_ReadsEverything()
+    {
+        StartOptions options = StartOptions.Parse(
+            ["restore", "backup", "--recovery-file", "recovery", "--without-deletions", "--data-folder", "/srv"])!;
+
+        Assert.Equal(StartCommand.Restore, options.Command);
+        Assert.Equal("backup", options.File);
+        Assert.Equal("recovery", options.RecoveryFile);
+        Assert.True(options.IgnoresDeletions);
+        Assert.Equal("/srv", options.DataFolder);
+    }
+
+    [Fact]
+    public void Parse_WithMove_ReadsTheFile()
+    {
+        StartOptions options = StartOptions.Parse(["move", "file"])!;
+
+        Assert.Equal(StartCommand.Move, options.Command);
+        Assert.Equal("file", options.File);
+    }
+
+    [Fact]
+    public void Parse_FromTheStarter_KnowsIt()
+    {
+        StartOptions options = StartOptions.Parse(["--data-folder", "/srv", "--started", "--closed"])!;
+
+        Assert.Equal(StartCommand.Run, options.Command);
+        Assert.True(options.IsStarted);
+        Assert.True(options.IsClosed);
+    }
+
     [Theory]
+    [InlineData("restore")]
+    [InlineData("restore", "--data-folder", "/srv")]
+    [InlineData("move")]
+    [InlineData("move", "file", "--recovery-file", "recovery")]
+    [InlineData("--without-deletions")]
     [InlineData("--data-folder")]
     [InlineData("--data-folder", "")]
     [InlineData("--data-folder", "/srv/tavrn", "more")]

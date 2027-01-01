@@ -167,7 +167,7 @@ internal sealed class TestAccounts : IAsyncDisposable
     /// <param name="cancellationToken">The time limit of the tests, in case the work is never done.</param>
     public async Task CleanUpUntilAsync(string sql, CancellationToken cancellationToken)
     {
-        using var cleaner = new ExpiredEntryCleaner(Database, InactiveAccounts, Clock);
+        using var cleaner = new ExpiredEntryCleaner(Database, InactiveAccounts, new NodeDoor(isOpen: true), Clock);
         await cleaner.StartAsync(cancellationToken);
         while ((long)await ReadAsync(sql, cancellationToken) != 1)
         {
@@ -236,7 +236,7 @@ internal sealed class TestAccounts : IAsyncDisposable
     /// <summary>Deletes all messages and Servers that have to go at the moment.</summary>
     public async Task RemoveMessagesAsync(CancellationToken cancellationToken)
     {
-        using var remover = new MessageRemover(Database, Clock);
+        using var remover = new MessageRemover(Database, new NodeDoor(isOpen: true), Clock);
         await remover.RunOnceAsync(cancellationToken);
     }
 

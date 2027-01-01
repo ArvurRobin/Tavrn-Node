@@ -80,6 +80,28 @@ internal enum AdministrationError
     [JsonStringEnumMemberName("tooManyTries")]
     TooManyTries,
 
+    [JsonStringEnumMemberName("invalidBackupSettings")]
+    InvalidBackupSettings,
+
+    /// <summary>The Node cannot write into the folder.</summary>
+    [JsonStringEnumMemberName("backupFolderUnusable")]
+    BackupFolderUnusable,
+
+    /// <summary>A backup is being made at the moment.</summary>
+    [JsonStringEnumMemberName("backupRunning")]
+    BackupRunning,
+
+    /// <summary>The password of the recovery file is too short or too long.</summary>
+    [JsonStringEnumMemberName("invalidRecoveryPassword")]
+    InvalidRecoveryPassword,
+
+    [JsonStringEnumMemberName("invalidUpdateSettings")]
+    InvalidUpdateSettings,
+
+    /// <summary>There is no new version, or this Node cannot install any.</summary>
+    [JsonStringEnumMemberName("noUpdate")]
+    NoUpdate,
+
     /// <summary>Other exports are running at the moment.</summary>
     [JsonStringEnumMemberName("tooManyExports")]
     TooManyExports,

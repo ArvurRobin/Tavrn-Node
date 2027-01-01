@@ -6,7 +6,15 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <Version>0.1.0</Version>
+
+    <!-- The public halves of the release keys, separated by ";". The Node installs only what one of them has signed.
+         None exists yet, so there are no updates. How to create one is described in docs/releasing.md. -->
+    <ReleasePublicKeys></ReleasePublicKeys>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="ReleasePublicKeys" Value="$(ReleasePublicKeys)" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Part of .NET itself, no extra download. Brings the program frame and the web server. -->
@@ -14,8 +22,6 @@
     <ProjectReference Include="../../core/src/Tavrn.Hosting/Tavrn.Hosting.csproj" />
     <ProjectReference Include="../../core/src/Tavrn.Protocol/Tavrn.Protocol.csproj" />
     <PackageReference Include="MailKit" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" />
-    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
   </ItemGroup>
 

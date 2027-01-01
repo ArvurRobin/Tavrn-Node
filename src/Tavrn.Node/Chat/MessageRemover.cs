@@ -26,11 +26,13 @@ internal sealed class MessageRemover : BackgroundService
     private static readonly TimeSpan s_pause = TimeSpan.FromSeconds(10);
 
     private readonly Database _database;
+    private readonly NodeDoor _door;
     private readonly TimeProvider _time;
 
-    public MessageRemover(Database database, TimeProvider time)
+    public MessageRemover(Database database, NodeDoor door, TimeProvider time)
     {
         _database = database;
+        _door = door;
         _time = time;
     }
 
@@ -47,6 +49,7 @@ internal sealed class MessageRemover : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await _door.WhenOpenAsync(stoppingToken);
         using var timer = new PeriodicTimer(s_pause, _time);
         do
         {

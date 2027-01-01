@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Tavrn.Node.Legal;
 using Tavrn.Node.SignUp;
+using Tavrn.Node.Updates;
 
 namespace Tavrn.Node.Administration;
 
@@ -40,6 +41,13 @@ namespace Tavrn.Node.Administration;
 [JsonSerializable(typeof(NodeReportList))]
 [JsonSerializable(typeof(DecideNodeReportRequest))]
 [JsonSerializable(typeof(DecidedReport))]
+[JsonSerializable(typeof(BackupState))]
+[JsonSerializable(typeof(SaveBackupRequest))]
+[JsonSerializable(typeof(RecoveryFileRequest))]
+[JsonSerializable(typeof(CreatedRecoveryFile))]
+[JsonSerializable(typeof(UpdateState))]
+[JsonSerializable(typeof(UpdateSettings))]
+[JsonSerializable(typeof(InstallUpdateRequest))]
 [JsonSerializable(typeof(SignUpSettings))]
 [JsonSerializable(typeof(LegalInformation))]
 internal sealed partial class AdministrationFormat : JsonSerializerContext;

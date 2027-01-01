@@ -42,6 +42,18 @@ internal static class AdministrationAnswer
         return s_answers.AnswerAsync(context, requestFormat, run, answerFormat);
     }
 
+    /// <summary>Answers a request without any content.</summary>
+    public static Task FinishAsync(HttpContext context, AdministrationError error)
+    {
+        if (error != AdministrationError.None)
+        {
+            return RefuseAsync(context, new AdministrationProblem(error));
+        }
+
+        context.Response.StatusCode = StatusCodes.Status204NoContent;
+        return Task.CompletedTask;
+    }
+
     public static Task RefuseAsync(HttpContext context, AdministrationProblem problem)
     {
         context.Response.StatusCode = problem.Error switch
