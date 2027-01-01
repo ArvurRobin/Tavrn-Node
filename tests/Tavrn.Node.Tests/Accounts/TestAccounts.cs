@@ -69,7 +69,7 @@ internal sealed class TestAccounts : IAsyncDisposable
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
         IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
-        Assert.True(Database.TryOpen(_temporary.File("tavrn.db"), changes, TimeProvider.System, out _database));
+        _database = TestDatabase.Open(_temporary.File("tavrn.db"), changes);
         var store = new NodeKeyStore(DataFolder.Open(_temporary.Path), _database);
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
         Permissions = new Permissions(_database);

@@ -142,7 +142,7 @@ public sealed class NodeKeyStoreTests : IAsyncLifetime
     private void OpenDatabase(string fileName)
     {
         IReadOnlyList<SchemaChange> changes = SchemaChanges.FromAssembly(typeof(NodeHost).Assembly);
-        Assert.True(Database.TryOpen(_temporary.File(fileName), changes, TimeProvider.System, out _database));
+        _database = TestDatabase.Open(_temporary.File(fileName), changes);
     }
 
     private Task<NodeKeysResult> OpenAsync()

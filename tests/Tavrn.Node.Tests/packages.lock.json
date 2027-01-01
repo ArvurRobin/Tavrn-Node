@@ -223,7 +223,10 @@
         }
       },
       "tavrn.testing": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Tavrn.Hosting": "[1.0.0, )"
+        }
       },
       "Google.Protobuf": {
         "type": "CentralTransitive",
