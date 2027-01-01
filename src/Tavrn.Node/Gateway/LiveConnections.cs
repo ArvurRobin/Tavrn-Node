@@ -5,7 +5,7 @@ using Tavrn.Protocol.Messages;
 namespace Tavrn.Node.Gateway;
 
 /// <summary>Knows every live connection, and hands events to the ones they concern.</summary>
-internal sealed class LiveConnections
+internal sealed class LiveConnections : IDisposable
 {
     /// <summary>Protects the memory of the Node. A small one never gets near it.</summary>
     public const int MostInTotal = 5000;
@@ -17,6 +17,10 @@ internal sealed class LiveConnections
     private static readonly List<LiveConnection> s_none = [];
 
     private readonly Lock _lock = new();
+
+    // Taken while events are turned into messages. Whoever connects in that moment waits, because the messages are only
+    // made for those who are already there.
+    private readonly SemaphoreSlim _handingOut = new(1);
     private readonly Dictionary<AccountId, List<LiveConnection>> _byAccount = [];
     private int _count;
     private bool _isClosed;
@@ -24,7 +28,9 @@ internal sealed class LiveConnections
     // Every event up to this one has been handed to all connections that follow events.
     private long _lastEventId;
 
-    /// <summary>Adds a connection that has just been opened. It gets no events yet, see <see cref="Follow"/>.</summary>
+    /// <summary>
+    /// Adds a connection that has just been opened. It gets no events yet, see <see cref="FollowAsync"/>.
+    /// </summary>
     /// <returns>False if there are too many, or if the Node is stopping.</returns>
     public bool TryAdd(LiveConnection connection)
     {
@@ -75,16 +81,51 @@ internal sealed class LiveConnections
         }
     }
 
-    /// <summary>From now on, the connection gets every new event of its account.</summary>
+    /// <summary>From now on, the connection gets every new event that concerns its account.</summary>
     /// <returns>The last event that it does not get this way.</returns>
-    public long Follow(LiveConnection connection)
+    public async Task<long> FollowAsync(LiveConnection connection, CancellationToken cancellationToken)
     {
-        // Under the same lock as handing out events, so that none can slip in between the number and the start.
+        await _handingOut.WaitAsync(cancellationToken);
+        try
+        {
+            // Under the same lock as handing out events, so that none can slip in between the number and the start.
+            lock (_lock)
+            {
+                connection.FollowsEvents = true;
+                return _lastEventId;
+            }
+        }
+        finally
+        {
+            _handingOut.Release();
+        }
+    }
+
+    /// <summary>
+    /// Returns who follows events at the moment. Nobody new is added until <see cref="EndHandOut"/>, which the caller
+    /// must call.
+    /// </summary>
+    public async Task<IReadOnlySet<AccountId>> StartHandOutAsync(CancellationToken cancellationToken)
+    {
+        await _handingOut.WaitAsync(cancellationToken);
         lock (_lock)
         {
-            connection.FollowsEvents = true;
-            return _lastEventId;
+            var accounts = new HashSet<AccountId>(_byAccount.Count);
+            foreach ((AccountId account, List<LiveConnection> connections) in _byAccount)
+            {
+                if (connections.Exists(connection => connection.FollowsEvents))
+                {
+                    accounts.Add(account);
+                }
+            }
+
+            return accounts;
         }
+    }
+
+    public void EndHandOut()
+    {
+        _handingOut.Release();
     }
 
     /// <summary>Hands out events in their order.</summary>
@@ -156,6 +197,11 @@ internal sealed class LiveConnections
         {
             connection.SayGoodbye(GoodbyeReason.NodeStopping);
         }
+    }
+
+    public void Dispose()
+    {
+        _handingOut.Dispose();
     }
 
     public static byte[] CreateSignOfLife(long lastEventId)

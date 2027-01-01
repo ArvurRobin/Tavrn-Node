@@ -7,5 +7,6 @@ internal sealed record CompleteSignUpRequest(
     string Password,
     bool ConfirmsAge,
     bool AcceptsRules,
+    bool AcceptsServerRules,
     byte[] Ticket,
     string AuthenticatorCode);

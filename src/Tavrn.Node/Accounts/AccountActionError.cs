@@ -15,7 +15,10 @@ internal enum AccountActionError
     UsernameTaken,
     InvalidEmail,
 
-    /// <summary>Suspending needs a reason, which must not be too long.</summary>
+    /// <summary>The account is not a member of the Server.</summary>
+    NotAMember,
+
+    /// <summary>The action needs a reason, which must not be too long.</summary>
     InvalidReason,
 
     /// <summary>Node Admins cannot do this to themselves, so there is always one who can still log in.</summary>

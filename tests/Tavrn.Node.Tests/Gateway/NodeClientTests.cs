@@ -277,7 +277,7 @@ public sealed class NodeClientTests : IAsyncLifetime
     {
         private static readonly TimeSpan s_patience = TimeSpan.FromSeconds(20);
 
-        private readonly Channel<T> _items = Channel.CreateUnbounded<T>();
+        private readonly Channel<T> _items = System.Threading.Channels.Channel.CreateUnbounded<T>();
 
         public void Add(T item)
         {

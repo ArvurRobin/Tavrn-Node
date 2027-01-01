@@ -23,6 +23,7 @@
     after that.</div>
   <div class="box" id="unencrypted" hidden>This connection is not encrypted. That is fine on this machine or in your
     home network, but others in the same network could read what you type.</div>
+  <div class="box" id="server" hidden><p id="server-text"></p></div>
   <label for="username">Username</label>
   <input id="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9_\-]+" autocomplete="username"
     autocapitalize="none" spellcheck="false" aria-describedby="username-hint">
@@ -37,6 +38,12 @@
     <span>I am at least <span id="minimum-age"></span> years old.</span></label>
   <label class="check" id="rules" hidden><input type="checkbox" id="accepts-rules">
     <span>I accept the <a href="/legal" target="_blank">rules of this Node</a>.</span></label>
+  <div id="server-rules-box" hidden>
+    <h3>Rules of the Server</h3>
+    <p class="box lines" id="server-rules"></p>
+    <label class="check"><input type="checkbox" id="accepts-server-rules">
+      <span>I accept the rules of the Server.</span></label>
+  </div>
   <p class="hint">The <a href="/legal" target="_blank">legal information</a> says who runs this Node and what it stores
     about you.</p>
   <button>Continue</button>

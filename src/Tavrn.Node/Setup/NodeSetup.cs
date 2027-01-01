@@ -202,6 +202,12 @@ internal sealed class NodeSetup : IDisposable
             return error;
         }
 
+        // The name of a Server follows the same rules as a username.
+        if (request.ServerName != "" && !Username.IsAllowed(request.ServerName))
+        {
+            return SetupError.InvalidServerName;
+        }
+
         if (!PasswordRules.Allows(request.Password))
         {
             return SetupError.InvalidPassword;
@@ -242,7 +248,8 @@ internal sealed class NodeSetup : IDisposable
             _confirmedStep!.Value,
             backupCodes);
 
-        if (!await _accounts.TryCreateFirstNodeAdminAsync(account, cancellationToken))
+        string? serverName = request.ServerName == "" ? null : request.ServerName;
+        if (!await _accounts.TryCreateFirstNodeAdminAsync(account, serverName, cancellationToken))
         {
             return (SetupError.AlreadyDone, null);
         }

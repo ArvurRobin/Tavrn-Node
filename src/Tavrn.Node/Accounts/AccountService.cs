@@ -2,6 +2,9 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Identity;
+using Tavrn.Node.Servers;
+using Tavrn.Node.Servers.Access;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Accounts;
 
@@ -11,13 +14,20 @@ internal sealed class AccountService : IAccounts
     private readonly Database _database;
     private readonly PasswordHasher _passwords;
     private readonly AuthenticatorSafe _safe;
+    private readonly Permissions _permissions;
     private readonly TimeProvider _time;
 
-    public AccountService(Database database, PasswordHasher passwords, NodeKeys keys, TimeProvider time)
+    public AccountService(
+        Database database,
+        PasswordHasher passwords,
+        NodeKeys keys,
+        Permissions permissions,
+        TimeProvider time)
     {
         _database = database;
         _passwords = passwords;
         _safe = new AuthenticatorSafe(keys);
+        _permissions = permissions;
         _time = time;
     }
 
@@ -26,7 +36,10 @@ internal sealed class AccountService : IAccounts
         return await _database.ReadAsync(AccountStore.HasNodeAdmin, cancellationToken);
     }
 
-    public async Task<bool> TryCreateFirstNodeAdminAsync(NewAccount account, CancellationToken cancellationToken)
+    public async Task<bool> TryCreateFirstNodeAdminAsync(
+        NewAccount account,
+        string? serverName,
+        CancellationToken cancellationToken)
     {
         byte[] passwordHash = await _passwords.HashAsync(account.Password, cancellationToken);
         return await _database.WriteAsync(
@@ -38,7 +51,19 @@ internal sealed class AccountService : IAccounts
                     return false;
                 }
 
-                Add(connection, account, passwordHash, isNodeAdmin: true, isWaiting: false);
+                AccountId id = Add(connection, account, passwordHash, isNodeAdmin: true, isWaiting: false);
+                if (serverName is not null)
+                {
+                    var server = new CreateServerRequest
+                    {
+                        Name = serverName,
+                        DisplayName = serverName,
+                        IsListed = true,
+                        JoinMode = JoinMode.Open,
+                    };
+                    ServerCreation.Create(connection, id, server, GetNow());
+                }
+
                 return true;
             },
             cancellationToken);
@@ -54,6 +79,21 @@ internal sealed class AccountService : IAccounts
         return await _database.ReadAsync(
             connection => NodeInviteStore.Find(connection, code.Hash(), GetNow()),
             cancellationToken);
+    }
+
+    public async Task<ServerPreview?> FindServerInviteAsync(OneTimeCode code, CancellationToken cancellationToken)
+    {
+        try
+        {
+            Reply reply = await _database.ReadAsync(
+                connection => Joining.Preview(connection, default, id: null, code.Reveal(), GetNow()),
+                cancellationToken);
+            return reply.ServerPreview;
+        }
+        catch (RefusedException)
+        {
+            return null;
+        }
     }
 
     public async Task<SignUpResult> SignUpAsync(
@@ -104,6 +144,37 @@ internal sealed class AccountService : IAccounts
             cancellationToken);
     }
 
+    public async Task<SignUpResult> SignUpWithServerInviteAsync(
+        NewAccount account,
+        OneTimeCode invite,
+        CancellationToken cancellationToken)
+    {
+        byte[] passwordHash = await _passwords.HashAsync(account.Password, cancellationToken);
+        var request = new JoinServerRequest { InviteCode = invite.Reveal(), AcceptsRules = true };
+        try
+        {
+            return await _database.WriteAsync(
+                connection =>
+                {
+                    if (!IsFree(connection, account.Username))
+                    {
+                        return SignUpResult.UsernameTaken;
+                    }
+
+                    AccountId id = Add(connection, account, passwordHash, isNodeAdmin: false, isWaiting: false);
+
+                    // If the invitation was used up in the meantime, this undoes the account as well.
+                    Joining.Join(connection, _permissions, id, id: null, request, GetNow());
+                    return SignUpResult.Created;
+                },
+                cancellationToken);
+        }
+        catch (RefusedException)
+        {
+            return SignUpResult.InvalidInvite;
+        }
+    }
+
     private static bool IsFor(NodeInvite invite, string username)
     {
         return invite.Username is null || invite.Username.Equals(username, StringComparison.OrdinalIgnoreCase);
@@ -114,7 +185,7 @@ internal sealed class AccountService : IAccounts
         return Usernames.IsFree(connection, username, GetNow());
     }
 
-    private void Add(
+    private AccountId Add(
         SqliteConnection connection,
         NewAccount account,
         byte[] passwordHash,
@@ -127,6 +198,7 @@ internal sealed class AccountService : IAccounts
             new AccountRow(id, account.Username, passwordHash, isNodeAdmin, isWaiting, GetNow()));
         SecondFactorStore.AddAuthenticator(connection, id, _safe.Seal(account.Authenticator, id), account.UsedStep);
         SecondFactorStore.AddBackupCodes(connection, id, account.BackupCodes);
+        return id;
     }
 
     private long GetNow()

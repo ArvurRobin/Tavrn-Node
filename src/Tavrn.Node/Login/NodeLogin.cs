@@ -119,7 +119,7 @@ internal sealed class NodeLogin
 
         if (current.DeletedAt is not null)
         {
-            AccountDeletionStore.Restore(connection, current.Id, _time.GetUtcNow().ToUnixTimeMilliseconds());
+            AccountArchive.TryRestore(connection, current.Id, _time.GetUtcNow());
         }
 
         return (LoginProblem.None, _sessions.Start(connection, current.Id, request.DeviceName));

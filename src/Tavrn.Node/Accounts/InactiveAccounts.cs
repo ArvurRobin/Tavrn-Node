@@ -35,12 +35,17 @@ internal sealed class InactiveAccounts
 
     /// <param name="months">Must be allowed, see <see cref="InactivityRule.IsAllowed"/>.</param>
     /// <param name="cancellationToken">Gives up waiting.</param>
-    public async Task SaveMonthsAsync(int months, CancellationToken cancellationToken)
+    /// <param name="alongside">Also runs within the change, for example to write it into the log.</param>
+    public async Task SaveMonthsAsync(
+        int months,
+        CancellationToken cancellationToken,
+        Action<SqliteConnection>? alongside = null)
     {
         await _database.WriteAsync(
             connection =>
             {
                 AccountDeletionStore.ForgetWarnings(connection);
+                alongside?.Invoke(connection);
                 return InactivityRule.Write(connection, months);
             },
             cancellationToken);
@@ -85,9 +90,10 @@ internal sealed class InactiveAccounts
             FindLastUse(connection, now).ToUnixTimeMilliseconds(),
             (now - Notice).ToUnixTimeMilliseconds());
 
-        // One after the other: if all Node Admins are inactive, the last one stays.
+        // One after the other: if all Node Admins are inactive, the last one stays. Owners of Servers stay as well,
+        // until a Node Admin has named someone else.
         return accounts.Count(account =>
-            AccountArchive.TryAdd(connection, account, deletesMessages: false, now));
+            AccountArchive.Add(connection, account, deletesMessages: false, now) == ArchiveResult.Archived);
     }
 
     /// <summary>Returns the time of last use at which an account is just too old.</summary>

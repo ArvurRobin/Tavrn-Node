@@ -7,6 +7,9 @@ using Tavrn.Node.Accounts;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
+using Tavrn.Node.Servers;
+using Tavrn.Node.Servers.Access;
+using Tavrn.Protocol.Messages;
 using Tavrn.Testing;
 using Xunit;
 
@@ -34,6 +37,8 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public NodeKeys Keys => _keys!;
 
+    public Permissions Permissions { get; private set; } = null!;
+
     public AccountService Accounts { get; private set; } = null!;
 
     public AccountAdministration Administration { get; private set; } = null!;
@@ -57,7 +62,8 @@ internal sealed class TestAccounts : IAsyncDisposable
         Assert.True(Database.TryOpen(_temporary.File("tavrn.db"), changes, TimeProvider.System, out _database));
         var store = new NodeKeyStore(DataFolder.Open(_temporary.Path), _database);
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
-        Accounts = new AccountService(_database, Passwords, _keys, Clock);
+        Permissions = new Permissions(_database);
+        Accounts = new AccountService(_database, Passwords, _keys, Permissions, Clock);
         Administration = new AccountAdministration(_database, Clock);
         SecondFactor = new SecondFactor(_database, _keys, Clock);
         Sessions = new Sessions(_database, Clock);
@@ -100,8 +106,33 @@ internal sealed class TestAccounts : IAsyncDisposable
     /// <summary>Creates the first Node Admin of the Node.</summary>
     public async Task<AccountId> CreateNodeAdminAsync(string username, CancellationToken cancellationToken)
     {
-        Assert.True(await Accounts.TryCreateFirstNodeAdminAsync(NewAccount(username), cancellationToken));
+        Assert.True(await Accounts.TryCreateFirstNodeAdminAsync(
+            NewAccount(username),
+            serverName: null,
+            cancellationToken));
         return await FindIdAsync(username, cancellationToken);
+    }
+
+    /// <summary>Creates a listed Server that everyone can join, whoever may create Servers.</summary>
+    public async Task<ServerNumber> CreateServerAsync(
+        AccountId owner,
+        string name,
+        CancellationToken cancellationToken)
+    {
+        var request = new CreateServerRequest
+        {
+            Name = name,
+            DisplayName = name,
+            IsListed = true,
+            JoinMode = JoinMode.Open,
+        };
+        return await Database.WriteAsync(
+            connection =>
+            {
+                ServerCreation.Save(connection, ServerCreationMode.Everyone, limit: 1000);
+                return ServerCreation.Create(connection, owner, request, Clock.Now.ToUnixTimeMilliseconds());
+            },
+            cancellationToken);
     }
 
     /// <summary>Logs an account in without a password, and returns its session.</summary>
@@ -184,7 +215,9 @@ internal sealed class TestAccounts : IAsyncDisposable
         }
     }
 
-    /// <summary>Returns how SQLite would run the query, for example whether it uses an index.</summary>
+    /// <summary>
+    /// Returns how SQLite would run the query, one line per table, for example whether it uses an index.
+    /// </summary>
     public async Task<string> ExplainAsync(string sql, CancellationToken cancellationToken)
     {
         return await Database.ReadAsync(Explain, cancellationToken);
@@ -199,14 +232,20 @@ internal sealed class TestAccounts : IAsyncDisposable
             }
 
             using SqliteDataReader reader = command.ExecuteReader();
-            Assert.True(reader.Read());
-            return reader.GetString(3);
+            var plan = new List<string>();
+            while (reader.Read())
+            {
+                plan.Add(reader.GetString(3));
+            }
+
+            return string.Join('\n', plan);
         }
     }
 
     public async ValueTask DisposeAsync()
     {
         _keys?.Dispose();
+        Permissions.Dispose();
         await Database.DisposeAsync();
         Authenticator.Dispose();
         Passwords.Dispose();

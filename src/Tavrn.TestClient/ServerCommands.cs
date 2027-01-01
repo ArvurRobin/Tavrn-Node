@@ -1,0 +1,383 @@
+using Google.Protobuf;
+using Tavrn.Client;
+using Tavrn.Protocol.Messages;
+
+namespace Tavrn.TestClient;
+
+/// <summary>
+/// Carries out everything about Servers. The user types names, and the client finds the IDs that the Node needs.
+/// </summary>
+internal sealed class ServerCommands
+{
+    public const string Help = """
+        servers                      Lists the Servers that everyone on the Node can find.
+        create <name> <how>          Creates a Server. People get in by: open, invite or application.
+        join <name> [message]        Joins a listed Server and accepts its rules, or applies for it.
+        invitation <code>            Joins with an invitation and accepts the rules.
+        use <name>                   Chooses the Server that all commands below are about.
+
+        show                         Shows the Server, its channels, roles and groups, and what you may do.
+        members, bans, log           Lists them.
+        settings                     Lists the settings.
+        set <setting> <number>       Changes a setting.
+        open, invite-only, apply     Chooses how people get in.
+        rules <text>                 Changes the rules.
+        invite <hours>               Creates an invitation.
+        applications                 Lists who wants to join.
+        accept <user>, refuse <user>
+
+        channel <name>, voice <name>, delete-channel <name>
+        role <name> <levels>         Creates a role, for example: role helper Messages=2 Channels=1
+        group <name> <levels>        Creates a group.
+        delete-role <name>, delete-group <name>
+        give <user> <role>
+        add <user> <group>, take <user> <group>
+        rule <channel> role|group|user <name> <levels>
+                                     Sets what counts only in this channel. Without levels, the rule is removed.
+
+        time-out <user> <seconds> <reason>
+        remove <user> <reason>, ban <user> <reason>, unban <user>
+        hand-over <user>, delete, restore, leave
+        """;
+
+    private readonly NodeClient _client;
+    private readonly JoinedServers _servers;
+
+    public ServerCommands(NodeClient client, JoinedServers servers)
+    {
+        _client = client;
+        _servers = servers;
+    }
+
+    /// <returns>False if there is no such command.</returns>
+    /// <exception cref="UnknownNameException">The user has named something that does not exist.</exception>
+    public async Task<bool> TryRunAsync(string[] words, CancellationToken stop)
+    {
+        switch (words)
+        {
+            case ["servers"]:
+                Answers.Show(await ReadAsync(new Request { ListServers = new ListServersRequest() }, stop));
+                return true;
+
+            case ["create", string name, string how]:
+                await CreateAsync(name, ParseJoinMode(how), stop);
+                return true;
+
+            case ["join", string name, .. string[] message]:
+                await JoinAsync(name, string.Join(' ', message), stop);
+                return true;
+
+            case ["invitation", string code]:
+                var join = new JoinServerRequest { InviteCode = code, AcceptsRules = true };
+                await ChangeAsync(new Request { JoinServer = join }, stop);
+                return true;
+
+            case ["use", string name]:
+                Console.WriteLine(_servers.TryChoose(name) ? "Done." : "You have not joined such a Server.");
+                return true;
+
+            case ["show"]:
+                Answers.Show(await LoadAsync(stop));
+                return true;
+
+            case ["members"]:
+                Answers.Show((await ListMembersAsync(stop)).Members, (await LoadAsync(stop)).Roles);
+                return true;
+        }
+
+        if (await CreateRequestAsync(words, stop) is not Request request)
+        {
+            return false;
+        }
+
+        await ChangeAsync(request, stop);
+        return true;
+    }
+
+    private static JoinMode ParseJoinMode(string how)
+    {
+        return how switch
+        {
+            "open" => JoinMode.Open,
+            "application" or "apply" => JoinMode.Application,
+            _ => JoinMode.Invite,
+        };
+    }
+
+    private static List<PermissionLevel> ParseLevels(string[] words)
+    {
+        var levels = new List<PermissionLevel>(words.Length);
+        foreach (string word in words)
+        {
+            levels.Add(word.Split('=') is [string name, string number]
+                && Enum.TryParse(name, ignoreCase: true, out Permission permission)
+                && uint.TryParse(number, out uint level)
+                ? new PermissionLevel { Permission = permission, Level = level }
+                : throw new UnknownNameException($"\"{word}\" is no level. Type for example Messages=2."));
+        }
+
+        return levels;
+    }
+
+    private static uint ParseNumber(string word)
+    {
+        return uint.TryParse(word, out uint number)
+            ? number
+            : throw new UnknownNameException($"\"{word}\" is no number.");
+    }
+
+    /// <summary>Translates the commands that are answered with a single request.</summary>
+    private async Task<Request?> CreateRequestAsync(string[] words, CancellationToken stop)
+    {
+        return words switch
+        {
+            ["bans"] => new Request { ListBans = new ListBansRequest() },
+            ["log"] => new Request { ReadActionLog = new ReadActionLogRequest() },
+            ["settings"] => new Request { ReadSettings = new ReadSettingsRequest() },
+            ["set", string name, string value] => ChangeSetting(name, ParseNumber(value)),
+            ["open"] or ["invite-only"] or ["apply"] =>
+                await ChangeServerAsync(server => server.JoinMode = ParseJoinMode(words[0]), stop),
+            ["rules", .. string[] text] =>
+                await ChangeServerAsync(server => server.Rules = string.Join(' ', text), stop),
+            ["leave"] => new Request { LeaveServer = new LeaveServerRequest() },
+            ["delete"] => new Request { DeleteServer = new DeleteServerRequest() },
+            ["restore"] => new Request { RestoreServer = new RestoreServerRequest() },
+            ["invite", string hours] =>
+                new Request { CreateInvite = new CreateInviteRequest { ValidHours = ParseNumber(hours) } },
+            ["applications"] => new Request { ListApplications = new ListApplicationsRequest() },
+            ["accept" or "refuse", string user] => await AnswerAsync(user, isApproved: words[0] == "accept", stop),
+
+            ["channel", string name] => CreateChannel(ChannelKind.Text, name),
+            ["voice", string name] => CreateChannel(ChannelKind.Voice, name),
+            ["delete-channel", string name] => new Request
+            {
+                DeleteChannel = new DeleteChannelRequest { ChannelId = await FindChannelAsync(name, stop) },
+            },
+            ["role", string name, .. string[] levels] =>
+                new Request { CreateRole = new CreateRoleRequest { Name = name, Levels = { ParseLevels(levels) } } },
+            ["group", string name, .. string[] levels] =>
+                new Request { CreateGroup = new CreateGroupRequest { Name = name, Levels = { ParseLevels(levels) } } },
+            ["delete-role", string name] =>
+                new Request { DeleteRole = new DeleteRoleRequest { RoleId = await FindRoleAsync(name, stop) } },
+            ["delete-group", string name] =>
+                new Request { DeleteGroup = new DeleteGroupRequest { GroupId = await FindGroupAsync(name, stop) } },
+            ["rule", string channel, string kind, string name, .. string[] levels] =>
+                await SetRuleAsync(channel, kind, name, ParseLevels(levels), stop),
+
+            [string command, string user, .. string[] rest] =>
+                await CreateMemberRequestAsync(command, user, rest, stop),
+            _ => null,
+        };
+    }
+
+    private async Task<Request?> CreateMemberRequestAsync(
+        string command,
+        string user,
+        string[] rest,
+        CancellationToken stop)
+    {
+        string reason = string.Join(' ', rest);
+        switch (command)
+        {
+            case "unban":
+                Reply bans = await ReadAsync(new Request { ListBans = new ListBansRequest() }, stop);
+                Ban? ban = bans.BanList?.Bans.FirstOrDefault(one => IsSame(one.Username, user));
+                return new Request { LiftBan = new LiftBanRequest { AccountId = Found(ban, user).AccountId } };
+
+            case "give" when rest is [string role]:
+                var give = new SetMemberRoleRequest
+                {
+                    AccountId = await FindMemberAsync(user, stop),
+                    RoleId = await FindRoleAsync(role, stop),
+                };
+                return new Request { SetMemberRole = give };
+
+            case "add" or "take" when rest is [string group]:
+                var membership = new SetGroupMemberRequest
+                {
+                    AccountId = await FindMemberAsync(user, stop),
+                    GroupId = await FindGroupAsync(group, stop),
+                    IsMember = command == "add",
+                };
+                return new Request { SetGroupMember = membership };
+
+            case "time-out" when rest is [string seconds, .. string[] why]:
+                var timeOut = new TimeOutMemberRequest
+                {
+                    AccountId = await FindMemberAsync(user, stop),
+                    Seconds = ParseNumber(seconds),
+                    Reason = string.Join(' ', why),
+                };
+                return new Request { TimeOutMember = timeOut };
+
+            case "remove":
+                var remove = new RemoveMemberRequest { AccountId = await FindMemberAsync(user, stop), Reason = reason };
+                return new Request { RemoveMember = remove };
+
+            case "ban":
+                var banning = new BanMemberRequest { AccountId = await FindMemberAsync(user, stop), Reason = reason };
+                return new Request { BanMember = banning };
+
+            case "hand-over":
+                var handOver = new HandOverServerRequest { NewOwnerId = await FindMemberAsync(user, stop) };
+                return new Request { HandOverServer = handOver };
+
+            default:
+                return null;
+        }
+    }
+
+    private async Task CreateAsync(string name, JoinMode mode, CancellationToken stop)
+    {
+        var create = new CreateServerRequest { Name = name, DisplayName = name, IsListed = true, JoinMode = mode };
+        Reply reply = await _client.ChangeAsync(new Request { CreateServer = create }, stop);
+        Answers.Show(reply);
+        if (reply.ContentCase == Reply.ContentOneofCase.CreatedServerId)
+        {
+            // The event about it may come a moment later.
+            _servers.Add(new Server { ServerId = reply.CreatedServerId, Name = name });
+        }
+    }
+
+    private async Task JoinAsync(string name, string message, CancellationToken stop)
+    {
+        // The list begins after a name, so the part before the last letter leads to this one.
+        var list = new ListServersRequest { AfterName = name[..^1] };
+        Reply listed = await ReadAsync(new Request { ListServers = list }, stop);
+        Server? server = listed.ServerList?.Servers.Select(one => one.Server)
+            .FirstOrDefault(one => IsSame(one.Name, name));
+        var request = new Request
+        {
+            ServerId = Found(server, name).ServerId,
+            JoinServer = new JoinServerRequest { Message = message, AcceptsRules = true },
+        };
+        Answers.Show(await _client.ChangeAsync(request, stop));
+    }
+
+    private static Request ChangeSetting(string name, uint value)
+    {
+        return Enum.TryParse(name, ignoreCase: true, out ServerSetting setting)
+            ? new Request { ChangeSetting = new ChangeSettingRequest { Setting = setting, Value = value } }
+            : throw new UnknownNameException($"There is no setting \"{name}\".");
+    }
+
+    private static Request CreateChannel(ChannelKind kind, string name)
+    {
+        return new Request { CreateChannel = new CreateChannelRequest { Kind = kind, Name = name } };
+    }
+
+    /// <summary>A change contains everything about the Server, so the rest has to stay as it is.</summary>
+    private async Task<Request> ChangeServerAsync(Action<ChangeServerRequest> change, CancellationToken stop)
+    {
+        LoadedServer loaded = await LoadAsync(stop);
+        var request = new ChangeServerRequest
+        {
+            Name = loaded.Server.Server.Name,
+            DisplayName = loaded.Server.Server.DisplayName,
+            IsListed = loaded.Server.Server.IsListed,
+            JoinMode = loaded.Server.Server.JoinMode,
+            Rules = loaded.Rules,
+        };
+        change(request);
+        return new Request { ChangeServer = request };
+    }
+
+    private async Task<Request> AnswerAsync(string user, bool isApproved, CancellationToken stop)
+    {
+        Reply reply = await ReadAsync(new Request { ListApplications = new ListApplicationsRequest() }, stop);
+        Application? application =
+            reply.ApplicationList?.Applications.FirstOrDefault(one => IsSame(one.Username, user));
+        var answer = new AnswerApplicationRequest
+        {
+            AccountId = Found(application, user).AccountId,
+            IsApproved = isApproved,
+        };
+        return new Request { AnswerApplication = answer };
+    }
+
+    private async Task<Request> SetRuleAsync(
+        string channel,
+        string kind,
+        string name,
+        List<PermissionLevel> levels,
+        CancellationToken stop)
+    {
+        var rule = new ChannelRule { Levels = { levels } };
+        switch (kind)
+        {
+            case "role":
+                rule.RoleId = await FindRoleAsync(name, stop);
+                break;
+
+            case "group":
+                rule.GroupId = await FindGroupAsync(name, stop);
+                break;
+
+            default:
+                rule.AccountId = await FindMemberAsync(name, stop);
+                break;
+        }
+
+        var request = new SetChannelRuleRequest { ChannelId = await FindChannelAsync(channel, stop), Rule = rule };
+        return new Request { SetChannelRule = request };
+    }
+
+    private async Task<ulong> FindChannelAsync(string name, CancellationToken stop)
+    {
+        LoadedServer loaded = await LoadAsync(stop);
+        return Found(loaded.Access?.Channels.FirstOrDefault(one => IsSame(one.Name, name)), name).ChannelId;
+    }
+
+    private async Task<ulong> FindRoleAsync(string name, CancellationToken stop)
+    {
+        LoadedServer loaded = await LoadAsync(stop);
+        return Found(loaded.Roles?.Roles.FirstOrDefault(one => IsSame(Answers.FindName(one), name)), name).RoleId;
+    }
+
+    private async Task<ulong> FindGroupAsync(string name, CancellationToken stop)
+    {
+        LoadedServer loaded = await LoadAsync(stop);
+        return Found(loaded.Roles?.Groups.FirstOrDefault(one => IsSame(one.Name, name)), name).GroupId;
+    }
+
+    private async Task<ulong> FindMemberAsync(string name, CancellationToken stop)
+    {
+        MemberList list = await ListMembersAsync(stop);
+        return Found(list.Members.FirstOrDefault(one => IsSame(one.Username, name)), name).AccountId;
+    }
+
+    private async Task<MemberList> ListMembersAsync(CancellationToken stop)
+    {
+        Reply reply = await ReadAsync(new Request { ListMembers = new ListMembersRequest() }, stop);
+        return reply.MemberList ?? throw new UnknownNameException($"Refused: {reply.Error}.");
+    }
+
+    private async Task<LoadedServer> LoadAsync(CancellationToken stop)
+    {
+        Reply reply = await ReadAsync(new Request { LoadServer = new LoadServerRequest() }, stop);
+        return reply.LoadedServer ?? throw new UnknownNameException($"Refused: {reply.Error}.");
+    }
+
+    private Task<Reply> ReadAsync(Request request, CancellationToken stop)
+    {
+        request.ServerId = _servers.Chosen ?? ByteString.Empty;
+        return _client.SendAsync(request, stop);
+    }
+
+    private async Task ChangeAsync(Request request, CancellationToken stop)
+    {
+        request.ServerId = _servers.Chosen ?? ByteString.Empty;
+        Answers.Show(await _client.ChangeAsync(request, stop));
+    }
+
+    private static bool IsSame(string name, string typed)
+    {
+        return name.Equals(typed, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static T Found<T>(T? thing, string name)
+        where T : class
+    {
+        return thing ?? throw new UnknownNameException($"There is no \"{name}\".");
+    }
+}

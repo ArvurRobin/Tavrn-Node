@@ -220,18 +220,23 @@ internal sealed class OwnAccount
         DeleteAccountRequest request,
         CancellationToken cancellationToken)
     {
-        bool isLastNodeAdmin = false;
+        ArchiveResult result = ArchiveResult.Archived;
         Confirmation confirmation = await _secondFactor.ConfirmAsync(
             session.Account,
             request.Code,
-            connection => isLastNodeAdmin = !AccountArchive.TryAdd(
+            connection => result = AccountArchive.Add(
                 connection,
                 session.Account,
                 request.DeletesMessages,
                 _time.GetUtcNow()),
             cancellationToken);
 
-        return isLastNodeAdmin ? new LoginProblem(LoginError.LastNodeAdmin) : LoginProblem.From(confirmation);
+        return result switch
+        {
+            ArchiveResult.LastNodeAdmin => new LoginProblem(LoginError.LastNodeAdmin),
+            ArchiveResult.OwnsServer => new LoginProblem(LoginError.OwnsServer),
+            _ => LoginProblem.From(confirmation),
+        };
     }
 
     private RenameResult Rename(SqliteConnection connection, AccountId account, string newUsername, ActionId? action)

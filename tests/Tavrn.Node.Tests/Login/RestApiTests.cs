@@ -26,6 +26,15 @@ public sealed class RestApiTests : IAsyncLifetime
         "mail",
         "mail/test",
         "mail/remove",
+        "servers/creation",
+        "servers/creators",
+        "servers/settings",
+        "servers/limit",
+        "servers/suspend",
+        "servers/lift-suspension",
+        "servers/delete",
+        "servers/restore",
+        "servers/owner",
     ];
 
     private readonly RunningNode _node = new();
@@ -133,6 +142,9 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, await SendForStatusAsync("GET", "/api/account", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin", user));
         Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/accounts", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/servers", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/servers/settings", user));
+        Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("GET", "/api/admin/log", user));
         foreach (string path in s_adminPaths)
         {
             Assert.Equal(HttpStatusCode.Forbidden, await SendForStatusAsync("POST", $"/api/admin/{path}", user));
@@ -155,6 +167,46 @@ public sealed class RestApiTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, await SendForStatusAsync("POST", "/api/admin/legal", admin, legal));
 
         Assert.Contains("Be kinder.", await _node.Browser.GetStringAsync("/legal", TestEnd));
+    }
+
+    [Fact]
+    public async Task NodeAdmin_ManagesTheServerFromTheSetup()
+    {
+        string admin = await LogInAppAsync("Robin", _backupCodes[0]);
+        JsonNode server = (await GetAsync("/api/admin/servers?name=tav", admin))["servers"]!.AsArray().Single()!;
+        Assert.Equal(("Tavern", "Robin"), ((string)server["name"]!, (string)server["owner"]!));
+
+        string id = (string)server["serverId"]!;
+        var suspend = new JsonObject { ["serverId"] = id, ["reason"] = "Test" };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/admin/servers/suspend", admin, suspend));
+        var limit = new JsonObject
+        {
+            ["serverId"] = id,
+            ["setting"] = 3,
+            ["highest"] = 100,
+            ["reason"] = "Test",
+        };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/admin/servers/limit", admin, limit));
+        limit["highest"] = null;
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/admin/servers/limit", admin, limit));
+        var creation = new JsonObject { ["mode"] = "everyone", ["serversPerAccount"] = 2 };
+        Assert.Equal(
+            HttpStatusCode.NoContent,
+            await SendForStatusAsync("POST", "/api/admin/servers/creation", admin, creation));
+
+        JsonNode settings = await GetAsync("/api/admin/servers/settings", admin);
+        Assert.Equal(("everyone", 2), ((string)settings["creationMode"]!, (int)settings["serversPerAccount"]!));
+        Assert.Equal(6, settings["settings"]!.AsArray().Count);
+        JsonNode log = await GetAsync("/api/admin/log", admin);
+        Assert.Equal(
+            ["NodeSettingsChanged", "ServerLimitChanged", "ServerLimitChanged", "ServerSuspended"],
+            log["entries"]!.AsArray().Select(entry => (string)entry!["action"]!));
     }
 
     [Fact]
@@ -371,6 +423,13 @@ public sealed class RestApiTests : IAsyncLifetime
         }
 
         return await _node.Browser.SendAsync(request, TestEnd);
+    }
+
+    private async Task<JsonNode> GetAsync(string path, string key)
+    {
+        using HttpResponseMessage response = await SendAsync("GET", path, key);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(TestEnd))!;
     }
 
     private async Task<HttpStatusCode> SendForStatusAsync(

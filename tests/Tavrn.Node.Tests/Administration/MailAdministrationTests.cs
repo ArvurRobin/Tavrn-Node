@@ -27,7 +27,7 @@ public sealed class MailAdministrationTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
-        _administration = new MailAdministration(_test.Mail, _test.SecondFactor);
+        _administration = new MailAdministration(_test.Mail, _test.SecondFactor, _test.Clock);
         _nodeAdmin = await _test.StartSessionAsync(await _test.CreateNodeAdminAsync("Admin", TestEnd), TestEnd);
     }
 

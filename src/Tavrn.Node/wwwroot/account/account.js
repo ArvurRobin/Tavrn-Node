@@ -15,6 +15,7 @@ const errorTexts =
   invalidUsername: "The username needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
   usernameTaken: "This username is already taken.",
   tooManyUsernames: "You can change your username only once a month.",
+  ownsServer: "You own a Server. Hand it over or delete it in the app first.",
   lastNodeAdmin: "You are the only Node Admin, so your account cannot be deleted.",
   invalidPassword: "The password needs 12 to 256 characters.",
   authenticatorExpired: "This took too long. Start again and scan the new code. You can delete the old entry in your "

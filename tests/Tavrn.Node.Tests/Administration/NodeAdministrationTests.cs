@@ -1,4 +1,5 @@
 using System.Text;
+using Tavrn.Node.Accounts;
 using Tavrn.Node.Administration;
 using Tavrn.Node.Legal;
 using Tavrn.Node.SignUp;
@@ -19,12 +20,14 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
     private readonly TestAccounts _test = new();
     private LegalPage? _legalPage;
     private NodeAdministration? _node;
+    private AccountId _nodeAdmin;
 
     private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync(TestEnd);
+        _nodeAdmin = await _test.CreateNodeAdminAsync("Admin", TestEnd);
         _legalPage = new LegalPage(_test.Database);
         _node = new NodeAdministration(
             _test.Administration,
@@ -32,7 +35,8 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
             _legalPage,
             _test.Mail,
             new ConnectionRule(_test.Database),
-            _test.InactiveAccounts);
+            _test.InactiveAccounts,
+            _test.Clock);
     }
 
     public ValueTask DisposeAsync()
@@ -45,13 +49,13 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
     {
         Assert.Equal(
             AdministrationError.LegalInformationIncomplete,
-            await _node!.SaveSignUpAsync(s_openSignUp, TestEnd));
+            await _node!.SaveSignUpAsync(_nodeAdmin, s_openSignUp, TestEnd));
 
-        Assert.Equal(AdministrationError.None, await _node.SaveLegalAsync(s_legal, TestEnd));
-        Assert.Equal(AdministrationError.None, await _node.SaveSignUpAsync(s_openSignUp, TestEnd));
+        Assert.Equal(AdministrationError.None, await _node.SaveLegalAsync(_nodeAdmin, s_legal, TestEnd));
+        Assert.Equal(AdministrationError.None, await _node.SaveSignUpAsync(_nodeAdmin, s_openSignUp, TestEnd));
         Assert.Equal(
             AdministrationError.LegalInformationIncomplete,
-            await _node.SaveLegalAsync(s_legal with { Rules = " " }, TestEnd));
+            await _node.SaveLegalAsync(_nodeAdmin, s_legal with { Rules = " " }, TestEnd));
 
         AdministrationState state = await _node.ReadAsync(TestEnd);
         Assert.Equal(s_openSignUp, state.SignUp);
@@ -65,15 +69,15 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
 
         Assert.Equal(
             AdministrationError.InvalidSignUpSettings,
-            await _node.SaveSignUpAsync(SignUpSettings.Default with { MinimumAge = 0 }, TestEnd));
+            await _node.SaveSignUpAsync(_nodeAdmin, SignUpSettings.Default with { MinimumAge = 0 }, TestEnd));
         Assert.Equal(
             AdministrationError.InvalidLegalInformation,
-            await _node.SaveLegalAsync(s_legal with { Email = "nonsense" }, TestEnd));
+            await _node.SaveLegalAsync(_nodeAdmin, s_legal with { Email = "nonsense" }, TestEnd));
         Assert.Equal(
             AdministrationError.InvalidConnectionLimit,
-            await _node.SaveConnectionLimitAsync(1, TestEnd));
-        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(5, TestEnd));
-        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(121, TestEnd));
+            await _node.SaveConnectionLimitAsync(_nodeAdmin, 1, TestEnd));
+        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(_nodeAdmin, 5, TestEnd));
+        Assert.Equal(AdministrationError.InvalidInactivity, await _node.SaveInactivityAsync(_nodeAdmin, 121, TestEnd));
 
         AdministrationState after = await _node.ReadAsync(TestEnd);
         Assert.Equal(before.SignUp, after.SignUp);
@@ -85,7 +89,7 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
     [Fact]
     public async Task SaveInactivity_AlsoChangesThePrivacyNotice()
     {
-        Assert.Equal(AdministrationError.None, await _node!.SaveInactivityAsync(18, TestEnd));
+        Assert.Equal(AdministrationError.None, await _node!.SaveInactivityAsync(_nodeAdmin, 18, TestEnd));
 
         Assert.Equal(18, (await _node.ReadAsync(TestEnd)).InactiveMonths);
         Assert.Contains("18 months", Encoding.UTF8.GetString(_legalPage!.Html.Span), StringComparison.Ordinal);

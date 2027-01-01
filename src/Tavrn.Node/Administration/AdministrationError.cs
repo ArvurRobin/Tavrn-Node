@@ -52,7 +52,19 @@ internal enum AdministrationError
     [JsonStringEnumMemberName("mailPasswordNeeded")]
     MailPasswordNeeded,
 
-    /// <summary>Suspending an account needs a reason, which must not be too long.</summary>
+    /// <summary>Who may create Servers, and how many.</summary>
+    [JsonStringEnumMemberName("invalidServerCreation")]
+    InvalidServerCreation,
+
+    /// <summary>A default or a limit for Servers.</summary>
+    [JsonStringEnumMemberName("invalidServerLimit")]
+    InvalidServerLimit,
+
+    /// <summary>The new Owner has to be a member of the Server.</summary>
+    [JsonStringEnumMemberName("notAMember")]
+    NotAMember,
+
+    /// <summary>The action needs a reason, which must not be too long.</summary>
     [JsonStringEnumMemberName("invalidReason")]
     InvalidReason,
 

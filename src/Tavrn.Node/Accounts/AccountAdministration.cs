@@ -1,7 +1,9 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.ActionLogs;
 using Tavrn.Node.Mail;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Accounts;
 
@@ -51,7 +53,11 @@ internal sealed class AccountAdministration
         }
 
         var code = OneTimeCode.Create();
-        AccountActionError error = await _database.WriteForNodeAdminAsync(nodeAdmin, AddInvite, cancellationToken);
+        AccountActionError error = await _database.WriteForNodeAdminAsync(
+            new ActionEntry(LoggedAction.AccountInvited, nodeAdmin),
+            _time,
+            AddInvite,
+            cancellationToken);
         return error == AccountActionError.None ? (error, code) : (error, null);
 
         AccountActionError AddInvite(SqliteConnection connection)
@@ -97,7 +103,8 @@ internal sealed class AccountAdministration
         CancellationToken cancellationToken)
     {
         return _database.WriteForNodeAdminAsync(
-            nodeAdmin,
+            new ActionEntry(LoggedAction.AccountInviteCancelled, nodeAdmin),
+            _time,
             connection => NodeInviteStore.Remove(connection, invite),
             cancellationToken);
     }
@@ -109,7 +116,8 @@ internal sealed class AccountAdministration
         CancellationToken cancellationToken)
     {
         return _database.WriteForNodeAdminAsync(
-            nodeAdmin,
+            new ActionEntry(LoggedAction.AccountApproved, nodeAdmin, Account: account),
+            _time,
             connection => AccountStore.Approve(connection, account),
             cancellationToken);
     }
@@ -121,7 +129,9 @@ internal sealed class AccountAdministration
         CancellationToken cancellationToken)
     {
         return _database.WriteForNodeAdminAsync(
-            nodeAdmin,
+            // The account is gone afterwards, so the entry cannot name it.
+            new ActionEntry(LoggedAction.AccountRefused, nodeAdmin),
+            _time,
             connection => AccountStore.RemoveWaiting(connection, account),
             cancellationToken);
     }

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
 using Tavrn.Node.Gateway;
+using Tavrn.Node.Servers;
 using Tavrn.Node.Tests.Accounts;
 using Tavrn.Protocol.Messages;
 
@@ -28,12 +29,14 @@ internal sealed class TestGateway : IAsyncDisposable
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
         await Accounts.OpenAsync(cancellationToken);
-        _feed = new EventFeed(Accounts.Database, Connections, NullLogger<EventFeed>.Instance);
+        var messages = new EventMessages(Accounts.Permissions, Accounts.Clock);
+        _feed = new EventFeed(Accounts.Database, Connections, messages, NullLogger<EventFeed>.Instance);
         await _feed.LoadAsync(cancellationToken);
         await _feed.StartAsync(cancellationToken);
 
-        var requests = new LiveRequests(Accounts.CreateOwnAccount(), NullLogger<LiveRequests>.Instance);
-        var catchUp = new CatchUp(Accounts.Database, _feed);
+        var servers = new ServerRequests(Accounts.Database, Accounts.Permissions, Accounts.Clock);
+        var requests = new LiveRequests(Accounts.CreateOwnAccount(), servers, NullLogger<LiveRequests>.Instance);
+        var catchUp = new CatchUp(Accounts.Database, _feed, messages, Accounts.Permissions);
         _gateway = new LiveGateway(Connections, catchUp, requests, Accounts.Clock);
     }
 
@@ -98,15 +101,42 @@ internal sealed class TestGateway : IAsyncDisposable
     }
 
     /// <summary>Adds an event about an account, as if something about it had changed.</summary>
-    public async Task<long> AddEventAsync(AccountId account, CancellationToken cancellationToken)
+    public async Task<long> AddEventAsync(
+        AccountId account,
+        CancellationToken cancellationToken,
+        EventKind kind = EventKind.AccountChanged)
     {
         return await Accounts.Database.WriteAsync(
             connection =>
             {
-                EventLog.Add(connection, EventKind.AccountChanged, account);
+                EventLog.Add(connection, kind, account);
                 return EventLog.ReadNewest(connection);
             },
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Adds events that are all about something else, because an app only gets the last of several events that say the
+    /// same.
+    /// </summary>
+    /// <returns>The number of the last event.</returns>
+    public async Task<long> AddDifferentEventsAsync(AccountId account, int count, CancellationToken cancellationToken)
+    {
+        ServerNumber server = await Accounts.CreateServerAsync(account, "Events", cancellationToken);
+        for (int i = 1; i <= count; i++)
+        {
+            // There is no such member, so the app is told that someone has left.
+            int member = i;
+            await Accounts.Database.WriteAsync(
+                connection =>
+                {
+                    EventLog.AddForServer(connection, EventKind.MemberChanged, server, member);
+                    return true;
+                },
+                cancellationToken);
+        }
+
+        return await Accounts.Database.ReadAsync(EventLog.ReadNewest, cancellationToken);
     }
 
     public async ValueTask DisposeAsync()
@@ -116,6 +146,7 @@ internal sealed class TestGateway : IAsyncDisposable
         await Feed.StopAsync(CancellationToken.None);
         Feed.Dispose();
         _stop.Dispose();
+        Connections.Dispose();
         await Accounts.DisposeAsync();
     }
 

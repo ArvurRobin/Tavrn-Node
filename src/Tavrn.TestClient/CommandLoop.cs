@@ -1,26 +1,29 @@
 using Tavrn.Client;
-using Tavrn.Protocol.Messages;
 
 namespace Tavrn.TestClient;
 
 /// <summary>Carries out what the user types while the client is connected.</summary>
 internal sealed class CommandLoop
 {
-    private const string Help = """
+    private const string Help = $"""
         name <new username> <code>   Changes the username. The code is from the authenticator app, or a backup code.
         drop                         Breaks the connection, to see how the client comes back.
         logout                       Logs this device out and forgets the login.
         quit                         Ends the client. It continues with the first missed event next time.
+
+        {ServerCommands.Help}
         """;
 
     private readonly NodeChannel _channel;
     private readonly NodeClient _client;
+    private readonly ServerCommands _servers;
     private readonly string _sessionKey;
 
-    public CommandLoop(NodeChannel channel, NodeClient client, string sessionKey)
+    public CommandLoop(NodeChannel channel, NodeClient client, ServerCommands servers, string sessionKey)
     {
         _channel = channel;
         _client = client;
+        _servers = servers;
         _sessionKey = sessionKey;
     }
 
@@ -57,17 +60,30 @@ internal sealed class CommandLoop
                     return;
 
                 default:
-                    Console.WriteLine(Help);
+                    await RunServerCommandAsync(words, stop);
                     break;
             }
         }
     }
 
+    private async Task RunServerCommandAsync(string[] words, CancellationToken stop)
+    {
+        try
+        {
+            if (!await _servers.TryRunAsync(words, stop))
+            {
+                Console.WriteLine(Help);
+            }
+        }
+        catch (UnknownNameException error)
+        {
+            Console.WriteLine(error.Message);
+        }
+    }
+
     private async Task ChangeUsernameAsync(string newUsername, string code, CancellationToken stop)
     {
-        Reply reply = await _client.ChangeUsernameAsync(newUsername, code, stop);
-        string wait = reply.WaitSeconds > 0 ? $" Wait {reply.WaitSeconds} seconds." : "";
-        Console.WriteLine(reply.Error == ErrorCode.Unspecified ? "Done." : $"Refused: {reply.Error}.{wait}");
+        Answers.Show(await _client.ChangeUsernameAsync(newUsername, code, stop));
     }
 
     private async Task LogOutAsync(CancellationToken stop)

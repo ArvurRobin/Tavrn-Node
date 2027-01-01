@@ -25,7 +25,10 @@ public sealed class AccountServiceTests : IAsyncLifetime
     {
         Assert.False(await _test.Accounts.HasNodeAdminAsync(TestEnd));
 
-        Assert.True(await _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount("Robin"), TestEnd));
+        Assert.True(await _test.Accounts.TryCreateFirstNodeAdminAsync(
+            _test.NewAccount("Robin"),
+            serverName: null,
+            TestEnd));
 
         Assert.True(await _test.Accounts.HasNodeAdminAsync(TestEnd));
         long id = (long)await ReadAsync("SELECT account_id FROM accounts WHERE username = 'ROBIN'");
@@ -49,7 +52,10 @@ public sealed class AccountServiceTests : IAsyncLifetime
         Task<bool>[] tries =
         [
             .. Enumerable.Range(1, 4).Select(
-                number => _test.Accounts.TryCreateFirstNodeAdminAsync(_test.NewAccount($"admin{number}"), TestEnd)),
+                number => _test.Accounts.TryCreateFirstNodeAdminAsync(
+                    _test.NewAccount($"admin{number}"),
+                    serverName: null,
+                    TestEnd)),
         ];
 
         bool[] results = await Task.WhenAll(tries);

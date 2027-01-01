@@ -12,6 +12,7 @@ const errorTexts =
   invalidRequest: "The Node did not understand the request. Please reload the page.",
   wrongSetupCode: "This is not the current setup code. The Node makes a new one each time it starts.",
   invalidNodeName: "The name of the Node needs 1 to 64 characters.",
+  invalidServerName: "The name of the Server needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
   invalidUsername: "The username needs 3 to 32 characters: A to Z, digits, hyphen and underscore.",
   invalidPassword: "The password needs 12 to 256 characters.",
   invalidRecoveryPassword: "The password for the recovery file needs 12 to 256 characters.",
@@ -117,6 +118,7 @@ onSubmit("step-recovery", async () =>
   {
     setupCode: valueOf("setup-code"),
     nodeName: valueOf("node-name"),
+    serverName: valueOf("server-name").trim(),
     username: valueOf("username"),
     password: passwordOf("password"),
     recoveryPassword: passwordOf("recovery-password"),

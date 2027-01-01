@@ -24,6 +24,7 @@ internal static class AdministrationEndpoints
         api.MapAccounts(gate, services.GetRequiredService<AccountCare>());
         api.MapLinks(gate, services.GetRequiredService<PersonalLinks>());
         api.MapMail(gate, services.GetRequiredService<MailAdministration>());
+        api.MapServers(gate, services.GetRequiredService<ServerAdministration>());
     }
 
     private static void MapNode(this RouteGroupBuilder api, ApiGate gate, NodeAdministration node)
@@ -32,22 +33,25 @@ internal static class AdministrationEndpoints
             context,
             await node.ReadAsync(context.RequestAborted),
             AdministrationFormat.Default.AdministrationState)));
-        api.MapPost("/sign-up", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
+        api.MapPost("/sign-up", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.SignUpSettings,
-            request => node.SaveSignUpAsync(request, context.RequestAborted))));
-        api.MapPost("/legal", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
+            request => node.SaveSignUpAsync(session.Account, request, context.RequestAborted))));
+        api.MapPost("/legal", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.LegalInformation,
-            request => node.SaveLegalAsync(request, context.RequestAborted))));
-        api.MapPost("/connections", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
+            request => node.SaveLegalAsync(session.Account, request, context.RequestAborted))));
+        api.MapPost("/connections", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.ConnectionLimitRequest,
-            request => node.SaveConnectionLimitAsync(request.ConnectionsPerAddress, context.RequestAborted))));
-        api.MapPost("/inactivity", gate.ForNodeAdmins((context, _) => AdministrationAnswer.ChangeAsync(
+            request => node.SaveConnectionLimitAsync(
+                session.Account,
+                request.ConnectionsPerAddress,
+                context.RequestAborted))));
+        api.MapPost("/inactivity", gate.ForNodeAdmins((context, session) => AdministrationAnswer.ChangeAsync(
             context,
             AdministrationFormat.Default.InactivityRequest,
-            request => node.SaveInactivityAsync(request.Months, context.RequestAborted))));
+            request => node.SaveInactivityAsync(session.Account, request.Months, context.RequestAborted))));
     }
 
     private static void MapSignUps(this RouteGroupBuilder api, ApiGate gate, AccountAdministration accounts)
@@ -109,9 +113,9 @@ internal static class AdministrationEndpoints
             AdministrationFormat.Default.TestMailRequest,
             request => mail.TestAsync(request, context.RequestAborted),
             AdministrationFormat.Default.TestedMail)));
-        api.MapPost("/mail/remove", gate.ForNodeAdmins(async (context, _) =>
+        api.MapPost("/mail/remove", gate.ForNodeAdmins(async (context, session) =>
         {
-            await mail.RemoveAsync(context.RequestAborted);
+            await mail.RemoveAsync(session.Account, context.RequestAborted);
             context.Response.StatusCode = StatusCodes.Status204NoContent;
         }));
     }

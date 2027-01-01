@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Accounts;
 
@@ -16,17 +17,39 @@ internal static class AccountArchive
     /// <param name="account">Which account.</param>
     /// <param name="deletesMessages">Whether the messages go together with the account, or stay without a name.</param>
     /// <param name="now">The current time.</param>
-    /// <returns>False if it is the last Node Admin, who has to stay.</returns>
-    public static bool TryAdd(SqliteConnection connection, AccountId account, bool deletesMessages, DateTimeOffset now)
+    public static ArchiveResult Add(
+        SqliteConnection connection,
+        AccountId account,
+        bool deletesMessages,
+        DateTimeOffset now)
     {
         if (AccountDeletionStore.IsLastNodeAdmin(connection, account))
         {
-            return false;
+            return ArchiveResult.LastNodeAdmin;
+        }
+
+        if (Memberships.OwnsServer(connection, account))
+        {
+            return ArchiveResult.OwnsServer;
         }
 
         AccountDeletionStore.Archive(connection, account, deletesMessages, now.ToUnixTimeMilliseconds());
         SessionStore.RemoveAll(connection, account);
         AccountCareStore.RemoveReset(connection, account);
+        Memberships.Announce(connection, account);
+        return ArchiveResult.Archived;
+    }
+
+    /// <summary>Brings an account back from the archive, together with its places on the Servers.</summary>
+    /// <returns>False if there is no such account in the archive.</returns>
+    public static bool TryRestore(SqliteConnection connection, AccountId account, DateTimeOffset now)
+    {
+        if (!AccountDeletionStore.Restore(connection, account, now.ToUnixTimeMilliseconds()))
+        {
+            return false;
+        }
+
+        Memberships.Announce(connection, account);
         return true;
     }
 
@@ -38,6 +61,7 @@ internal static class AccountArchive
         List<AccountId> accounts = AccountDeletionStore.ListArchived(connection, latest);
         foreach (AccountId account in accounts)
         {
+            Memberships.Forget(connection, account);
             AccountDeletionStore.Empty(connection, account);
         }
 

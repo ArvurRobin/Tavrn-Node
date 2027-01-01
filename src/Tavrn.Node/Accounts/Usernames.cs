@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Node.Events;
+using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Accounts;
 
@@ -91,5 +92,6 @@ internal static class Usernames
     {
         AccountStore.SetUsername(connection, account, username);
         EventLog.Add(connection, EventKind.AccountChanged, account);
+        Memberships.Announce(connection, account);
     }
 }
