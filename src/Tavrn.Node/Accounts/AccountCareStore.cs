@@ -31,6 +31,15 @@ internal static class AccountCareStore
         WHERE account_id = $id AND is_waiting = 0 AND username IS NOT NULL AND deleted_at IS NULL
         """;
 
+    // Without suspended ones: another Node Admin has locked them out on purpose, and that one can still log in or is in
+    // this list as well.
+    private const string ListNodeAdminsSql = """
+        SELECT account_id, username, email FROM accounts
+        WHERE is_node_admin = 1 AND is_waiting = 0 AND username IS NOT NULL
+            AND suspended_at IS NULL AND deleted_at IS NULL
+        ORDER BY username
+        """;
+
     private const string RemoveLoginSql = """
         UPDATE accounts SET password_hash = NULL WHERE account_id = $id;
         DELETE FROM authenticators WHERE account_id = $id;
@@ -75,6 +84,12 @@ internal static class AccountCareStore
     public static AccountOwner? FindOwner(SqliteConnection connection, AccountId id)
     {
         return connection.ReadFirst(FindOwnerSql, ReadOwner, ("$id", id.Value));
+    }
+
+    /// <summary>Lists the Node Admins whose accounts are in use, also those without a login at the moment.</summary>
+    public static List<AccountOwner> ListNodeAdmins(SqliteConnection connection)
+    {
+        return connection.ReadAll(ListNodeAdminsSql, ReadOwner);
     }
 
     /// <summary>

@@ -87,3 +87,25 @@ sc.exe start "Tavrn Node"
 
 Stop it with `sc.exe stop "Tavrn Node"` and remove it with `sc.exe delete "Tavrn Node"`. The data stays in
 `C:\ProgramData\Tavrn\tavrn-node`.
+
+## Locked out
+
+If a Node Admin has lost the password, the phone and all backup codes, another Node Admin can reset the login under
+"Manage this Node". If there is no other, run this on the machine of the Node, which can keep running. On Linux:
+
+```shell
+sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node reset-node-admin
+```
+
+On Windows, in a terminal opened as administrator:
+
+```bat
+"C:\Program Files\Tavrn Node\Tavrn.Node.exe" reset-node-admin
+```
+
+It ends the old login at once, logs out all devices and shows a link for choosing a new password and authenticator. The
+link works once, within an hour. If there are several Node Admins, add the username at the end. If your Node uses
+another data folder, add `--data-folder` and its path.
+
+The link begins with `http://localhost`, so open it on the machine itself, or from your own computer through SSH as
+described under "Setting it up".

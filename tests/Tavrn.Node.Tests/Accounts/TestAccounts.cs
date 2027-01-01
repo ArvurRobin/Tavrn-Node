@@ -22,6 +22,8 @@ internal sealed class TestAccounts : IAsyncDisposable
     private Database? _database;
     private NodeKeys? _keys;
 
+    public string FolderPath => _temporary.Path;
+
     public TestClock Clock { get; } = new();
 
     public PasswordHasher Passwords { get; } = new();

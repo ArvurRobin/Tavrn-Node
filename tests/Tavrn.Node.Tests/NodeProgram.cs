@@ -56,6 +56,14 @@ internal sealed class NodeProgram : IDisposable
         return await _process.StandardError.ReadToEndAsync(cancellationToken);
     }
 
+    /// <summary>Waits until the program has ended, and returns what it wrote to the console.</summary>
+    public async Task<(int ExitCode, string Output, string Errors)> FinishAsync(CancellationToken cancellationToken)
+    {
+        string errors = await ReadErrorOutputAsync(cancellationToken);
+        int exitCode = await WaitForExitAsync(cancellationToken);
+        return (exitCode, string.Join('\n', _output), errors);
+    }
+
     /// <summary>Waits until the technical log contains the event that many times, and returns the log.</summary>
     public Task<string> WaitForLogAsync(string eventName, CancellationToken cancellationToken, int times = 1)
     {
