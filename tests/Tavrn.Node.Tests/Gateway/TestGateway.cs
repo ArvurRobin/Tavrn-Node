@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
 using Tavrn.Node.Gateway;
+using Tavrn.Node.Presence;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Tests.Accounts;
 using Tavrn.Protocol.Messages;
@@ -19,12 +20,16 @@ internal sealed class TestGateway : IAsyncDisposable
     private readonly List<IDisposable> _open = [];
     private EventFeed? _feed;
     private LiveGateway? _gateway;
+    private PresenceFeed? _presence;
 
     public TestAccounts Accounts { get; } = new();
 
     public LiveConnections Connections { get; } = new();
 
     public EventFeed Feed => _feed!;
+
+    /// <summary>Does not run by itself, so that its signals cannot turn up in the middle of a test.</summary>
+    public PresenceFeed Presence => _presence!;
 
     public async Task OpenAsync(CancellationToken cancellationToken)
     {
@@ -34,10 +39,17 @@ internal sealed class TestGateway : IAsyncDisposable
         await _feed.LoadAsync(cancellationToken);
         await _feed.StartAsync(cancellationToken);
 
-        var servers = new ServerRequests(Accounts.Database, Accounts.Permissions, Accounts.Clock);
-        var requests = new LiveRequests(Accounts.CreateOwnAccount(), servers, NullLogger<LiveRequests>.Instance);
+        var servers = new ServerRequests(Accounts.Database, Accounts.Services, Accounts.Clock);
+        _presence = new PresenceFeed(Accounts.Database, Connections, Accounts.Online, Accounts.Clock);
+        var requests = new LiveRequests(
+            Accounts.CreateOwnAccount(),
+            servers,
+            _presence,
+            Accounts.Database,
+            NullLogger<LiveRequests>.Instance);
         var catchUp = new CatchUp(Accounts.Database, _feed, messages, Accounts.Permissions);
-        _gateway = new LiveGateway(Connections, catchUp, requests, Accounts.Clock);
+        var signals = new LiveSignals(Accounts.Database, Connections, Accounts.Permissions, Accounts.Clock);
+        _gateway = new LiveGateway(Connections, catchUp, requests, signals, Accounts.Clock);
     }
 
     /// <summary>
@@ -145,6 +157,7 @@ internal sealed class TestGateway : IAsyncDisposable
         await Task.WhenAll(_running);
         await Feed.StopAsync(CancellationToken.None);
         Feed.Dispose();
+        Presence.Dispose();
         _stop.Dispose();
         Connections.Dispose();
         await Accounts.DisposeAsync();

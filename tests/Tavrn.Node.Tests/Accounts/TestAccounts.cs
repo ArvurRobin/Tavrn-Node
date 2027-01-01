@@ -4,9 +4,11 @@ using OtpNet;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Chat;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
+using Tavrn.Node.Presence;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol.Messages;
@@ -39,6 +41,11 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public Permissions Permissions { get; private set; } = null!;
 
+    public OnlineStatus Online { get; } = new();
+
+    /// <summary>What answering requests about Servers needs.</summary>
+    public ServerServices Services { get; private set; } = null!;
+
     public AccountService Accounts { get; private set; } = null!;
 
     public AccountAdministration Administration { get; private set; } = null!;
@@ -63,6 +70,7 @@ internal sealed class TestAccounts : IAsyncDisposable
         var store = new NodeKeyStore(DataFolder.Open(_temporary.Path), _database);
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
         Permissions = new Permissions(_database);
+        Services = new ServerServices(Permissions, new MessageLimits(Clock), Online);
         Accounts = new AccountService(_database, Passwords, _keys, Permissions, Clock);
         Administration = new AccountAdministration(_database, Clock);
         SecondFactor = new SecondFactor(_database, _keys, Clock);
@@ -213,6 +221,13 @@ internal sealed class TestAccounts : IAsyncDisposable
             command.CommandText = sql;
             return command.ExecuteScalar()!;
         }
+    }
+
+    /// <summary>Deletes all messages and Servers that have to go at the moment.</summary>
+    public async Task RemoveMessagesAsync(CancellationToken cancellationToken)
+    {
+        using var remover = new MessageRemover(Database, Clock);
+        await remover.RunOnceAsync(cancellationToken);
     }
 
     /// <summary>

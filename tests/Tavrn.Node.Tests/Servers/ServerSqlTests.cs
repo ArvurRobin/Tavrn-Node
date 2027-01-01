@@ -1,6 +1,9 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Tavrn.Node.ActionLogs;
+using Tavrn.Node.Chat;
+using Tavrn.Node.Exports;
+using Tavrn.Node.Reports;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Tests.Accounts;
 using Xunit;
@@ -29,6 +32,21 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         "JoinStore.RemoveOldApplicationsSql",
         "MemberStore.RemoveOldTimeOutsSql",
 
+        // What one account has written everywhere, when it is deleted.
+        "MessageStore.ListServersOfSql",
+        "RemovalStore.ListOfAuthorEverywhereSql",
+        "RemovalStore.ForgetMarksEverywhereSql",
+        "ReportStore.RemoveOfReporterSql",
+
+        // Only for Node Admins.
+        "PublicReportStore.AddSql",
+        "PublicReportStore.ListForNodeSql",
+        "PublicReportStore.FindForNodeSql",
+        "PublicReportStore.RemoveForNodeSql",
+
+        // The counter of all messages.
+        "MessageStore.ReadNewestSql",
+
         // The values that count for all Servers.
         "SettingStore.ReadRuleSql",
         "SettingStore.SetRuleSql",
@@ -44,7 +62,10 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         IEnumerable<Type> types = typeof(NodeHost).Assembly.GetTypes()
             .Where(type => type.Namespace is string name
                 && (name.StartsWith(typeof(ServerStore).Namespace!, StringComparison.Ordinal)
-                    || name == typeof(ActionLogStore).Namespace));
+                    || name == typeof(ActionLogStore).Namespace
+                    || name == typeof(MessageStore).Namespace
+                    || name == typeof(ReportStore).Namespace
+                    || name == typeof(ExportSections).Namespace));
         foreach (Type type in types)
         {
             const BindingFlags Constants =
@@ -81,6 +102,13 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
     [MemberData(nameof(EveryQuery))]
     public void Query_NamesItsServer(string name, string sql)
     {
+        if (name.StartsWith("ExportSections.", StringComparison.Ordinal))
+        {
+            // An export contains one person's data of all Servers.
+            Assert.Contains("= $account", sql, StringComparison.Ordinal);
+            return;
+        }
+
         // The table of the Servers itself has other ways to find one, and is checked by the tests of each request.
         if (!TablesOfServers().IsMatch(sql) || name.StartsWith("ServerStore.", StringComparison.Ordinal))
         {
@@ -95,23 +123,27 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
     public async Task Query_UsesAnIndex(string name, string sql)
     {
         // The clean-up visits every Server once a day, and only Node Admins see the short list of those who may create
-        // Servers.
-        if (name is "ServerStore.ListNumbersSql" or "ServerCreation.ListCreatorsSql")
+        // Servers. The counters and the list of messages to delete are tiny tables. An export is rare enough to read
+        // the log once.
+        if (name is "ServerStore.ListNumbersSql" or "ServerCreation.ListCreatorsSql"
+            or "MessageStore.ReadNewestSql" or "RemovalStore.FindNextSql" or "ExportSections.LogEntriesSql")
         {
             return;
         }
 
         string plan = await _test.ExplainAsync(sql, TestEnd);
 
-        // Adding single rows and reading counters needs no table to be searched.
+        // Adding single rows and reading counters needs no table to be searched. Results of a part of the query were
+        // found with an index before, and the search itself is one.
         Assert.DoesNotMatch(TableScan(), plan);
     }
 
     [GeneratedRegex(
         @"\b(roles|groups|role_levels|group_levels|server_members|group_members|categories|channels|channel_levels"
-            + @"|server_invites|server_applications|server_bans|server_time_outs|server_limits|server_settings)\b")]
+            + @"|server_invites|server_applications|server_bans|server_time_outs|server_limits|server_settings"
+            + @"|messages|threads|reactions|mentions|polls|poll_options|poll_votes|read_markers|reports)\b")]
     private static partial Regex TablesOfServers();
 
-    [GeneratedRegex(@"SCAN (?!CONSTANT ROW)")]
+    [GeneratedRegex(@"SCAN (?!CONSTANT ROW|\(subquery|places\b|\w+ VIRTUAL TABLE INDEX)")]
     private static partial Regex TableScan();
 }

@@ -61,6 +61,20 @@ internal sealed class RequestScene
             Content.BanMember or Content.LiftBan or Content.ListBans =>
                 (Permission.ModerateMembers, PermissionLevels.ModerateMembersBan),
 
+            // Whoever can read a channel can do these, or only with their own messages.
+            Content.EditMessage or Content.LoadMessages or Content.SearchMessages or Content.LoadPins
+                or Content.ListReactions or Content.ListThreads or Content.ListOnline or Content.MarkRead
+                or Content.LoadUnread or Content.Report => null,
+
+            Content.SendMessage => (Permission.Messages, PermissionLevels.MessagesSend),
+            Content.React => (Permission.Expressions, PermissionLevels.ExpressionsUse),
+            Content.Vote => (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsTakePart),
+            Content.StartThread => (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsCreate),
+            Content.PinMessage => (Permission.ModerateMessages, PermissionLevels.ModerateMessagesPin),
+            Content.DeleteMessage or Content.ClosePoll or Content.RenameThread or Content.DeleteThread
+                or Content.ListReports or Content.DecideReport =>
+                (Permission.ModerateMessages, PermissionLevels.ModerateMessagesDelete),
+
             _ => throw new ArgumentOutOfRangeException(nameof(content), content, "Say here what it needs."),
         };
     }
@@ -140,6 +154,7 @@ internal sealed class RequestScene
             new Request { BanMember = new BanMemberRequest { AccountId = member, Reason = "x" } },
             new Request { LiftBan = new LiftBanRequest { AccountId = (ulong)banned.Value } },
             new Request { ListBans = new ListBansRequest() },
+            .. await CreateChatAsync(),
         ];
         foreach (Request request in requests)
         {
@@ -147,6 +162,73 @@ internal sealed class RequestScene
         }
 
         return requests.ToDictionary(request => request.ContentCase);
+    }
+
+    /// <summary>Fills a channel, and returns the requests about messages.</summary>
+    private async Task<Request[]> CreateChatAsync()
+    {
+        LoadedServer server = (await DoAsync(new Request { LoadServer = new LoadServerRequest() })).LoadedServer;
+        ulong channel = server.Access.Channels.Single(one => one.Name == "general").ChannelId;
+        ulong message = await SendAsync(Member, new SendMessageRequest { ChannelId = channel, Text = "first" });
+        ulong reported = await SendAsync(Member, new SendMessageRequest { ChannelId = channel, Text = "second" });
+        ulong own = await SendAsync(_owner, new SendMessageRequest { ChannelId = channel, Text = "own" });
+        var question = new NewPoll { Options = { "yes", "no" } };
+        ulong poll = await SendAsync(
+            _owner,
+            new SendMessageRequest { ChannelId = channel, Text = "poll", Poll = question });
+        var start = new StartThreadRequest { MessageId = own, Name = "first" };
+        ulong thread = (await DoAsync(new Request { StartThread = start })).CreatedId;
+        ulong inThread = await SendAsync(
+            _owner,
+            new SendMessageRequest { ChannelId = channel, ThreadId = thread, Text = "in the thread" });
+        await DoAsync(new Request { Report = new ReportRequest { MessageId = reported, Reason = "x" } });
+        Reply reports = await DoAsync(new Request { ListReports = new ListReportsRequest() });
+        ulong report = reports.ReportList.Reports.Single().ReportId;
+
+        // Otherwise the tests would soon reach the limit for messages.
+        _test.Accounts.Clock.Now += TimeSpan.FromSeconds(10);
+        var send = new SendMessageRequest
+        {
+            ChannelId = channel,
+            ThreadId = thread,
+            ReplyToId = inThread,
+            Text = "new",
+        };
+        return
+        [
+            new Request { SendMessage = send },
+            new Request { EditMessage = new EditMessageRequest { MessageId = own, Text = "new" } },
+            new Request { DeleteMessage = new DeleteMessageRequest { MessageId = message, Reason = "x" } },
+            new Request { LoadMessages = new LoadMessagesRequest { ChannelId = channel, ThreadId = thread } },
+            new Request { SearchMessages = new SearchMessagesRequest { ChannelId = channel, Words = "first" } },
+            new Request { PinMessage = new PinMessageRequest { MessageId = message, IsPinned = true } },
+            new Request { LoadPins = new LoadPinsRequest { ChannelId = channel, ThreadId = thread } },
+            new Request { React = new ReactRequest { MessageId = message, Emoji = "👍", IsSet = true } },
+            new Request { ListReactions = new ListReactionsRequest { MessageId = message, Emoji = "👍" } },
+            new Request { Vote = new VoteRequest { MessageId = poll, Options = { 1 } } },
+            new Request { ClosePoll = new ClosePollRequest { MessageId = poll } },
+
+            new Request { StartThread = new StartThreadRequest { MessageId = message, Name = "second" } },
+            new Request { RenameThread = new RenameThreadRequest { ThreadId = thread, Name = "new" } },
+            new Request { DeleteThread = new DeleteThreadRequest { ThreadId = thread, Reason = "x" } },
+            new Request { ListThreads = new ListThreadsRequest { ChannelId = channel } },
+
+            new Request { ListOnline = new ListOnlineRequest() },
+            new Request
+            {
+                MarkRead = new MarkReadRequest { ChannelId = channel, ThreadId = thread, MessageId = inThread },
+            },
+            new Request { LoadUnread = new LoadUnreadRequest() },
+
+            new Request { Report = new ReportRequest { MessageId = message, Reason = "x" } },
+            new Request { ListReports = new ListReportsRequest() },
+            new Request { DecideReport = new DecideReportRequest { ReportId = report, Answer = "x" } },
+        ];
+    }
+
+    private async Task<ulong> SendAsync(AccountId author, SendMessageRequest message)
+    {
+        return (await _test.SucceedAsync(author, new Request { ServerId = _server, SendMessage = message })).CreatedId;
     }
 
     private static Request Channel(string name)

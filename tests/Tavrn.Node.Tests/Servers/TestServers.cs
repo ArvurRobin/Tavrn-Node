@@ -30,7 +30,7 @@ internal sealed class TestServers : IAsyncDisposable
     public async Task OpenAsync()
     {
         await Accounts.OpenAsync(TestEnd);
-        Requests = new ServerRequests(Accounts.Database, Accounts.Permissions, Accounts.Clock);
+        Requests = new ServerRequests(Accounts.Database, Accounts.Services, Accounts.Clock);
         Owner = await Accounts.SignUpAsync("Owner", TestEnd);
         Tavern = await CreateServerAsync(Owner, "Tavern");
     }
