@@ -58,7 +58,8 @@ internal static class RestoreKeys
         return keys ?? throw new RestoreException(problem switch
         {
             RecoveryFileProblem.WrongPasswordOrChanged => "The recovery file cannot be opened. Is the password right?",
-            RecoveryFileProblem.MadeByNewerVersion => "The recovery file was made by a newer version of the Tavrn Node.",
+            RecoveryFileProblem.MadeByNewerVersion =>
+                "The recovery file was made by a newer version of the Tavrn Node.",
             _ => $"'{path}' is not a recovery file.",
         });
     }

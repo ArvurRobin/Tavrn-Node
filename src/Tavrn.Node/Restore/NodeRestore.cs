@@ -176,8 +176,8 @@ internal static class NodeRestore
         foreach (AccountId account in kept)
         {
             Console.Out.WriteLine(
-                $"The account {account} was deleted after the backup, but still owns a Server in it. Name another Owner "
-                + "under \"Manage this Node\", and ask the person whether the account may be deleted again.");
+                $"The account {account} was deleted after the backup, but still owns a Server in it. Name another "
+                + "Owner under \"Manage this Node\", and ask the person whether the account may be deleted again.");
         }
 
         if (replaced is not null)

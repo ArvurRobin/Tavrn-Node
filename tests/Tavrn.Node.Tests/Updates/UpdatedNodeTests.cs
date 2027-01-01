@@ -7,7 +7,8 @@ using Xunit;
 namespace Tavrn.Node.Tests.Updates;
 
 /// <summary>
-/// Lets a real Node try a new version. The new one is a script that starts the same program again, or one that is broken.
+/// Lets a real Node try a new version. The new one is a script that starts the same program again, or one that is
+/// broken.
 /// </summary>
 public sealed class UpdatedNodeTests : IDisposable
 {

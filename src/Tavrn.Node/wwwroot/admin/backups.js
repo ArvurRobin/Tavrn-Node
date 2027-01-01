@@ -21,7 +21,8 @@ function showTime(milliseconds)
 
 function showSize(bytes)
 {
-  const megabytes = bytes / bytesPerMegabyte;
+  // Never 0, which would look like an empty file.
+  const megabytes = Math.max(bytes / bytesPerMegabyte, 0.1);
   return `${megabytes.toLocaleString([], { maximumFractionDigits: megabytes < 10 ? 1 : 0 })} MB`;
 }
 

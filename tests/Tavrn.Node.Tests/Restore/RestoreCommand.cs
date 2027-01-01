@@ -20,7 +20,9 @@ internal sealed class RestoreCommand : IDisposable
     }
 
     /// <summary>Runs the command, and types the password if there is one.</summary>
-    public async Task<(int ExitCode, string Output, string Errors)> RunAsync(string? password, params string[] arguments)
+    public async Task<(int ExitCode, string Output, string Errors)> RunAsync(
+        string? password,
+        params string[] arguments)
     {
         return await RunInAsync(Folder, password, arguments);
     }

@@ -2,7 +2,9 @@ using System.Text.Json.Serialization;
 
 namespace Tavrn.Node.Updates;
 
-/// <summary>Why a new version was not found or not installed. The page for Node Admins turns it into a sentence.</summary>
+/// <summary>
+/// Why a new version was not found or not installed. The page for Node Admins turns it into a sentence.
+/// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter<UpdateProblem>))]
 internal enum UpdateProblem
 {

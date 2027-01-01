@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Tavrn.Node.Tests.Restore;
 
-/// <summary>Loses a Node with several Servers, and brings it back on another machine with the finished program.</summary>
+/// <summary>Brings a lost Node with several Servers back on another machine with the finished program.</summary>
 public sealed class NodeRestoreTests : IAsyncLifetime
 {
     private readonly TestBackups _test = new();

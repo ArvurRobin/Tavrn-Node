@@ -12,11 +12,11 @@ internal sealed record StartOptions(string DataFolder)
                Tavrn.Node move <new file> [--data-folder <path>]
                Tavrn.Node reset-node-admin [<username>] [--data-folder <path>]
 
-          restore               Brings the whole Node back from a backup, or from the file of a move. Stop the Node before.
+          restore               Brings the whole Node back from a backup or from the file of a move. Stop it before.
             --recovery-file     Needed on another machine, because only this file can open the backup there.
             --without-deletions Continues without the list of deletions. What people have deleted since the backup then
                                 comes back.
-          move                  Writes the whole Node into one file, to continue on another machine. Stop the Node before.
+          move                  Writes the whole Node into one file, to continue on another machine. Stop it before.
                                 It does not start here any more afterwards.
           reset-node-admin      Lets a Node Admin who has lost every way to log in choose a new login. The name is only
                                 needed if there are several Node Admins.
