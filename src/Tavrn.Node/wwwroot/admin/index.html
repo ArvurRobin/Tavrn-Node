@@ -188,9 +188,9 @@
       <span>Make a backup every night.</span></label>
     <label for="backup-hour">Hour at which it begins, in the time of the machine</label>
     <input id="backup-hour" type="number" required min="0" max="23">
-    <label for="backup-days">Days for which every backup is kept</label>
+    <label for="backup-days">Days for which the newest backup of each day is kept</label>
     <input id="backup-days" type="number" required min="1" max="30">
-    <label for="backup-weeks">Weeks for which one backup each is kept</label>
+    <label for="backup-weeks">Weeks before that, for which one backup each is kept</label>
     <input id="backup-weeks" type="number" required min="0" max="12">
     <label for="backup-folder">Folder on the machine (optional)</label>
     <input id="backup-folder" maxlength="1000" autocomplete="off" autocapitalize="none" spellcheck="false"

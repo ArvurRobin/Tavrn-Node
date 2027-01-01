@@ -13,9 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ReleasePublicKey Include="$(ReleasePublicKeys)" />
-    <AssemblyMetadata Include="ReleasePublicKey" Value="%(ReleasePublicKey.Identity)"
-      Condition="'@(ReleasePublicKey)' != ''" />
+    <AssemblyMetadata Include="ReleasePublicKeys" Value="$(ReleasePublicKeys)" />
   </ItemGroup>
 
   <ItemGroup>

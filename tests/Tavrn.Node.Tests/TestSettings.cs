@@ -23,10 +23,12 @@ internal static class TestSettings
     }
 
     /// <inheritdoc cref="WriteWithFreePort(TemporaryFolder)" />
-    public static int WriteWithFreePort(string settingsFile)
+    /// <param name="settingsFile">The file to write.</param>
+    /// <param name="updateAddress">Where the Node looks for new versions. Otherwise it never looks.</param>
+    public static int WriteWithFreePort(string settingsFile, Uri? updateAddress = null)
     {
         int port = ChooseFreePort();
-        File.WriteAllText(settingsFile, $$"""{ "port": {{port}} }""");
+        File.WriteAllText(settingsFile, $$"""{ "port": {{port}}, "updateAddress": "{{updateAddress}}" }""");
         return port;
     }
 

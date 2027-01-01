@@ -8,7 +8,7 @@ namespace Tavrn.Node.Updates;
 internal static class NodeReleases
 {
     // Written into the program while building, see the project file.
-    private const string KeyName = "ReleasePublicKey";
+    private const string KeyName = "ReleasePublicKeys";
 
     /// <summary>The version of the running program.</summary>
     public static readonly Version OwnVersion = ReleaseVersion.Of(typeof(NodeReleases).Assembly);
@@ -21,8 +21,9 @@ internal static class NodeReleases
         return
         [
             .. typeof(NodeReleases).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-                .Where(one => one.Key == KeyName && !string.IsNullOrEmpty(one.Value))
-                .Select(one => Convert.FromBase64String(one.Value!)),
+                .Where(one => one.Key == KeyName)
+                .SelectMany(one => one.Value!.Split(';', StringSplitOptions.RemoveEmptyEntries))
+                .Select(Convert.FromBase64String),
         ];
     }
 }

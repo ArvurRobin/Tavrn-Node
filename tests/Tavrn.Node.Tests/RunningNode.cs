@@ -29,9 +29,9 @@ internal sealed class RunningNode : IDisposable
     /// <summary>The finished program itself, to stop it.</summary>
     public NodeProgram Program => _program!;
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public async Task StartAsync(CancellationToken cancellationToken, Uri? updateAddress = null)
     {
-        int port = TestSettings.WriteWithFreePort(_temporary);
+        int port = TestSettings.WriteWithFreePort(_temporary.File("settings.json"), updateAddress);
         Browser.BaseAddress = new Uri($"http://127.0.0.1:{port}");
         Address = new NodeAddress("127.0.0.1", port);
         _program = NodeProgram.Start(_temporary.Path);
