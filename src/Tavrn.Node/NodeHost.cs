@@ -3,14 +3,17 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Logging;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
+using Tavrn.Hosting.Updates;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Administration;
+using Tavrn.Node.Backups;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Exports;
 using Tavrn.Node.Gateway;
@@ -20,10 +23,12 @@ using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
 using Tavrn.Node.Reports;
 using Tavrn.Node.Reset;
+using Tavrn.Node.Restore;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Node.Setup;
 using Tavrn.Node.SignUp;
+using Tavrn.Node.Updates;
 using Tavrn.Node.Web;
 using Tavrn.Protocol;
 
@@ -33,7 +38,6 @@ namespace Tavrn.Node;
 internal static class NodeHost
 {
     private const string LogCategory = "Tavrn.Node";
-    private const string ServiceName = "Tavrn Node";
 
     /// <summary>Runs until the system asks the Node to stop, and returns its exit code.</summary>
     /// <param name="options">What was asked for on the command line.</param>
@@ -52,6 +56,32 @@ internal static class NodeHost
             return ExitCode.NeedsAttention;
         }
 
+        if (NodeMove.IsMoved(dataFolder))
+        {
+            Console.Error.WriteLine(
+                "This Node was moved to another machine, and must not run twice. If it should run here again, delete "
+                + $"the file '{NodeMove.MarkPath(dataFolder)}'.");
+            return ExitCode.NeedsAttention;
+        }
+
+        if (!DataFolderOpener.TryLock(dataFolder, out DataFolderLock? folderLock))
+        {
+            return ExitCode.Failure;
+        }
+
+        using (folderLock)
+        {
+            return await RunAsync(options, dataFolder, settings, startedAt, cancellationToken);
+        }
+    }
+
+    private static async Task<int> RunAsync(
+        StartOptions options,
+        DataFolder dataFolder,
+        NodeSettings settings,
+        long startedAt,
+        CancellationToken cancellationToken)
+    {
         // Before the database, so that a second, newer Node cannot change the database of a running one.
         if (!IsPortFree(dataFolder, settings))
         {
@@ -63,6 +93,8 @@ internal static class NodeHost
             return exitCode;
         }
 
+        Version? next;
+
         // The database closes last, after everything that uses it has stopped.
         await using (database)
         {
@@ -73,12 +105,39 @@ internal static class NodeHost
             }
 
             using NodeKeys openKeys = keys;
-            await using WebApplication host = BuildHost(dataFolder, settings, database, openKeys);
-            return await ServeAsync(host, settings.Port, database.SchemaVersion, startedAt, cancellationToken);
+            await using WebApplication host = BuildHost(options, dataFolder, settings, database, openKeys);
+            if (options.IsStarted)
+            {
+                StarterLink.Listen(
+                    host.Services.GetRequiredService<NodeDoor>().Open,
+                    host.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication);
+            }
+
+            exitCode = await ServeAsync(host, settings.Port, database.SchemaVersion, startedAt, cancellationToken);
+            next = host.Services.GetRequiredService<NodeUpdates>().Prepared;
         }
+
+        return next is null ? exitCode : PrepareUpdate(dataFolder, next);
+    }
+
+    /// <summary>Hands over to the next version. Only now is the database closed, so its copy is complete.</summary>
+    private static int PrepareUpdate(DataFolder dataFolder, Version next)
+    {
+        try
+        {
+            new UpdateFiles(dataFolder).Prepare(next);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            // Then the starter simply starts this version again.
+            Console.Error.WriteLine($"Version {next} could not be prepared: {error.Message}");
+        }
+
+        return ExitCode.Update;
     }
 
     private static WebApplication BuildHost(
+        StartOptions options,
         DataFolder dataFolder,
         NodeSettings settings,
         Database database,
@@ -87,16 +146,13 @@ internal static class NodeHost
         // An empty builder reads no environment variables and no other files: settings.json is the only source.
         WebApplicationBuilder builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
-        // Both do nothing unless the Node was started as a service. Then they tell the system when the Node
-        // is ready, and stop it cleanly when the system asks.
-        builder.Services.AddSystemd();
-        builder.Services.AddWindowsService(service => service.ServiceName = ServiceName);
-
-        // After the lines above, because the Windows one adds a log of its own, which this replaces.
         builder.Logging.AddTechnicalLog(dataFolder.LogFolder, settings.KeepLogDays);
         builder.Services.AddSingleton(dataFolder);
         builder.Services.AddSingleton(database);
         builder.Services.AddSingleton(keys);
+        builder.Services.AddSingleton(new NodeDoor(isOpen: !options.IsClosed));
+        builder.Services.AddBackups();
+        builder.Services.AddUpdates(settings, options.IsStarted);
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<PasswordHasher>();
         builder.Services.AddSingleton<IAccounts, AccountService>();
@@ -122,6 +178,8 @@ internal static class NodeHost
         builder.Services.AddSingleton<ServerAdministration>();
         builder.Services.AddSingleton<ReportAdministration>();
         builder.Services.AddSingleton<AccountDataAdministration>();
+        builder.Services.AddSingleton<BackupAdministration>();
+        builder.Services.AddSingleton<UpdateAdministration>();
         builder.Services.AddSingleton<AccountExport>();
         builder.Services.AddSingleton<PublicReports>();
         builder.Services.AddSingleton<ConnectionRule>();
@@ -177,6 +235,7 @@ internal static class NodeHost
 
         long startDurationMs = (long)Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds;
         NodeLog.NodeStarted(logger, port, startDurationMs);
+        StarterLink.ReportReady(host.Services.GetRequiredService<DataFolder>());
 
         await host.WaitForShutdownAsync(cancellationToken);
         NodeLog.NodeStopped(logger);

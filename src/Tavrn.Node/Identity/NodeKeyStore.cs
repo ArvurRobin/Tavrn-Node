@@ -14,12 +14,14 @@ namespace Tavrn.Node.Identity;
 /// </remarks>
 internal sealed class NodeKeyStore
 {
-    private const string SigningKeyName = "node.key";
-    private const string BackupKeyName = "backup.key";
-    private const string SecretsKeyName = "secrets.key";
-    private const int SymmetricKeyBytes = 32;
+    public const string SigningKeyName = "node.key";
+    public const string BackupKeyName = "backup.key";
+    public const string SecretsKeyName = "secrets.key";
 
-    private static readonly string[] s_allNames = [SigningKeyName, BackupKeyName, SecretsKeyName];
+    /// <summary>The files of all keys.</summary>
+    public static readonly IReadOnlyList<string> AllNames = [SigningKeyName, BackupKeyName, SecretsKeyName];
+
+    private const int SymmetricKeyBytes = 32;
 
     private readonly DataFolder _dataFolder;
     private readonly Database _database;
@@ -44,11 +46,11 @@ internal sealed class NodeKeyStore
             return Load(new NodeId(knownNodeId));
         }
 
-        if (s_allNames.Any(name => File.Exists(PathOf(name))))
+        if (AllNames.Any(name => File.Exists(PathOf(name))))
         {
             return NodeKeysResult.Failed(
                 "It contains the keys of a Node, but the database does not know them. If the database was lost, "
-                + $"restore a backup. To start as a new Node, first move {string.Join(", ", s_allNames)} away.");
+                + $"restore a backup. To start as a new Node, first move {string.Join(", ", AllNames)} away.");
         }
 
         return await CreateAsync(cancellationToken);
@@ -56,7 +58,7 @@ internal sealed class NodeKeyStore
 
     private NodeKeysResult Load(NodeId knownNodeId)
     {
-        string? missing = s_allNames.FirstOrDefault(name => !File.Exists(PathOf(name)));
+        string? missing = AllNames.FirstOrDefault(name => !File.Exists(PathOf(name)));
         if (missing is not null)
         {
             return NodeKeysResult.Failed($"{missing} is missing. Put the file back from a copy.");
@@ -131,7 +133,7 @@ internal sealed class NodeKeyStore
         catch
         {
             // For example a full disk. Without this, the next start would find keys that the database does not know.
-            foreach (string name in s_allNames)
+            foreach (string name in AllNames)
             {
                 File.Delete(PathOf(name));
             }

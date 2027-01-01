@@ -19,8 +19,14 @@ internal static class TestSettings
     /// </summary>
     public static int WriteWithFreePort(TemporaryFolder dataFolder)
     {
+        return WriteWithFreePort(dataFolder.File("settings.json"));
+    }
+
+    /// <inheritdoc cref="WriteWithFreePort(TemporaryFolder)" />
+    public static int WriteWithFreePort(string settingsFile)
+    {
         int port = ChooseFreePort();
-        File.WriteAllText(dataFolder.File("settings.json"), $$"""{ "port": {{port}} }""");
+        File.WriteAllText(settingsFile, $$"""{ "port": {{port}} }""");
         return port;
     }
 

@@ -31,6 +31,8 @@ internal static class AdministrationEndpoints
             services.GetRequiredService<AccountDataAdministration>(),
             services.GetRequiredService<AccountExport>());
         api.MapReports(gate, services.GetRequiredService<ReportAdministration>());
+        api.MapBackups(gate, services.GetRequiredService<BackupAdministration>());
+        api.MapUpdates(gate, services.GetRequiredService<UpdateAdministration>());
     }
 
     private static void MapNode(this RouteGroupBuilder api, ApiGate gate, NodeAdministration node)

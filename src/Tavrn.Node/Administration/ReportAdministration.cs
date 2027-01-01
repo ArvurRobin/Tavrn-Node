@@ -164,7 +164,7 @@ internal sealed class ReportAdministration
         var notice = new NewNotice(NoticeKind.MessageDeleted, server, entry.Subject, entry.Reason);
         Notices.Add(connection, message.Author, notice, GetNow());
         ActionLogStore.Add(connection, server, entry with { Account = message.Author }, GetNow());
-        MessageStore.Clear(connection, server, id);
+        MessageStore.Delete(connection, server, id);
         EventLog.AddForServer(connection, EventKind.MessageChanged, server, id);
     }
 

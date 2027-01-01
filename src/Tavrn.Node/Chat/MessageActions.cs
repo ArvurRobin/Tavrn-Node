@@ -90,7 +90,7 @@ internal static class MessageActions
             context.Log(LoggedAction.MessageDeleted, message.Author, channel, reason!);
         }
 
-        MessageStore.Clear(context.Connection, context.Server, message.Id);
+        MessageStore.Delete(context.Connection, context.Server, message.Id);
         context.Announce(EventKind.MessageChanged, message.Id);
         return new Reply();
     }

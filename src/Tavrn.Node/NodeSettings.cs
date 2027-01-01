@@ -25,6 +25,13 @@ internal sealed class NodeSettings
     /// </summary>
     public IReadOnlyList<string> VpnNetworks { get; set; } = [];
 
+    /// <summary>
+    /// Where the Node looks for new versions. It only installs what is signed with a key of Tavrn, wherever it comes
+    /// from. Empty if it should never ask.
+    /// </summary>
+    public string UpdateAddress { get; set; } =
+        "https://github.com/ArvurRobin/Tavrn-Node/releases/latest/download/";
+
     /// <summary>Returns what is wrong with the values, or nothing if they can be used.</summary>
     public string? FindProblem()
     {
@@ -38,9 +45,22 @@ internal sealed class NodeSettings
             return $"port must be between {LowestPort} and {HighestPort}.";
         }
 
+        if (UpdateAddress != "" && !IsUpdateAddress(UpdateAddress))
+        {
+            return "updateAddress must begin with https:// and end with /, or be empty.";
+        }
+
         string? wrongNetwork = VpnNetworks.FirstOrDefault(network => !IPNetwork.TryParse(network, out _));
         return wrongNetwork is null
             ? null
             : $"vpnNetworks contains '{wrongNetwork}', which is not a network like 100.64.0.0/10.";
+    }
+
+    /// <summary>Without encryption, others could see and delay updates. On the same machine nobody is in between.</summary>
+    private static bool IsUpdateAddress(string address)
+    {
+        return Uri.TryCreate(address, UriKind.Absolute, out Uri? uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+            && address.EndsWith('/');
     }
 }

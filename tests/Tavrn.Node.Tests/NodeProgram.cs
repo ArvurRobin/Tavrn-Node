@@ -34,10 +34,12 @@ internal sealed class NodeProgram : IDisposable
     public static NodeProgram StartWithArguments(
         string dataFolder,
         string[] arguments,
-        IReadOnlyDictionary<string, string>? environment = null)
+        IReadOnlyDictionary<string, string>? environment = null,
+        params string[] input)
     {
         var start = new ProcessStartInfo(FindProgram(), arguments)
         {
+            RedirectStandardInput = true,
             RedirectStandardError = true,
             RedirectStandardOutput = true,
         };
@@ -48,6 +50,11 @@ internal sealed class NodeProgram : IDisposable
         }
 
         Process process = Process.Start(start)!;
+        foreach (string line in input)
+        {
+            process.StandardInput.WriteLine(line);
+        }
+
         return new NodeProgram(process, dataFolder);
     }
 
@@ -98,7 +105,7 @@ internal sealed class NodeProgram : IDisposable
     /// <summary>Ends the Node at once, like a power cut.</summary>
     public void Kill()
     {
-        _process.Kill();
+        _process.Kill(entireProcessTree: true);
     }
 
     public async Task<int> WaitForExitAsync(CancellationToken cancellationToken)
@@ -113,7 +120,7 @@ internal sealed class NodeProgram : IDisposable
     {
         if (!_process.HasExited)
         {
-            _process.Kill();
+            _process.Kill(entireProcessTree: true);
             _process.WaitForExit();
         }
 

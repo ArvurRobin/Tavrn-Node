@@ -38,6 +38,9 @@ const actionNames =
   RecoveryCommandUsed: "Recovery command used on the machine of the Node for",
   AccountDataExported: "Downloaded the data of",
   AccountMessagesDeleted: "Deleted the messages of",
+  RecoveryFileCreated: "Created a new recovery file",
+  BackupStarted: "Started a backup",
+  UpdateStarted: "Started the update to version",
   MessageDeleted: "Deleted a message of",
   ReportDecided: "Decided a report",
 };

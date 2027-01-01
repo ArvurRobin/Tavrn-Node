@@ -58,6 +58,7 @@ internal static class WebServer
     public static void UseWebServer(this WebApplication application, ILogger logger)
     {
         application.UseHealthChecks(HealthPath);
+        application.UseDoor();
         application.UseSetupPage();
         application.MapGateway();
         application.MapSetup();
@@ -107,6 +108,22 @@ internal static class WebServer
         // Small images inside a page ("data:") are allowed for the QR code of the setup.
         headers.ContentSecurityPolicy =
             "default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+    }
+
+    /// <summary>Turns everybody away while a new version is being tried.</summary>
+    private static void UseDoor(this WebApplication application)
+    {
+        NodeDoor door = application.Services.GetRequiredService<NodeDoor>();
+        application.Use((context, next) =>
+        {
+            if (door.IsOpen)
+            {
+                return next(context);
+            }
+
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return Task.CompletedTask;
+        });
     }
 
     private static void Configure(KestrelServerOptions kestrel, int port)

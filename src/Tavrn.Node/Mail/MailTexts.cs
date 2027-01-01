@@ -1,6 +1,7 @@
 using System.Globalization;
 using Tavrn.Hosting.Security;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Backups;
 
 namespace Tavrn.Node.Mail;
 
@@ -88,6 +89,80 @@ internal static class MailTexts
 
             If it was you, log in to the other account and delete the address there first, or use another address.
             If it was not you, you need not do anything. Nothing has changed.
+            """);
+    }
+
+    /// <summary>Tells a Node Admin that the nightly backup does not work.</summary>
+    /// <param name="nodeAdmin">Must have an email address.</param>
+    /// <param name="nodeName">The display name of the Node.</param>
+    /// <param name="nodeAddress">See <see cref="MailSettings.NodeAddress"/>.</param>
+    /// <param name="problem">What is wrong.</param>
+    public static MailMessage BackupFailed(
+        AccountOwner nodeAdmin,
+        string nodeName,
+        string nodeAddress,
+        BackupProblem problem)
+    {
+        string reason = problem switch
+        {
+            BackupProblem.DiskFull => "There is not enough free space.",
+            BackupProblem.DatabaseDamaged =>
+                "The database itself is damaged. Keep the older backups, and restore the newest one that works.",
+            BackupProblem.BackupDamaged => "The file could not be read back correctly. The disk may be broken.",
+            _ => "The folder for backups cannot be used. Is its disk connected, and may the Node write there?",
+        };
+        return new MailMessage(nodeAdmin.Email!, $"{nodeName} could not make a backup", $"""
+            Hello {nodeAdmin.Username},
+
+            {nodeName} could not make its nightly backup. {reason}
+
+            The Node tries it again every hour. You see here whether it works:
+
+            {nodeAddress}/admin/
+
+            You only get this email once, until a backup has worked again.
+            """);
+    }
+
+    /// <summary>Tells a Node Admin that there is a new version.</summary>
+    /// <param name="nodeAdmin">Must have an email address.</param>
+    /// <param name="nodeName">The display name of the Node.</param>
+    /// <param name="nodeAddress">See <see cref="MailSettings.NodeAddress"/>.</param>
+    /// <param name="version">The new version.</param>
+    public static MailMessage UpdateAvailable(
+        AccountOwner nodeAdmin,
+        string nodeName,
+        string nodeAddress,
+        string version)
+    {
+        return new MailMessage(nodeAdmin.Email!, $"Version {version} is ready for {nodeName}", $"""
+            Hello {nodeAdmin.Username},
+
+            there is a new version of the Tavrn Node. You can install version {version} here:
+
+            {nodeAddress}/admin/
+
+            The Node makes a backup before, and returns to the old version if the new one does not work. Nobody can use
+            it for about a minute meanwhile.
+            """);
+    }
+
+    /// <inheritdoc cref="UpdateAvailable" />
+    public static MailMessage UpdateUndone(
+        AccountOwner nodeAdmin,
+        string nodeName,
+        string nodeAddress,
+        string version)
+    {
+        return new MailMessage(nodeAdmin.Email!, $"The update of {nodeName} was undone", $"""
+            Hello {nodeAdmin.Username},
+
+            {nodeName} has tried version {version}, but it did not work on this machine. The old version runs again, and
+            nothing was lost. The technical log in the data folder of the Node may say why.
+
+            The Node does not try this version again by itself. You can do that here:
+
+            {nodeAddress}/admin/
             """);
     }
 

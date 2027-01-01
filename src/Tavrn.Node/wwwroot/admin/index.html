@@ -8,6 +8,8 @@
 <script src="/steps.js" defer></script>
 <script src="servers.js" defer></script>
 <script src="reports.js" defer></script>
+<script src="backups.js" defer></script>
+<script src="updates.js" defer></script>
 <script src="admin.js" defer></script>
 </head>
 <body>
@@ -168,6 +170,74 @@
   <p id="no-log">There are no entries yet.</p>
   <ul class="entries" id="log"></ul>
   <div id="older-log" hidden></div>
+</section>
+
+<section>
+  <h2>Backups</h2>
+  <p>Every night, the Node saves itself with all its Servers into one encrypted file, and tests whether that file works.
+    Uploaded files are not part of it yet, because there are none. What people delete stays in the older backups until
+    those are deleted.</p>
+  <p class="error" id="backup-problem" hidden></p>
+  <p>The backups are in <code id="backup-folder-in-use"></code>.</p>
+  <p id="no-backups">There is no backup yet.</p>
+  <ul class="entries" id="backups"></ul>
+  <div id="start-backup"></div>
+  <p class="hint" id="backup-running" hidden>A backup is being made.</p>
+  <form id="backup-settings">
+    <label class="check"><input type="checkbox" id="backups-on">
+      <span>Make a backup every night.</span></label>
+    <label for="backup-hour">Hour at which it begins, in the time of the machine</label>
+    <input id="backup-hour" type="number" required min="0" max="23">
+    <label for="backup-days">Days for which every backup is kept</label>
+    <input id="backup-days" type="number" required min="1" max="30">
+    <label for="backup-weeks">Weeks for which one backup each is kept</label>
+    <input id="backup-weeks" type="number" required min="0" max="12">
+    <label for="backup-folder">Folder on the machine (optional)</label>
+    <input id="backup-folder" maxlength="1000" autocomplete="off" autocapitalize="none" spellcheck="false"
+      aria-describedby="backup-folder-hint">
+    <p class="hint" id="backup-folder-hint">Choose a folder on another disk, or copy the files to another machine
+      regularly. Backups on the same disk are lost together with it. Empty means the folder "backups" next to the
+      data.</p>
+    <button>Save</button>
+  </form>
+  <h3>Recovery file</h3>
+  <p>On another machine, only the recovery file and its password open the backups. Without them, all backups are useless
+    there. If you have lost yours, create a new one. Earlier recovery files still work.</p>
+  <form id="recovery-file">
+    <label for="recovery-password">Password for the new recovery file</label>
+    <input id="recovery-password" type="password" required minlength="12" maxlength="256" autocomplete="new-password">
+    <label for="recovery-password-again">The same password again</label>
+    <input id="recovery-password-again" type="password" required maxlength="256" autocomplete="new-password">
+    <button>Create recovery file</button>
+  </form>
+</section>
+
+<section>
+  <h2>Updates</h2>
+  <p>This Node runs version <strong id="version"></strong>.</p>
+  <p id="updates-impossible" hidden>This Node cannot install updates by itself. Either there is no signed version of the
+    Tavrn Node yet, or updates are switched off on the machine.</p>
+  <div id="updates-possible" hidden>
+    <p class="error" id="update-problem" hidden></p>
+    <p id="update-status"></p>
+    <div id="update-buttons"></div>
+    <form id="update-settings">
+      <fieldset>
+        <legend>What happens when there is a new version?</legend>
+        <label class="check"><input type="radio" name="update-mode" value="notify">
+          <span>The Node tells you here and by email, and you start the installation.</span></label>
+        <label class="check"><input type="radio" name="update-mode" value="auto">
+          <span>The Node installs it by itself at the hour below.</span></label>
+        <label class="check"><input type="radio" name="update-mode" value="off">
+          <span>Nothing. The Node does not look for new versions.</span></label>
+      </fieldset>
+      <label for="update-hour">Hour for installing, in the time of the machine</label>
+      <input id="update-hour" type="number" required min="0" max="23" aria-describedby="update-hint">
+      <p class="hint" id="update-hint">The Node makes a backup before. If the new version does not work, it returns to the
+        old one. Nobody can use the Node for about a minute meanwhile.</p>
+      <button>Save</button>
+    </form>
+  </div>
 </section>
 
 <section>
