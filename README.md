@@ -51,6 +51,9 @@ give these files to anyone.
 Without `--data-folder`, the Node uses `/var/lib/tavrn-node` on Linux and `C:\ProgramData\Tavrn\tavrn-node` on
 Windows.
 
+If you lose every way to log in as Node Admin, `dotnet run --project src/Tavrn.Node -- reset-node-admin --data-folder data`
+shows a link for a new login.
+
 Run the tests:
 
 ```shell

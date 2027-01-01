@@ -20,6 +20,9 @@ internal sealed class RunningNode : IDisposable
     /// </summary>
     public HttpClient Browser { get; } = new(new SocketsHttpHandler { UseProxy = false, UseCookies = false });
 
+    /// <summary>Where the Node keeps everything.</summary>
+    public string FolderPath => _temporary.Path;
+
     /// <summary>Where apps connect.</summary>
     public NodeAddress Address { get; private set; } = new("127.0.0.1", 0);
 
