@@ -98,7 +98,7 @@ public sealed class PostFromMessageTests : IAsyncLifetime
         };
         await Servers.SetRuleAsync(_test.Id, rule);
 
-        // The mark is the same for everyone. Anna's app does not know the forum that it names, and cannot load the post.
+        // The mark is the same for everyone. Anna's app does not know the forum in it, and cannot load the post.
         Message marked = await _test.Chat.ReadAsync(Anna, message);
         Assert.DoesNotContain("What", marked.ToString(), StringComparison.Ordinal);
         Assert.Equal(ErrorCode.NotFound, (await _test.LoadAsync(Anna, id)).Error);
