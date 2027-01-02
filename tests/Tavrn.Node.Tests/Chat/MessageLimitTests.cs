@@ -57,8 +57,8 @@ public sealed class MessageLimitTests : IAsyncLifetime
     [Fact]
     public async Task Server_HasALimitOfItsOwn()
     {
-        await ChangeAsync(ServerSetting.MessagesAtOnce, 2);
-        await ChangeAsync(ServerSetting.MessagesPerSecond, 1);
+        await _test.ChangeSettingAsync(ServerSetting.MessagesAtOnce, 2);
+        await _test.ChangeSettingAsync(ServerSetting.MessagesPerSecond, 1);
 
         await _test.Servers.SucceedAsync(_test.Anna, _test.Write("x"));
         await _test.Servers.SucceedAsync(_test.Ben, _test.Write("x"));
@@ -90,9 +90,18 @@ public sealed class MessageLimitTests : IAsyncLifetime
         Assert.Equal(6L, await _test.CountAsync("messages"));
     }
 
-    private async Task ChangeAsync(ServerSetting setting, uint value)
+    [Fact]
+    public async Task Posts_CountLikeMessages()
     {
-        var change = new ChangeSettingRequest { Setting = setting, Value = value };
-        await _test.Servers.SucceedAsync(_test.Owner, new Request { ChangeSetting = change });
+        (ulong forum, _) = await _test.Servers.CreateForumAsync("questions", []);
+        var post = new CreatePostRequest { ChannelId = forum, Title = "x", Text = "x" };
+        for (int i = 0; i < 5; i++)
+        {
+            await _test.Servers.SucceedAsync(_test.Anna, new Request { CreatePost = post });
+        }
+
+        Assert.Equal(
+            ErrorCode.TryAgain,
+            await _test.Servers.FailAsync(_test.Anna, new Request { CreatePost = post }));
     }
 }

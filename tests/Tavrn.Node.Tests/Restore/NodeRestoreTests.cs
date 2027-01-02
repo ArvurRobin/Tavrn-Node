@@ -61,8 +61,8 @@ public sealed class NodeRestoreTests : IAsyncLifetime
         ulong deleted = await _test.Chat.SendAsync(_test.Chat.Anna, "goes");
         ulong channel = await _test.Chat.Servers.CreateChannelAsync("old");
         ulong inChannel = await _test.Chat.SendAsync(_test.Chat.Owner, "goes too", channel);
-        ulong thread = await _test.Chat.StartThreadAsync(_test.Chat.Anna, kept, "talk");
-        ulong inThread = await _test.Chat.SendAsync(_test.Chat.Anna, "and this", thread: thread);
+        ulong thread = await _test.Chat.CreatePostFromAsync(_test.Chat.Anna, kept, "talk");
+        ulong inThread = await _test.Chat.SendAsync(_test.Chat.Anna, "and this", _test.Chat.Forum, thread);
         AccountId carl = await _test.Chat.Servers.AddMemberAsync("Carl");
         ulong fromCarl = await _test.Chat.SendAsync(carl, "also this");
         string backup = await _test.CreateAsync();

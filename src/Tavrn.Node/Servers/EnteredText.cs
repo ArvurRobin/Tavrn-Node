@@ -9,7 +9,6 @@ internal static class EnteredText
     public const int LongestReason = 500;
     public const int LongestApplication = 500;
     public const int LongestRules = 10_000;
-    public const int LongestMessage = 4000;
 
     /// <summary>
     /// Returns a text of one line without spaces around it, or nothing if it is empty or not allowed.
@@ -31,10 +30,10 @@ internal static class EnteredText
     /// Returns the text of a message, or nothing if it is empty or not allowed. Lines can be indented, because people
     /// also send code.
     /// </summary>
-    public static string? TidyMessage(string entered)
+    public static string? TidyMessage(string entered, long longest)
     {
         string text = entered.ReplaceLineEndings("\n").TrimEnd().TrimStart('\n');
-        bool isAllowed = text.Length is > 0 and <= LongestMessage
+        bool isAllowed = text.Length > 0 && text.Length <= longest
             && !text.Any(letter => char.IsControl(letter) && letter is not ('\n' or '\t'));
         return isAllowed ? text : null;
     }

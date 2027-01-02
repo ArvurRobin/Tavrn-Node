@@ -54,6 +54,23 @@ internal sealed class TestForum : IAsyncDisposable
         return Servers.AskAsync(account, new Request { DeleteThread = delete });
     }
 
+    public Task<Reply> PinAsync(AccountId account, ulong post, bool isPinned = true)
+    {
+        var pin = new PinPostRequest { ThreadId = post, IsPinned = isPinned };
+        return Servers.AskAsync(account, new Request { PinPost = pin });
+    }
+
+    public Task<Reply> CloseAsync(AccountId account, ulong post, bool isClosed = true)
+    {
+        var close = new ClosePostRequest { ThreadId = post, IsClosed = isClosed };
+        return Servers.AskAsync(account, new Request { ClosePost = close });
+    }
+
+    public Task<Reply> LoadAsync(AccountId reader, ulong post)
+    {
+        return Servers.AskAsync(reader, new Request { LoadPost = new LoadPostRequest { ThreadId = post } });
+    }
+
     public Task<Reply> SetTagsAsync(AccountId account, ulong post, params ulong[] tags)
     {
         var set = new SetPostTagsRequest { ThreadId = post, TagIds = { tags } };

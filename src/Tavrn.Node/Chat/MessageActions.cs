@@ -12,7 +12,7 @@ namespace Tavrn.Node.Chat;
 internal static class MessageActions
 {
     private const int MessagesPerPage = 50;
-    private const int MostPins = 50;
+    private const int PinsPerPage = 50;
 
     /// <summary>Saves a message and tells everyone who can read the channel.</summary>
     public static Reply Send(ServerContext context, SendMessageRequest request)
@@ -27,23 +27,28 @@ internal static class MessageActions
                 place.Channel,
                 Permission.ThreadsAndPolls,
                 PermissionLevels.ThreadsAndPollsTakePart);
+            PostActions.RequireOpen(context, place.Thread);
         }
 
         return new Reply { CreatedId = (ulong)Add(context, place, request) };
     }
 
     /// <summary>Saves a message in a place that the member can read, and where this kind of message belongs.</summary>
+    /// <param name="context">Who sends it.</param>
+    /// <param name="place">Where it goes.</param>
+    /// <param name="request">The message. The place that it names is not looked at.</param>
+    /// <param name="canBeEmpty">Whether it makes sense without any content.</param>
     /// <returns>The number of the message.</returns>
     /// <exception cref="RefusedException">The member may not send it, or something about it is wrong.</exception>
-    public static long Add(ServerContext context, Place place, SendMessageRequest request)
+    public static long Add(ServerContext context, Place place, SendMessageRequest request, bool canBeEmpty = false)
     {
         context.RequireInChannel(place.Channel, Permission.Messages, PermissionLevels.MessagesSend);
         List<UploadRow> uploads = UploadActions.CheckForMessage(context, place.Channel, request.UploadIds);
         RepositoryItem? item = CheckItem(context, place.Channel, (long)request.ItemId);
 
         // The text of a poll is its question.
-        bool needsText = (uploads.Count == 0 && item is null) || request.Poll is not null;
-        string text = CheckText(request.Text, needsText);
+        bool needsText = (uploads.Count == 0 && item is null && !canBeEmpty) || request.Poll is not null;
+        string text = CheckText(context, request.Text, needsText);
         Poll? poll = request.Poll is null ? null : PollActions.Check(context, place, request.Poll);
         IReadOnlyCollection<Mention> mentions = Mentions.Find(context, place.Channel, text);
         long? replyTo = CheckReply(context, place, request.ReplyToId);
@@ -87,7 +92,7 @@ internal static class MessageActions
         ServerContext.Require(
             PollStore.Find(context.Connection, context.Server, message.Id) is null,
             ErrorCode.NotAllowed);
-        string text = CheckText(request.Text, message.NeedsText);
+        string text = CheckText(context, request.Text, message.NeedsText);
         if (text == message.Text)
         {
             return new Reply();
@@ -158,10 +163,11 @@ internal static class MessageActions
             return new Reply();
         }
 
-        ServerContext.Require(
-            !request.IsPinned
-                || MessageStore.CountPins(context.Connection, context.Server, message.Place) < MostPins,
-            ErrorCode.TooMany);
+        if (request.IsPinned)
+        {
+            RequireRoomForPin(context, MessageStore.CountPins(context.Connection, context.Server, message.Place));
+        }
+
         MessageStore.SetPin(
             context.Connection,
             context.Server,
@@ -174,8 +180,23 @@ internal static class MessageActions
     public static Reply LoadPins(ServerContext context, LoadPinsRequest request)
     {
         Place place = FindPlace(context, request.ChannelId, request.ThreadId);
-        MessagePage page = MessageReader.ReadPinned(context.Connection, context.Server, context.Account, place);
+        MessagePage page = MessageReader.ReadPinned(
+            context.Connection,
+            context.Server,
+            context.Account,
+            place,
+            ReadLimit(request.BeforeMessageId),
+            PinsPerPage);
         return new Reply { MessagePage = page };
+    }
+
+    /// <summary>Ends the request with an error if nothing more can be pinned in the same place.</summary>
+    /// <param name="context">Who wants to pin something.</param>
+    /// <param name="pinned">How much is pinned there already.</param>
+    public static void RequireRoomForPin(ServerContext context, long pinned)
+    {
+        long most = SettingStore.Read(context.Connection, context.Server, ServerSetting.Pins).Value;
+        ServerContext.Require(pinned < most, ErrorCode.TooMany);
     }
 
     /// <summary>Returns a channel or thread, unless the member cannot read it.</summary>
@@ -227,14 +248,15 @@ internal static class MessageActions
         return item;
     }
 
-    private static string CheckText(string entered, bool isNeeded)
+    private static string CheckText(ServerContext context, string entered, bool isNeeded)
     {
         if (!isNeeded && string.IsNullOrWhiteSpace(entered))
         {
             return "";
         }
 
-        string? text = EnteredText.TidyMessage(entered);
+        long longest = SettingStore.Read(context.Connection, context.Server, ServerSetting.MessageCharacters).Value;
+        string? text = EnteredText.TidyMessage(entered, longest);
         ServerContext.Require(text is not null, ErrorCode.InvalidText);
         return text!;
     }

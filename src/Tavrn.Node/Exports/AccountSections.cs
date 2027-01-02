@@ -77,8 +77,9 @@ internal static class AccountSections
 
     private const string VotesSql = """
         SELECT poll_votes.server_number, poll_votes.message_id, poll_votes.message_id AS messageId,
-            display_name AS server, group_concat(poll_options.text, char(10)) AS options
-        FROM poll_votes JOIN servers USING (server_number)
+            display_name AS server, group_concat(poll_options.text, char(10)) AS options,
+            shows_voters AS isVisibleToOthers
+        FROM poll_votes JOIN servers USING (server_number) JOIN polls USING (message_id)
             JOIN poll_options USING (message_id, option_number)
         WHERE account_id = $account AND (poll_votes.server_number, poll_votes.message_id) > ($server, $item)
         GROUP BY poll_votes.server_number, poll_votes.message_id
@@ -86,7 +87,7 @@ internal static class AccountSections
         """;
 
     private const string ThreadsSql = """
-        SELECT 0, 0, display_name AS server, threads.name
+        SELECT 0, 0, display_name AS server, threads.name, source_message_id AS createdFromMessageId
         FROM threads JOIN servers USING (server_number) WHERE created_by = $account
         """;
 

@@ -12,7 +12,7 @@ internal sealed class ChatCommands
 {
     public const string Help = """
         go <channel>                 Chooses the channel that all commands below are about.
-        go-thread <thread>           Chooses a thread in it. "go" leads back.
+        go-thread <thread>           Chooses a post in it. "go" leads back.
         read [number]                Shows the newest messages, or those before this one, and marks them as read.
         say <text>                   Sends a message. Mention someone with <@account number> or <@everyone>.
         reply <number> <text>, edit <number> <text>
@@ -21,15 +21,20 @@ internal sealed class ChatCommands
         pin <number>, unpin <number>, pins
         find <words>                 Searches all channels of the Server.
         poll <question> / <option> / <option>
+        open-poll <question> / <option> / <option>
+                                     The same, but everyone can see who has voted for what.
         vote <number> <options>      The options are counted from 0. Without one, the vote is taken back.
+        voters <number> <option>     Shows who has chosen an option of an open poll.
         close-poll <number>
-        thread <number> <name>       Starts a thread from a message.
-        threads, rename-thread <thread> <name>, delete-thread <thread> <reason>
 
         post <title> / <text>        Writes a post into the chosen forum. Answer after "go-thread".
         posts [tags]                 Shows the posts of the forum, or only those with all of these tags.
         new-posts [tags]             The same, but sorted by when they were written.
         tag-post <thread> [tags]     Replaces the tags of a post.
+        post-from <number> <forum> <title>
+                                     Creates a post from a message in a text channel.
+        show-post <thread>, rename-thread <thread> <name>, delete-thread <thread> <reason>
+        pin-post <thread>, unpin-post <thread>, close-post <thread>, open-post <thread>
 
         typing, unread, online
         hide, unhide                 Hides your online status from others.
@@ -82,7 +87,8 @@ internal sealed class ChatCommands
         }
 
         Request? request = CreateMessageRequest(words)
-            ?? CreatePollOrThreadRequest(words)
+            ?? CreatePollRequest(words)
+            ?? CreateThreadRequest(words)
             ?? await CreatePostRequestAsync(words, stop)
             ?? CreateOther(words);
         if (request is null)
@@ -148,11 +154,12 @@ internal sealed class ChatCommands
         };
     }
 
-    private Request? CreatePollOrThreadRequest(string[] words)
+    private Request? CreatePollRequest(string[] words)
     {
         return words switch
         {
-            ["poll", .. string[] text] => StartPoll(Join(text).Split(" / ")),
+            ["poll" or "open-poll", .. string[] text] =>
+                StartPoll(Join(text).Split(" / "), showsVoters: words[0] == "open-poll"),
             ["vote", string number, .. string[] options] => new Request
             {
                 Vote = new VoteRequest
@@ -161,13 +168,38 @@ internal sealed class ChatCommands
                     Options = { options.Select(option => (uint)ParseNumber(option)) },
                 },
             },
+            ["voters", string number, string option] => new Request
+            {
+                ListVoters = new ListVotersRequest
+                {
+                    MessageId = ParseNumber(number),
+                    Option = (uint)ParseNumber(option),
+                },
+            },
             ["close-poll", string number] =>
                 new Request { ClosePoll = new ClosePollRequest { MessageId = ParseNumber(number) } },
-            ["thread", string number, .. string[] name] => new Request
+            _ => null,
+        };
+    }
+
+    private static Request? CreateThreadRequest(string[] words)
+    {
+        return words switch
+        {
+            ["show-post", string thread] =>
+                new Request { LoadPost = new LoadPostRequest { ThreadId = ParseNumber(thread) } },
+            ["pin-post" or "unpin-post", string thread] => new Request
             {
-                StartThread = new StartThreadRequest { MessageId = ParseNumber(number), Name = Join(name) },
+                PinPost = new PinPostRequest { ThreadId = ParseNumber(thread), IsPinned = words[0] == "pin-post" },
             },
-            ["threads"] => new Request { ListThreads = new ListThreadsRequest { ChannelId = _channel } },
+            ["close-post" or "open-post", string thread] => new Request
+            {
+                ClosePost = new ClosePostRequest
+                {
+                    ThreadId = ParseNumber(thread),
+                    IsClosed = words[0] == "close-post",
+                },
+            },
             ["rename-thread", string thread, .. string[] name] => new Request
             {
                 RenameThread = new RenameThreadRequest { ThreadId = ParseNumber(thread), Name = Join(name) },
@@ -187,6 +219,15 @@ internal sealed class ChatCommands
             case ["post", .. string[] text] when Join(text).Split(" / ", count: 2) is [string title, string body]:
                 var post = new CreatePostRequest { ChannelId = _channel, Title = title, Text = body };
                 return new Request { CreatePost = post };
+
+            case ["post-from", string number, string forum, .. string[] title]:
+                var from = new CreatePostRequest
+                {
+                    ChannelId = await _names.FindChannelAsync(forum, stop),
+                    Title = Join(title),
+                    SourceMessageId = ParseNumber(number),
+                };
+                return new Request { CreatePost = from };
 
             case ["posts" or "new-posts", .. string[] tags]:
                 var list = new ListPostsRequest
@@ -239,10 +280,10 @@ internal sealed class ChatCommands
         };
     }
 
-    private Request StartPoll(string[] parts)
+    private Request StartPoll(string[] parts, bool showsVoters)
     {
         Request request = Send(parts[0]);
-        request.SendMessage.Poll = new NewPoll { Options = { parts[1..] } };
+        request.SendMessage.Poll = new NewPoll { Options = { parts[1..] }, ShowsVoters = showsVoters };
         return request;
     }
 

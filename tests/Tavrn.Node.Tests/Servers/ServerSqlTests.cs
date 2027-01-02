@@ -136,10 +136,11 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
     public async Task Query_UsesAnIndex(string name, string sql)
     {
         // The clean-up visits every Server once a day, and only Node Admins see the short list of those who may create
-        // Servers. The counters and the list of messages to delete are tiny tables. An export is rare enough to read
-        // the log once.
+        // Servers. The counters are tiny tables. Of the lists of what is to be deleted, only the first rows are read.
+        // An export is rare enough to read the log once.
         if (name is "ServerStore.ListNumbersSql" or "ServerCreation.ListCreatorsSql"
-            or "MessageStore.ReadNewestSql" or "RemovalStore.FindNextSql" or "AccountSections.LogEntriesSql")
+            or "MessageStore.ReadNewestSql" or "RemovalStore.FindNextSql" or "RemovalStore.HasRemovedTitlesSql"
+            or "RemovalStore.ForgetTitlesSql" or "AccountSections.LogEntriesSql")
         {
             return;
         }

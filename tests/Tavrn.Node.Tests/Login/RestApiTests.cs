@@ -216,7 +216,7 @@ public sealed class RestApiTests : IAsyncLifetime
 
         JsonNode settings = await GetAsync("/api/admin/servers/settings", admin);
         Assert.Equal(("everyone", 2), ((string)settings["creationMode"]!, (int)settings["serversPerAccount"]!));
-        Assert.Equal(6, settings["settings"]!.AsArray().Count);
+        Assert.Equal(8, settings["settings"]!.AsArray().Count);
         JsonNode log = await GetAsync("/api/admin/log", admin);
         Assert.Equal(
             ["NodeSettingsChanged", "ServerLimitChanged", "ServerLimitChanged", "ServerSuspended"],

@@ -24,6 +24,9 @@ internal sealed class TestChat : IAsyncDisposable
     /// <summary>The channel "general".</summary>
     public ulong Channel { get; private set; }
 
+    /// <summary>The forum "talks", which appears together with its first post.</summary>
+    public ulong Forum { get; private set; }
+
     public async Task OpenAsync()
     {
         await Servers.OpenAsync();
@@ -80,10 +83,17 @@ internal sealed class TestChat : IAsyncDisposable
         return Servers.AskAsync(account, new Request { React = react });
     }
 
-    public async Task<ulong> StartThreadAsync(AccountId account, ulong message, string name)
+    /// <summary>Creates a post without a text of its own from a message, in the forum "talks".</summary>
+    /// <returns>The ID of its thread.</returns>
+    public async Task<ulong> CreatePostFromAsync(AccountId account, ulong message, string title)
     {
-        var start = new StartThreadRequest { MessageId = message, Name = name };
-        ulong thread = (await Servers.SucceedAsync(account, new Request { StartThread = start })).CreatedId;
+        if (Forum == 0)
+        {
+            (Forum, _) = await Servers.CreateForumAsync("talks", []);
+        }
+
+        var post = new CreatePostRequest { ChannelId = Forum, Title = title, SourceMessageId = message };
+        ulong thread = (await Servers.SucceedAsync(account, new Request { CreatePost = post })).CreatedId;
         Servers.Accounts.Clock.Now += TimeSpan.FromSeconds(2);
         return thread;
     }
@@ -114,9 +124,32 @@ internal sealed class TestChat : IAsyncDisposable
     /// <summary>Returns the texts that a search finds.</summary>
     public async Task<string[]> SearchAsync(AccountId reader, string words, ulong channel = 0, ulong author = 0)
     {
-        var search = new SearchMessagesRequest { Words = words, ChannelId = channel, AuthorId = author };
-        Reply reply = await Servers.SucceedAsync(reader, new Request { SearchMessages = search });
-        return [.. reply.MessagePage.Messages.Select(message => message.Text)];
+        MessagePage page = await SearchPageAsync(reader, words, channel, author);
+        return [.. page.Messages.Select(message => message.Text)];
+    }
+
+    public async Task<MessagePage> SearchPageAsync(
+        AccountId reader,
+        string words,
+        ulong channel = 0,
+        ulong author = 0,
+        ulong before = 0)
+    {
+        var search = new SearchMessagesRequest
+        {
+            Words = words,
+            ChannelId = channel,
+            AuthorId = author,
+            BeforeMessageId = before,
+        };
+        return (await Servers.SucceedAsync(reader, new Request { SearchMessages = search })).MessagePage;
+    }
+
+    /// <summary>Changes a setting of the Server as its Owner.</summary>
+    public async Task ChangeSettingAsync(ServerSetting setting, uint value)
+    {
+        var change = new ChangeSettingRequest { Setting = setting, Value = value };
+        await Servers.SucceedAsync(Owner, new Request { ChangeSetting = change });
     }
 
     /// <summary>Creates a channel that only Admins can read.</summary>

@@ -172,6 +172,8 @@ internal static class ServerRoutes
             [Content.Vote] = ServerRoute.Change((context, request) => PollActions.Vote(context, request.Vote)),
             [Content.ClosePoll] =
                 ServerRoute.Change((context, request) => PollActions.Close(context, request.ClosePoll)),
+            [Content.ListVoters] =
+                ServerRoute.Read((context, request) => PollActions.ListVoters(context, request.ListVoters)),
         };
     }
 
@@ -179,19 +181,20 @@ internal static class ServerRoutes
     {
         return new Dictionary<Content, ServerRoute>
         {
-            [Content.StartThread] =
-                ServerRoute.Change((context, request) => ThreadActions.Start(context, request.StartThread)),
             [Content.RenameThread] =
                 ServerRoute.Change((context, request) => ThreadActions.Rename(context, request.RenameThread)),
             [Content.DeleteThread] =
                 ServerRoute.Change((context, request) => ThreadActions.Delete(context, request.DeleteThread)),
-            [Content.ListThreads] =
-                ServerRoute.Read((context, request) => ThreadActions.List(context, request.ListThreads)),
             [Content.CreatePost] =
                 ServerRoute.Change((context, request) => PostActions.Create(context, request.CreatePost)),
             [Content.SetPostTags] =
                 ServerRoute.Change((context, request) => PostActions.SetTags(context, request.SetPostTags)),
+            [Content.PinPost] =
+                ServerRoute.Change((context, request) => PostActions.Pin(context, request.PinPost)),
+            [Content.ClosePost] =
+                ServerRoute.Change((context, request) => PostActions.Close(context, request.ClosePost)),
             [Content.ListPosts] = ServerRoute.Read((context, request) => PostActions.List(context, request.ListPosts)),
+            [Content.LoadPost] = ServerRoute.Read((context, request) => PostActions.Load(context, request.LoadPost)),
         };
     }
 

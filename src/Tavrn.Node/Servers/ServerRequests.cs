@@ -109,7 +109,7 @@ internal sealed class ServerRequests
     /// </summary>
     private void CountMessage(AccountId account, Content content)
     {
-        if (content is not (Content.SendMessage or Content.EditMessage or Content.StartThread))
+        if (content is not (Content.SendMessage or Content.EditMessage or Content.CreatePost))
         {
             return;
         }

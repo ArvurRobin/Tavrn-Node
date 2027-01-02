@@ -43,7 +43,8 @@ public sealed class ForumTests : IAsyncLifetime
         Assert.Equal(((ulong)Anna.Value, answer), (thread.CreatedBy, thread.LastMessageId));
         Assert.Equal([_test.Linux], thread.TagIds);
         Assert.Equal((thread.MessageId, "About Sound"), (post.FirstMessage.MessageId, post.FirstMessage.Text));
-        Assert.Equal((id, 0ul), (post.FirstMessage.ThreadId, post.FirstMessage.StartedThreadId));
+        Assert.Equal(id, post.FirstMessage.ThreadId);
+        Assert.Empty(post.FirstMessage.CreatedPosts);
         Assert.Equal(
             ["About Sound", "Is it muted?"],
             (await _test.Chat.LoadAsync(Ben, _test.Id, id)).Messages.Select(message => message.Text));
@@ -75,12 +76,9 @@ public sealed class ForumTests : IAsyncLifetime
         Request write = _test.Write("Sound");
         write.CreatePost.ChannelId = _test.Chat.Channel;
         var list = new ListPostsRequest { ChannelId = _test.Chat.Channel };
-        ulong message = await _test.Chat.SendAsync(Anna, "Hello");
-        ulong thread = await _test.Chat.StartThreadAsync(Anna, message, "Talk");
 
         Assert.Equal(ErrorCode.InvalidRequest, await Servers.FailAsync(Anna, write));
         Assert.Equal(ErrorCode.InvalidRequest, await Servers.FailAsync(Anna, new Request { ListPosts = list }));
-        Assert.Equal(ErrorCode.InvalidRequest, (await _test.SetTagsAsync(Anna, thread)).Error);
     }
 
     [Theory]
@@ -255,8 +253,6 @@ public sealed class ForumTests : IAsyncLifetime
     {
         ulong post = await _test.PostAsync(Anna, "My secret");
         await _test.AnswerAsync(Ben, post, "Interesting");
-        ulong message = await _test.Chat.SendAsync(Ben, "Hello");
-        ulong thread = await _test.Chat.StartThreadAsync(Anna, message, "Talk");
 
         var leave = new LeaveServerRequest { DeletesMessages = deletesMessages };
         await Servers.SucceedAsync(Anna, new Request { LeaveServer = leave });
@@ -265,11 +261,7 @@ public sealed class ForumTests : IAsyncLifetime
         Post left = Assert.Single((await _test.ListAsync(Ben)).Posts);
         Assert.Equal(deletesMessages ? "" : "My secret", left.Thread.Name);
         Assert.Equal(deletesMessages, left.FirstMessage.IsDeleted);
-
-        // This one is about the message of someone else.
-        var list = new Request { ListThreads = new ListThreadsRequest { ChannelId = _test.Chat.Channel } };
-        Thread other = Assert.Single((await Servers.SucceedAsync(Ben, list)).ThreadList.Threads);
-        Assert.Equal((thread, "Talk"), (other.ThreadId, other.Name));
+        Assert.Equal(deletesMessages ? 0 : 1, (await _test.Chat.SearchPageAsync(Ben, "secret")).Messages.Count);
     }
 
     [Fact]
@@ -283,6 +275,7 @@ public sealed class ForumTests : IAsyncLifetime
 
         Thread thread = Assert.Single((await _test.ListAsync(Ben)).Posts).Thread;
         Assert.Equal(("", 0ul), (thread.Name, thread.CreatedBy));
+        Assert.Empty((await _test.Chat.SearchPageAsync(Ben, "secret")).Messages);
     }
 
     [Fact]

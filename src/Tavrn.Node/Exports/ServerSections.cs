@@ -68,15 +68,16 @@ internal static class ServerSections
         FROM channel_levels WHERE server_number = $server AND target_kind <> 3
         """;
 
-    // In a forum, which has the kind 3, each thread is a post. Its title goes when the messages of its author go.
+    // Each thread is a post of a forum. Its title goes when the messages of its author go.
     private const string ThreadsSql = """
         SELECT server_number, thread_id, CAST(thread_id AS TEXT) AS threadId,
             CAST(channel_id AS TEXT) AS channelId, message_id AS messageId,
-            CASE WHEN deletes_messages = 1 AND kind = 3 THEN '' ELSE threads.name END AS name,
+            CASE WHEN deletes_messages = 1 THEN '' ELSE name END AS name, is_pinned AS isPinned,
+            closed_by <> 0 AS isClosed, source_message_id AS createdFromMessageId,
             (SELECT group_concat(CAST(tag_id AS TEXT), ' ') FROM post_tags
                 WHERE post_tags.server_number = threads.server_number
                     AND post_tags.thread_id = threads.thread_id) AS tagIds
-        FROM threads JOIN accounts ON account_id = created_by JOIN channels USING (server_number, channel_id)
+        FROM threads JOIN accounts ON account_id = created_by
         WHERE server_number = $server AND thread_id > $item ORDER BY thread_id LIMIT $most
         """;
 
@@ -122,7 +123,7 @@ internal static class ServerSections
 
     private const string PollsSql = $"""
         SELECT polls.server_number, message_id, message_id AS messageId, allows_several AS isMultipleChoice,
-            ends_at AS endsAt,
+            ends_at AS endsAt, shows_voters AS showsVoters,
             (SELECT group_concat(text || ' ' || votes, char(10)) FROM (
                 SELECT text, (SELECT COUNT(*) FROM poll_votes
                     WHERE poll_votes.message_id = poll_options.message_id

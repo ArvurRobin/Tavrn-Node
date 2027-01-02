@@ -8,8 +8,8 @@ using Tavrn.Node.Servers;
 namespace Tavrn.Node.Chat;
 
 /// <summary>
-/// Deletes large numbers of messages in small steps, so that everyone else can write in between: those of deleted
-/// channels, threads and Servers, and those of people who have left and want that.
+/// Deletes large numbers of messages and titles in small steps, so that everyone else can write in between: those of
+/// deleted channels, threads and Servers, and those of people who have left and want that.
 /// </summary>
 internal sealed class MessageRemover : BackgroundService
 {
@@ -67,7 +67,9 @@ internal sealed class MessageRemover : BackgroundService
 
     private bool HasWork(SqliteConnection connection)
     {
-        return RemovalStore.FindNext(connection) is not null || FindExpiredServer(connection) is not null;
+        return RemovalStore.FindNext(connection) is not null
+            || RemovalStore.HasRemovedTitles(connection)
+            || FindExpiredServer(connection) is not null;
     }
 
     private bool RunStep(SqliteConnection connection)
@@ -75,6 +77,10 @@ internal sealed class MessageRemover : BackgroundService
         if (RemovalStore.FindNext(connection) is RemovalRow removal)
         {
             RunStep(connection, removal);
+        }
+        else if (RemovalStore.HasRemovedTitles(connection))
+        {
+            RemovalStore.ForgetTitles(connection, MostAtOnce);
         }
         else if (FindExpiredServer(connection) is ServerNumber server
             && RemovalStore.RemoveServer(connection, server, MostAtOnce) < MostAtOnce)
@@ -96,11 +102,16 @@ internal sealed class MessageRemover : BackgroundService
             return;
         }
 
+        if (removal.Author is AccountId titled
+            && PostStore.ClearTitles(connection, titled, removal.Server, removal.LastMessage, MostAtOnce) == MostAtOnce)
+        {
+            return;
+        }
+
         RemovalStore.Finish(connection, removal);
         if (removal.Author is AccountId author)
         {
             RemovalStore.ForgetMarks(connection, removal);
-            PostStore.ClearTitles(connection, author, removal.Server, removal.LastMessage);
             if (removal.Server is ServerNumber server)
             {
                 EventLog.AddForServer(connection, EventKind.MessagesOfAccountChanged, server, author.Value);

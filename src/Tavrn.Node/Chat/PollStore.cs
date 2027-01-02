@@ -10,8 +10,8 @@ namespace Tavrn.Node.Chat;
 internal static class PollStore
 {
     private const string AddSql = """
-        INSERT INTO polls (message_id, server_number, allows_several, ends_at)
-        VALUES ($message, $server, $several, $endsAt)
+        INSERT INTO polls (message_id, server_number, allows_several, ends_at, shows_voters)
+        VALUES ($message, $server, $several, $endsAt, $showsVoters)
         """;
 
     private const string AddOptionSql = """
@@ -21,7 +21,8 @@ internal static class PollStore
 
     private const string ReadSql = """
         SELECT allows_several, COALESCE(ends_at, 0), (
-            SELECT COUNT(DISTINCT account_id) FROM poll_votes WHERE poll_votes.message_id = polls.message_id)
+            SELECT COUNT(DISTINCT account_id) FROM poll_votes WHERE poll_votes.message_id = polls.message_id),
+            shows_voters
         FROM polls WHERE message_id = $message AND server_number = $server
         """;
 
@@ -36,6 +37,14 @@ internal static class PollStore
     private const string ListVotesSql = """
         SELECT option_number FROM poll_votes
         WHERE message_id = $message AND account_id = $account AND server_number = $server ORDER BY option_number
+        """;
+
+    // Deleted accounts only count. Nobody is shown without a name.
+    private const string ListVotersSql = """
+        SELECT account_id FROM poll_votes JOIN accounts USING (account_id)
+        WHERE message_id = $message AND option_number = $option AND server_number = $server AND account_id > $after
+            AND username IS NOT NULL AND deleted_at IS NULL
+        ORDER BY account_id LIMIT $most
         """;
 
     private const string RemoveVotesSql = """
@@ -62,7 +71,8 @@ internal static class PollStore
             ("$message", message),
             ("$server", server.Value),
             ("$several", poll.AllowsSeveral ? 1 : 0),
-            ("$endsAt", poll.EndsAtMs == 0 ? SqliteValue.Nothing : (long)poll.EndsAtMs));
+            ("$endsAt", poll.EndsAtMs == 0 ? SqliteValue.Nothing : (long)poll.EndsAtMs),
+            ("$showsVoters", poll.ShowsVoters ? 1 : 0));
         for (int i = 0; i < poll.Options.Count; i++)
         {
             connection.Run(
@@ -84,6 +94,7 @@ internal static class PollStore
                 AllowsSeveral = row.GetBoolean(0),
                 EndsAtMs = (ulong)row.GetInt64(1),
                 VoterCount = (uint)row.GetInt64(2),
+                ShowsVoters = row.GetBoolean(3),
             },
             ("$message", message),
             ("$server", server.Value));
@@ -122,6 +133,31 @@ internal static class PollStore
             ("$message", message),
             ("$account", account.Value),
             ("$server", server.Value));
+    }
+
+    /// <summary>Lists who has chosen an option. Only for polls that show it.</summary>
+    /// <param name="connection">Any connection.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="message">The message with the poll.</param>
+    /// <param name="option">Counted from 0.</param>
+    /// <param name="after">Only accounts with a higher number.</param>
+    /// <param name="most">How many.</param>
+    public static List<ulong> ListVoters(
+        SqliteConnection connection,
+        ServerNumber server,
+        long message,
+        uint option,
+        long after,
+        int most)
+    {
+        return connection.ReadAll(
+            ListVotersSql,
+            row => (ulong)row.GetInt64(0),
+            ("$message", message),
+            ("$option", (long)option),
+            ("$server", server.Value),
+            ("$after", after),
+            ("$most", most));
     }
 
     /// <summary>Replaces the votes of someone.</summary>

@@ -16,21 +16,23 @@ internal static class ChatAnswers
 
             case Reply.ContentOneofCase.MessagePage:
                 Answers.ShowAll(reply.MessagePage.Messages, Describe);
+                foreach (Thread thread in reply.MessagePage.Threads)
+                {
+                    Console.WriteLine($"In {Describe(thread)}");
+                }
+
                 break;
 
             case Reply.ContentOneofCase.AccountList:
                 Answers.ShowAll(reply.AccountList.AccountIds, one => $"Account {one}");
                 break;
 
-            case Reply.ContentOneofCase.ThreadList:
-                Answers.ShowAll(reply.ThreadList.Threads, Describe);
+            case Reply.ContentOneofCase.PostList:
+                Answers.ShowAll(reply.PostList.Posts, Describe);
                 break;
 
-            case Reply.ContentOneofCase.PostList:
-                Answers.ShowAll(
-                    reply.PostList.Posts,
-                    one => $"Post {one.Thread.ThreadId} \"{one.Thread.Name}\"{DescribeTags(one.Thread)}\n  "
-                        + Describe(one.FirstMessage));
+            case Reply.ContentOneofCase.Post:
+                Console.WriteLine(Describe(reply.Post));
                 break;
 
             case Reply.ContentOneofCase.UnreadList:
@@ -74,18 +76,19 @@ internal static class ChatAnswers
         string reply = message.ReplyToId == 0 ? "" : $" (reply to #{message.ReplyToId})";
         string edited = message.EditedAtMs == 0 ? "" : " (edited)";
         string pinned = message.IsPinned ? " (pinned)" : "";
-        string thread = message.StartedThreadId == 0 ? "" : $" (thread {message.StartedThreadId})";
+        string posts = string.Concat(message.CreatedPosts.Select(one => $" (post {one.ThreadId})"));
         string reactions = string.Concat(message.Reactions.Select(one => $" {one.Emoji}{one.Count}"));
         string poll = message.Poll is null
             ? ""
-            : string.Concat(message.Poll.Options.Select((one, i) => $"\n    {i}: {one.Text} ({one.Votes})"));
+            : (message.Poll.ShowsVoters ? " (everyone sees who votes for what)" : "")
+                + string.Concat(message.Poll.Options.Select((one, i) => $"\n    {i}: {one.Text} ({one.Votes})"));
         string files = string.Concat(
             message.Attachments.Select(one => $"\n    file {one.FileId}: {one.Name} ({one.Size} bytes)"));
         string item = message.Item is null
             ? ""
             : message.Item.Item is null ? " [deleted sticker]" : $" [{Describe(message.Item.Item)}]";
         return $"#{message.MessageId} {time.LocalDateTime:g} {author}{reply}: {message.Text}"
-            + $"{edited}{pinned}{item}{thread}{reactions}{poll}{files}";
+            + $"{edited}{pinned}{item}{posts}{reactions}{poll}{files}";
     }
 
     public static string Describe(RepositoryItem item)
@@ -102,6 +105,14 @@ internal static class ChatAnswers
 
     public static string Describe(Thread thread)
     {
-        return $"Thread {thread.ThreadId} \"{thread.Name}\", started from #{thread.MessageId}";
+        string pinned = thread.IsPinned ? " (pinned)" : "";
+        string closed = thread.ClosedBy == ClosedBy.Nobody ? "" : " (closed)";
+        return $"Post {thread.ThreadId} \"{thread.Name}\"{DescribeTags(thread)}{pinned}{closed}";
+    }
+
+    private static string Describe(Post post)
+    {
+        string source = post.SourceMessage is null ? "" : $"\n  created from {Describe(post.SourceMessage)}";
+        return $"{Describe(post.Thread)}{source}\n  {Describe(post.FirstMessage)}";
     }
 }

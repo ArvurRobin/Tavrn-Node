@@ -10,6 +10,9 @@ internal static class SettingRules
 
     private const long LongestLogDays = 3650;
 
+    // Longer ones would not fit into what an app can send at once, and a page of them would take long to load.
+    private const long MostMessageCharacters = 10_000;
+
     /// <summary>All settings, in the order in which people see them.</summary>
     public static IReadOnlyList<ServerSetting> All { get; } =
         [.. Enum.GetValues<ServerSetting>().Where(setting => setting != ServerSetting.Unspecified)];
@@ -25,6 +28,8 @@ internal static class SettingRules
             ServerSetting.FileMegabytes => new SettingRule(25, 0, 25),
             ServerSetting.PeopleInVoice => new SettingRule(NoLimit, 0, NoLimit),
             ServerSetting.LogDays => new SettingRule(365, 365, 365),
+            ServerSetting.MessageCharacters => new SettingRule(4000, 1, MostMessageCharacters),
+            ServerSetting.Pins => new SettingRule(50, 0, 250),
             _ => throw new ArgumentOutOfRangeException(nameof(setting)),
         };
     }
@@ -57,6 +62,11 @@ internal static class SettingRules
 
     private static long GetMost(ServerSetting setting)
     {
-        return setting == ServerSetting.LogDays ? LongestLogDays : NoLimit;
+        return setting switch
+        {
+            ServerSetting.LogDays => LongestLogDays,
+            ServerSetting.MessageCharacters => MostMessageCharacters,
+            _ => NoLimit,
+        };
     }
 }

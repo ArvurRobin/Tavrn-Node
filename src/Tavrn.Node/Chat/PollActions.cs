@@ -11,6 +11,7 @@ internal static class PollActions
     private const int FewestOptions = 2;
     private const int MostOptions = 10;
     private const int LongestOption = 100;
+    private const int VotersPerPage = 200;
     private const uint LongestOpenSeconds = 365 * 24 * 60 * 60;
 
     /// <summary>Checks a poll that someone wants to send.</summary>
@@ -25,7 +26,7 @@ internal static class PollActions
             entered.Options.Count is >= FewestOptions and <= MostOptions
                 && entered.OpenSeconds <= LongestOpenSeconds,
             ErrorCode.InvalidRequest);
-        var poll = new Poll { AllowsSeveral = entered.AllowsSeveral };
+        var poll = new Poll { AllowsSeveral = entered.AllowsSeveral, ShowsVoters = entered.ShowsVoters };
         foreach (string option in entered.Options)
         {
             string? text = EnteredText.TidyName(option, LongestOption);
@@ -84,6 +85,31 @@ internal static class PollActions
 
         context.Announce(EventKind.MessageChanged, message.Id);
         return new Reply();
+    }
+
+    /// <summary>Lists who has chosen an option, if the poll says from the beginning that everyone can see it.</summary>
+    public static Reply ListVoters(ServerContext context, ListVotersRequest request)
+    {
+        MessageRow message = MessageActions.FindReadable(context, request.MessageId);
+        Poll? poll = PollStore.Find(context.Connection, context.Server, message.Id);
+        ServerContext.Require(poll is not null, ErrorCode.NotFound);
+        ServerContext.Require(poll!.ShowsVoters, ErrorCode.NotAllowed);
+        ServerContext.Require(request.Option < poll.Options.Count, ErrorCode.InvalidRequest);
+
+        // One more than shown, which tells whether there are more.
+        List<ulong> voters = PollStore.ListVoters(
+            context.Connection,
+            context.Server,
+            message.Id,
+            request.Option,
+            (long)request.AfterAccountId,
+            VotersPerPage + 1);
+        var list = new AccountList
+        {
+            AccountIds = { voters.Take(VotersPerPage) },
+            HasMore = voters.Count > VotersPerPage,
+        };
+        return new Reply { AccountList = list };
     }
 
     private static Poll FindOpen(ServerContext context, MessageRow message)
