@@ -8,8 +8,8 @@ using Tavrn.Protocol.Messages;
 namespace Tavrn.Node.Repositories;
 
 /// <summary>
-/// SQL for stickers, GIFs and custom emojis. An item belongs to one Server. Others on the same Node can use it without a
-/// copy, and are noted for that.
+/// SQL for stickers, GIFs and custom emojis. An item belongs to one Server. Others on the same Node can use it without
+/// a copy, and are noted for that.
 /// </summary>
 internal static class ItemStore
 {
@@ -71,7 +71,8 @@ internal static class ItemStore
     private const string AddSql = """
         INSERT INTO repository_items (
             item_id, server_number, kind, name, added_by, added_at, size, file_number, media_type, width, height)
-        SELECT upload_id, server_number, item_kind, $name, account_id, $now, size, file_number, media_type, width, height
+        SELECT upload_id, server_number, item_kind, $name, account_id, $now, size, file_number, media_type, width,
+            height
         FROM uploads WHERE upload_id = $upload AND server_number = $server
         """;
 

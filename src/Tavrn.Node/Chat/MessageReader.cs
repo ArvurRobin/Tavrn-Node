@@ -181,7 +181,9 @@ internal static class MessageReader
         return page;
     }
 
-    /// <summary>Adds what few messages have. It was only noted so far, because their rows were still being read.</summary>
+    /// <summary>
+    /// Adds what few messages have. It was only noted so far, because their rows were still being read.
+    /// </summary>
     private static void Fill(SqliteConnection connection, ServerNumber server, Message message, AccountId? reader)
     {
         if (message.Poll is not null)

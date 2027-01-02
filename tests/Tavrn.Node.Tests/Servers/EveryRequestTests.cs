@@ -106,7 +106,8 @@ public sealed class EveryRequestTests : IAsyncLifetime
             (IMessage)body.Accessor.GetValue(mixed),
             name.Accessor.GetValue((IMessage)body.Accessor.GetValue(foreign)));
 
-        // Creating something without a category uses no other name, and neither does a message without a sticker. Everything else is valid apart from this one name.
+        // Creating something without a category uses no other name, and neither does a message without a sticker.
+        // Everything else is valid apart from this one name.
         if (!mixed.Equals(request))
         {
             Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(_test.Owner, mixed));
@@ -235,8 +236,8 @@ public sealed class EveryRequestTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Who may only invite cannot cancel the invitations of others, so the request gets an own one, and the same is true
-    /// for uploads. Writing into a thread needs one more permission than writing into the channel.
+    /// Who may only invite cannot cancel the invitations of others, so the request gets an own one, and the same is
+    /// true for uploads. Writing into a thread needs one more permission than writing into the channel.
     /// </summary>
     private async Task<Request> AdaptAsync(AccountId author, Request request)
     {

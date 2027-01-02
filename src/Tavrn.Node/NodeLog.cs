@@ -52,7 +52,9 @@ internal static partial class NodeLog
     [LoggerMessage(Level = LogLevel.Warning, Message = "Files that are not needed any more stay for now: {Problem}.")]
     public static partial void FilesNotRemoved(ILogger logger, string problem);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Count} files are damaged or missing, so the backup lacks them.")]
+    [LoggerMessage(
+        Level = LogLevel.Warning,
+        Message = "{Count} files are damaged or missing, so the backup lacks them.")]
     public static partial void FilesDamaged(ILogger logger, int count);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Looking for a new version failed: {Problem}.")]

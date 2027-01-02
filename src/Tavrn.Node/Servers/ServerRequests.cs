@@ -45,7 +45,9 @@ internal sealed class ServerRequests
         }
     }
 
-    /// <summary>Reads something for a web request, after the same checks as for every other request of a member.</summary>
+    /// <summary>
+    /// Reads something for a web request, after the same checks as for every other request of a member.
+    /// </summary>
     /// <param name="account">Who asks.</param>
     /// <param name="server">On which Server.</param>
     /// <param name="read">Checks what the member may do, and reads what it needs.</param>

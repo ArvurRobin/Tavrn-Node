@@ -62,7 +62,9 @@ internal sealed class RestoredContents
         return lost;
     }
 
-    /// <summary>Lists the files that the restored database does not know. They belong to the data from before.</summary>
+    /// <summary>
+    /// Lists the files that the restored database does not know. They belong to the data from before.
+    /// </summary>
     public List<string> ListOthers(string databaseFile)
     {
         using SqliteConnection connection = Open(databaseFile);

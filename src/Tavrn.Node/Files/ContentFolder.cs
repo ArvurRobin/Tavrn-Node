@@ -4,8 +4,8 @@ using Tavrn.Hosting.Storage;
 namespace Tavrn.Node.Files;
 
 /// <summary>
-/// The folder "files" in the data folder. Finished files are named by the hash of their content, and lie in 256 folders,
-/// because many thousands in one are slow on some systems. Unfinished uploads lie in a folder of their own.
+/// The folder "files" in the data folder. Finished files are named by the hash of their content, and lie in 256
+/// folders, because many thousands in one are slow on some systems. Unfinished uploads lie in a folder of their own.
 /// </summary>
 internal sealed class ContentFolder
 {

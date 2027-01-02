@@ -11,8 +11,8 @@ using Thread = Tavrn.Protocol.Messages.Thread;
 namespace Tavrn.Node.Gateway;
 
 /// <summary>
-/// Describes events about messages and what is in them. Everyone who may see such an event gets exactly the same, so it is only described
-/// once, however many people are connected.
+/// Describes events about messages and what is in them. Everyone who may see such an event gets exactly the same, so it
+/// is only described once, however many people are connected.
 /// </summary>
 internal static class ChatEvents
 {

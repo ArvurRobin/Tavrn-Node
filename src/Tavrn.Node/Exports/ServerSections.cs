@@ -49,7 +49,8 @@ internal static class ServerSections
         FROM channels WHERE server_number = $server ORDER BY position
         """;
 
-    // The kinds are those of RuleTargetKind.cs. Rules for a single person are left out, because they would show who the members are.
+    // The kinds are those of RuleTargetKind.cs. Rules for a single person are left out, because they would show who the
+    // members are.
     private const string ChannelPermissionsSql = """
         SELECT 0, 0, CAST(channel_id AS TEXT) AS channelId,
             CASE target_kind WHEN 1 THEN CAST(target_id AS TEXT) END AS roleId,
