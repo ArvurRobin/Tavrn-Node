@@ -6,6 +6,7 @@ using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
 using Tavrn.Protocol.Messages;
+using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Tavrn.Node.Gateway;
 
@@ -18,6 +19,12 @@ internal sealed class EventFeed : BackgroundService
 {
     private const int MostAtOnce = 256;
 
+    /// <summary>
+    /// The shortest time between two rounds. Each round looks into the database and at all connections, so a busy Node
+    /// saves a lot by waiting for a moment that nobody notices. It also gives the devices time to read.
+    /// </summary>
+    private static readonly TimeSpan s_shortestRound = TimeSpan.FromMilliseconds(20);
+
     private static readonly TimeSpan s_pauseAfterError = TimeSpan.FromSeconds(1);
 
     private readonly Database _database;
@@ -29,6 +36,9 @@ internal sealed class EventFeed : BackgroundService
     private readonly SemaphoreSlim _somethingSaved = new(0);
 
     private long _lastEventId;
+
+    // When events were passed on the last time.
+    private long _lastRound;
 
     public EventFeed(
         Database database,
@@ -63,9 +73,13 @@ internal sealed class EventFeed : BackgroundService
             await _somethingSaved.WaitAsync(stoppingToken);
             try
             {
-                while (await PassOnAsync(stoppingToken))
+                bool mayHaveMore;
+                do
                 {
+                    await RestAsync(stoppingToken);
+                    mayHaveMore = await PassOnAsync(stoppingToken);
                 }
+                while (mayHaveMore);
             }
             catch (SqliteException error)
             {
@@ -93,6 +107,16 @@ internal sealed class EventFeed : BackgroundService
         }
     }
 
+    /// <summary>Keeps rounds apart. After a quiet moment, the next one begins at once.</summary>
+    private async Task RestAsync(CancellationToken cancellationToken)
+    {
+        TimeSpan rest = s_shortestRound - Stopwatch.GetElapsedTime(_lastRound);
+        if (rest > TimeSpan.Zero)
+        {
+            await Task.Delay(rest, cancellationToken);
+        }
+    }
+
     /// <summary>Passes on the next events.</summary>
     /// <returns>True if there may be more.</returns>
     private async Task<bool> PassOnAsync(CancellationToken cancellationToken)
@@ -101,7 +125,7 @@ internal sealed class EventFeed : BackgroundService
         IReadOnlySet<AccountId> audience = await _connections.StartHandOutAsync(cancellationToken);
         try
         {
-            (events, List<(AccountId Account, byte[] Message)> messages) = await _database.ReadAsync(
+            (events, List<EventDelivery> deliveries) = await _database.ReadAsync(
                 connection =>
                 {
                     List<StoredEvent> next = EventLog.ReadNext(connection, _lastEventId, MostAtOnce);
@@ -113,8 +137,9 @@ internal sealed class EventFeed : BackgroundService
                 return false;
             }
 
+            _lastRound = Stopwatch.GetTimestamp();
             _lastEventId = events[^1].Id;
-            _connections.HandOut(messages, _lastEventId);
+            _connections.HandOut(deliveries, _lastEventId);
         }
         finally
         {

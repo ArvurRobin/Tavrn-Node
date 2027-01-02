@@ -137,21 +137,15 @@ internal sealed class LiveConnections : IDisposable
     }
 
     /// <summary>Hands out events in their order.</summary>
-    /// <param name="events">For each event, whom it concerns and the finished message.</param>
+    /// <param name="deliveries">The finished messages and whom they concern.</param>
     /// <param name="lastEventId">The number of the last one, also if nobody can see it.</param>
-    public void HandOut(IReadOnlyList<(AccountId Account, byte[] Message)> events, long lastEventId)
+    public void HandOut(IReadOnlyList<EventDelivery> deliveries, long lastEventId)
     {
         lock (_lock)
         {
-            foreach ((AccountId account, byte[] message) in events)
+            foreach (EventDelivery delivery in deliveries)
             {
-                foreach (LiveConnection connection in Find(account))
-                {
-                    if (connection.FollowsEvents)
-                    {
-                        connection.Send(message);
-                    }
-                }
+                SendToAll(delivery.Recipients, delivery.Message, except: null);
             }
 
             _lastEventId = lastEventId;
@@ -182,20 +176,11 @@ internal sealed class LiveConnections : IDisposable
     /// <param name="accounts">Who gets it, on all devices that are connected.</param>
     /// <param name="message">The finished message.</param>
     /// <param name="except">A device that already knows it, or nothing.</param>
-    public void Send(IReadOnlyCollection<AccountId> accounts, byte[] message, LiveConnection? except = null)
+    public void Send(IReadOnlyList<AccountId> accounts, byte[] message, LiveConnection? except = null)
     {
         lock (_lock)
         {
-            foreach (AccountId account in accounts)
-            {
-                foreach (LiveConnection connection in Find(account))
-                {
-                    if (connection.FollowsEvents && connection != except)
-                    {
-                        connection.Send(message);
-                    }
-                }
-            }
+            SendToAll(accounts, message, except);
         }
     }
 
@@ -246,6 +231,21 @@ internal sealed class LiveConnections : IDisposable
     {
         var sign = new NodeSignOfLife { LastEventId = (ulong)lastEventId };
         return new NodeMessage { Signal = new NodeSignal { SignOfLife = sign } }.ToByteArray();
+    }
+
+    /// <summary>Must run inside the lock.</summary>
+    private void SendToAll(IReadOnlyList<AccountId> accounts, byte[] message, LiveConnection? except)
+    {
+        foreach (AccountId account in accounts)
+        {
+            foreach (LiveConnection connection in Find(account))
+            {
+                if (connection.FollowsEvents && connection != except)
+                {
+                    connection.Send(message);
+                }
+            }
+        }
     }
 
     private bool HasRoom(AccountId account)

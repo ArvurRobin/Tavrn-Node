@@ -12,16 +12,10 @@ namespace Tavrn.Node.Servers;
 /// <summary>How people find a Server, get in and leave again.</summary>
 internal static class Joining
 {
-    /// <summary>An application that nobody has answered is deleted after this time.</summary>
-    public static readonly TimeSpan ApplicationLifetime = TimeSpan.FromDays(30);
-
     /// <summary>Limits what has to be sent when an app connects.</summary>
     public const int MostJoined = 100;
 
     private const int ServersPerPage = 50;
-    private const int MostInvites = 200;
-    private const int MostApplications = 200;
-    private const int LongestInviteHours = 24 * 365;
 
     /// <summary>Lists the Servers that everyone on the Node can find.</summary>
     public static Reply List(SqliteConnection connection, AccountId account, ListServersRequest request)
@@ -55,7 +49,7 @@ internal static class Joining
         {
             Server = DescribeListed(connection, account, server, MemberStore.Count(connection, server.Number)),
             Rules = ServerStore.ReadRules(connection, server.Number),
-            BanReason = MemberStore.FindBan(connection, server.Number, account) ?? "",
+            BanReason = BanStore.Find(connection, server.Number, account) ?? "",
         };
         return new Reply { ServerPreview = preview };
     }
@@ -73,7 +67,7 @@ internal static class Joining
     {
         (ServerRow server, FoundInvite? invite) = FindEntrance(connection, id, request.InviteCode, now);
         ServerContext.Require(
-            MemberStore.FindBan(connection, server.Number, account) is null,
+            BanStore.Find(connection, server.Number, account) is null,
             ErrorCode.Banned);
         ServerContext.Require(
             !MemberStore.IsMember(connection, server.Number, account),
@@ -85,7 +79,7 @@ internal static class Joining
 
         if (invite is null && server.JoinMode != JoinMode.Open)
         {
-            Apply(connection, server, account, request.Message, now);
+            ApplicationActions.Apply(connection, server, account, request.Message, now);
             return (server, IsWaiting: true);
         }
 
@@ -110,6 +104,25 @@ internal static class Joining
         return new Reply();
     }
 
+    /// <summary>Makes someone a member, however it came to that.</summary>
+    public static void AddMember(
+        SqliteConnection connection,
+        Permissions permissions,
+        ServerNumber server,
+        AccountId account)
+    {
+        bool hadApplied = JoinStore.RemoveApplication(connection, server, account);
+        MemberStore.Add(connection, server, account, permissions.GetLayout(connection, server).UserRole.Id);
+        ReadMarkerStore.Start(connection, server, account);
+        permissions.MarkChanged(connection, server);
+        EventLog.AddForMember(connection, EventKind.ServerChanged, server, account);
+        EventLog.AddForServer(connection, EventKind.MemberChanged, server, account.Value);
+        if (hadApplied)
+        {
+            EventLog.AddForServer(connection, EventKind.ApplicationsChanged, server);
+        }
+    }
+
     /// <summary>Removes a member, however it came to that.</summary>
     public static void RemoveMember(
         SqliteConnection connection,
@@ -121,111 +134,6 @@ internal static class Joining
         permissions.MarkChanged(connection, server);
         EventLog.AddForServer(connection, EventKind.MemberChanged, server, account.Value);
         EventLog.AddForMember(connection, EventKind.ServerChanged, server, account);
-    }
-
-    /// <summary>Creates an invitation.</summary>
-    /// <param name="context">Who asks for it, and where.</param>
-    /// <param name="request">How long and how often it works.</param>
-    /// <param name="repeated">
-    /// The ID that the same request got before, if the app has lost the answer. The invitation then gets a new code,
-    /// because the Node does not know the old one any more.
-    /// </param>
-    public static Reply CreateInvite(ServerContext context, CreateInviteRequest request, long? repeated)
-    {
-        context.Require(Permission.AddingMembers, PermissionLevels.AddingMembersInvite);
-        var code = OneTimeCode.Create();
-        if (repeated is long known)
-        {
-            ServerContext.Require(
-                JoinStore.ReplaceCode(context.Connection, context.Server, known, code.Hash()),
-                ErrorCode.NotFound);
-            return Describe(known, code);
-        }
-
-        ServerContext.Require(
-            request.ValidHours is > 0 and <= LongestInviteHours && request.MostUses <= int.MaxValue,
-            ErrorCode.InvalidRequest);
-        JoinStore.RemoveOldInvites(context.Connection, context.Now);
-        ServerContext.Require(
-            JoinStore.CountInvites(context.Connection, context.Server) < MostInvites,
-            ErrorCode.TooMany);
-
-        var invite = new Invite
-        {
-            InviteId = (ulong)RandomId.Create(),
-            CreatedBy = (ulong)context.Account.Value,
-            ExpiresAtMs = (ulong)context.Time.AddHours(request.ValidHours).ToUnixTimeMilliseconds(),
-        };
-        if (request.MostUses > 0)
-        {
-            invite.UsesLeft = request.MostUses;
-        }
-
-        JoinStore.AddInvite(context.Connection, context.Server, invite, code.Hash());
-        context.Log(LoggedAction.InviteCreated);
-        return Describe((long)invite.InviteId, code);
-    }
-
-    public static Reply ListInvites(ServerContext context)
-    {
-        context.Require(Permission.AddingMembers, PermissionLevels.AddingMembersInvite);
-        List<Invite> invites = JoinStore.ListInvites(context.Connection, context.Server, context.Now);
-        if (!context.Access.Can(Permission.AddingMembers, PermissionLevels.AddingMembersApprove, context.Time))
-        {
-            invites.RemoveAll(invite => invite.CreatedBy != (ulong)context.Account.Value);
-        }
-
-        return new Reply { InviteList = new InviteList { Invites = { invites } } };
-    }
-
-    /// <summary>Makes an invitation worthless. Everyone can do that with the own ones.</summary>
-    public static Reply CancelInvite(ServerContext context, CancelInviteRequest request)
-    {
-        context.Require(Permission.AddingMembers, PermissionLevels.AddingMembersInvite);
-        long invite = (long)request.InviteId;
-        AccountId? creator = JoinStore.FindCreator(context.Connection, context.Server, invite);
-        bool isVisible = creator == context.Account
-            || context.Access.Can(Permission.AddingMembers, PermissionLevels.AddingMembersApprove, context.Time);
-        ServerContext.Require(creator is not null && isVisible, ErrorCode.NotFound);
-
-        JoinStore.RemoveInvite(context.Connection, context.Server, invite);
-        context.Log(LoggedAction.InviteCancelled);
-        return new Reply();
-    }
-
-    public static Reply ListApplications(ServerContext context)
-    {
-        context.Require(Permission.AddingMembers, PermissionLevels.AddingMembersApprove);
-        List<Application> applications = JoinStore.ListApplications(context.Connection, context.Server);
-        return new Reply { ApplicationList = new ApplicationList { Applications = { applications } } };
-    }
-
-    public static Reply AnswerApplication(ServerContext context, AnswerApplicationRequest request)
-    {
-        context.Require(Permission.AddingMembers, PermissionLevels.AddingMembersApprove);
-        var account = new AccountId((long)request.AccountId);
-
-        // Gone if the person has withdrawn the account, or if someone else was faster.
-        ServerContext.Require(
-            JoinStore.RemoveApplication(context.Connection, context.Server, account),
-            ErrorCode.NotFound);
-        if (request.IsApproved)
-        {
-            ServerContext.Require(
-                MemberStore.CountJoined(context.Connection, account) < MostJoined,
-                ErrorCode.TooMany);
-            AddMember(context.Connection, context.Permissions, context.Server, account);
-        }
-        else
-        {
-            EventLog.AddForMember(context.Connection, EventKind.ApplicationRefused, context.Server, account);
-            context.Announce(EventKind.ApplicationsChanged);
-        }
-
-        context.Log(
-            request.IsApproved ? LoggedAction.ApplicationApproved : LoggedAction.ApplicationRefused,
-            account);
-        return new Reply();
     }
 
     /// <summary>Finds the Server that someone wants to join, by an invitation or by its public ID.</summary>
@@ -267,47 +175,5 @@ internal static class Joining
             IsMember = MemberStore.IsMember(connection, server.Number, account),
             HasApplied = JoinStore.HasApplied(connection, server.Number, account),
         };
-    }
-
-    private static void Apply(
-        SqliteConnection connection,
-        ServerRow server,
-        AccountId account,
-        string message,
-        long now)
-    {
-        ServerContext.Require(server.JoinMode == JoinMode.Application, ErrorCode.NotAllowed);
-        string? tidyMessage = EnteredText.TidyText(message, EnteredText.LongestApplication);
-        ServerContext.Require(tidyMessage is not null, ErrorCode.InvalidText);
-        ServerContext.Require(
-            JoinStore.HasApplied(connection, server.Number, account)
-                || JoinStore.CountApplications(connection, server.Number) < MostApplications,
-            ErrorCode.TooMany);
-
-        JoinStore.Apply(connection, server.Number, account, tidyMessage!, now);
-        EventLog.AddForServer(connection, EventKind.ApplicationsChanged, server.Number);
-    }
-
-    private static void AddMember(
-        SqliteConnection connection,
-        Permissions permissions,
-        ServerNumber server,
-        AccountId account)
-    {
-        bool hadApplied = JoinStore.RemoveApplication(connection, server, account);
-        MemberStore.Add(connection, server, account, permissions.GetLayout(connection, server).UserRole.Id);
-        ReadMarkerStore.Start(connection, server, account);
-        permissions.MarkChanged(connection, server);
-        EventLog.AddForMember(connection, EventKind.ServerChanged, server, account);
-        EventLog.AddForServer(connection, EventKind.MemberChanged, server, account.Value);
-        if (hadApplied)
-        {
-            EventLog.AddForServer(connection, EventKind.ApplicationsChanged, server);
-        }
-    }
-
-    private static Reply Describe(long invite, OneTimeCode code)
-    {
-        return new Reply { CreatedInvite = new CreatedInvite { InviteId = (ulong)invite, Code = code.Reveal() } };
     }
 }

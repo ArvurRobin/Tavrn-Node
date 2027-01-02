@@ -41,8 +41,8 @@ internal static class MessageRemovals
         connection.Run(
             AddSql,
             ("$server", server?.Value),
-            ("$channel", null),
-            ("$thread", null),
+            ("$channel", SqliteValue.Nothing),
+            ("$thread", SqliteValue.Nothing),
             ("$account", account.Value),
             ("$last", lastMessage));
     }
@@ -54,7 +54,7 @@ internal static class MessageRemovals
             ("$server", server.Value),
             ("$channel", channel),
             ("$thread", thread),
-            ("$account", null),
+            ("$account", SqliteValue.Nothing),
             ("$last", MessageStore.ReadNewest(connection)));
     }
 }

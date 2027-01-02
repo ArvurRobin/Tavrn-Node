@@ -73,7 +73,7 @@ internal static class RestoredDatabase
 
         // Apps then load everything again, instead of continuing from a number that now means something else.
         NodeSettingsTable.Remove(connection, NodeSettingsTable.EventLogId);
-        foreach (string table in connection.ReadAll(ListCountersSql, reader => reader.GetString(0)))
+        foreach (string table in connection.ReadAll(ListCountersSql, row => row.GetString(0)))
         {
             if (connection.Run(MoveCounterSql, ("$table", table), ("$gap", NumberGap)) == 0)
             {

@@ -87,12 +87,12 @@ internal static class ReadMarkerStore
     {
         List<Unread> places = connection.ReadAll(
             ListUnreadSql,
-            reader => new Unread
+            row => new Unread
             {
-                ChannelId = (ulong)reader.GetInt64(0),
-                ThreadId = (ulong)reader.GetInt64(1),
-                ReadMessageId = (ulong)reader.GetInt64(2),
-                NewestMessageId = (ulong)reader.GetInt64(3),
+                ChannelId = (ulong)row.GetInt64(0),
+                ThreadId = (ulong)row.GetInt64(1),
+                ReadMessageId = (ulong)row.GetInt64(2),
+                NewestMessageId = (ulong)row.GetInt64(3),
             },
             ("$server", server.Value),
             ("$account", account.Value));

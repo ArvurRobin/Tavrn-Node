@@ -25,7 +25,10 @@ internal static class AdministrationEndpoints
         api.MapAccounts(gate, services.GetRequiredService<AccountCare>());
         api.MapLinks(gate, services.GetRequiredService<PersonalLinks>());
         api.MapMail(gate, services.GetRequiredService<MailAdministration>());
-        api.MapServers(gate, services.GetRequiredService<ServerAdministration>());
+        api.MapServers(
+            gate,
+            services.GetRequiredService<ServerAdministration>(),
+            services.GetRequiredService<ServerSupervision>());
         api.MapAccountData(
             gate,
             services.GetRequiredService<AccountDataAdministration>(),

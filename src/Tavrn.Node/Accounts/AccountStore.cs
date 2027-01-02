@@ -192,27 +192,27 @@ internal static class AccountStore
         return connection.ReadAll(ListWaitingSql, ReadWaiting, ("$most", most));
     }
 
-    private static LoginRow ReadLogin(SqliteDataReader reader)
+    private static LoginRow ReadLogin(SqliteRow row)
     {
         return new LoginRow(
-            new AccountId(reader.GetInt64(0)),
-            reader.GetFieldValue<byte[]>(1),
-            IsWaiting: reader.GetBoolean(2),
-            SuspensionReason: reader.GetValue(3) as string,
-            DeletedAt: reader.GetValue(4) as long?);
+            new AccountId(row.GetInt64(0)),
+            row.GetBytes(1),
+            IsWaiting: row.GetBoolean(2),
+            SuspensionReason: row.GetStringOrNull(3),
+            DeletedAt: row.GetInt64OrNull(4));
     }
 
-    private static AccountIdentity ReadIdentity(SqliteDataReader reader)
+    private static AccountIdentity ReadIdentity(SqliteRow row)
     {
         return new AccountIdentity(
-            new AccountId(reader.GetInt64(0)),
-            reader.GetString(1),
-            reader.GetBoolean(2),
-            reader.GetBoolean(3));
+            new AccountId(row.GetInt64(0)),
+            row.GetString(1),
+            row.GetBoolean(2),
+            row.GetBoolean(3));
     }
 
-    private static WaitingAccount ReadWaiting(SqliteDataReader reader)
+    private static WaitingAccount ReadWaiting(SqliteRow row)
     {
-        return new WaitingAccount(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2));
+        return new WaitingAccount(row.GetInt64(0), row.GetString(1), row.GetInt64(2));
     }
 }

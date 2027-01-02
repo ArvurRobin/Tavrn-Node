@@ -113,10 +113,10 @@ internal sealed class AccountExport
     {
         List<ExportPosition> rows = connection.ReadAll(
             section.Sql,
-            reader =>
+            row =>
             {
-                ExportWriter.WriteRow(json, reader);
-                return new ExportPosition(reader.GetInt64(0), reader.GetInt64(1));
+                ExportWriter.WriteRow(json, row);
+                return new ExportPosition(row.GetInt64(0), row.GetInt64(1));
             },
             ("$account", account.Value),
             ("$server", position.Server),

@@ -35,7 +35,7 @@ internal static class PresenceStore
         [
             .. connection.ReadAll(
                 ListVisibleSql,
-                reader => new AccountId(reader.GetInt64(0)),
+                row => new AccountId(row.GetInt64(0)),
                 ("$accounts", $"[{list}]")),
         ];
     }

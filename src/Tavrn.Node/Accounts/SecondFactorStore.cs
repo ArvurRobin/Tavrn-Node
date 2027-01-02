@@ -52,7 +52,7 @@ internal static class SecondFactorStore
     {
         return connection.ReadFirst(
             ReadAuthenticatorSql,
-            reader => new AuthenticatorRow(reader.GetFieldValue<byte[]>(0), reader.GetInt64(1)),
+            row => new AuthenticatorRow(row.GetBytes(0), row.GetInt64(1)),
             ("$id", id.Value));
     }
 

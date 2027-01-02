@@ -30,7 +30,7 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         // The daily clean-up.
         "JoinStore.RemoveOldInvitesSql",
         "JoinStore.RemoveOldApplicationsSql",
-        "MemberStore.RemoveOldTimeOutsSql",
+        "TimeOutStore.RemoveOldSql",
 
         // What one account has written everywhere, when it is deleted.
         "MessageStore.ListServersOfSql",

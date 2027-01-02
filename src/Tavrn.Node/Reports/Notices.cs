@@ -52,14 +52,14 @@ internal static class Notices
     {
         return connection.ReadAll(
             ListSql,
-            reader => new Notice
+            row => new Notice
             {
-                NoticeId = (ulong)reader.GetInt64(0),
-                Kind = (NoticeKind)reader.GetInt64(1),
-                CreatedAtMs = (ulong)reader.GetInt64(2),
-                ServerId = reader.GetValue(3) is byte[] server ? ByteString.CopyFrom(server) : ByteString.Empty,
-                Place = reader.GetString(4),
-                Text = reader.GetString(5),
+                NoticeId = (ulong)row.GetInt64(0),
+                Kind = (NoticeKind)row.GetInt64(1),
+                CreatedAtMs = (ulong)row.GetInt64(2),
+                ServerId = row.GetBytesOrNull(3) is byte[] server ? ByteString.CopyFrom(server) : ByteString.Empty,
+                Place = row.GetString(4),
+                Text = row.GetString(5),
             },
             ("$account", account.Value),
             ("$most", MostListed));

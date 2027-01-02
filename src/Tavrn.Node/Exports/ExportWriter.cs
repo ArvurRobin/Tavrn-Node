@@ -1,6 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
+using Tavrn.Hosting.Storage;
 using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Exports;
@@ -19,22 +19,22 @@ internal static class ExportWriter
 
     /// <summary>Writes the current row as an object. Empty values are left out.</summary>
     /// <param name="json">Where to write it.</param>
-    /// <param name="reader">A query of <see cref="ExportSections"/>.</param>
-    public static void WriteRow(Utf8JsonWriter json, SqliteDataReader reader)
+    /// <param name="row">A query of <see cref="ExportSections"/>.</param>
+    public static void WriteRow(Utf8JsonWriter json, SqliteRow row)
     {
         json.WriteStartObject();
 
         // The first two columns only say how far the list has been read.
-        for (int i = 2; i < reader.FieldCount; i++)
+        for (int i = 2; i < row.ColumnCount; i++)
         {
-            WriteValue(json, reader.GetName(i), reader.GetValue(i));
+            WriteValue(json, row.GetName(i), row.GetValue(i));
         }
 
         json.WriteEndObject();
     }
 
     /// <summary>SQLite stores times and yes or no as numbers, so the name tells them apart.</summary>
-    private static void WriteValue(Utf8JsonWriter json, string name, object value)
+    private static void WriteValue(Utf8JsonWriter json, string name, object? value)
     {
         switch (value)
         {

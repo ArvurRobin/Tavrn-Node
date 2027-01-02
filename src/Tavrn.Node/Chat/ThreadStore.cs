@@ -64,12 +64,12 @@ internal static class ThreadStore
     {
         return connection.ReadFirst(
             FindSql,
-            reader => new ThreadRow(
-                reader.GetInt64(0),
-                reader.GetInt64(1),
-                reader.GetInt64(2),
-                reader.GetString(3),
-                new AccountId(reader.GetInt64(4))),
+            row => new ThreadRow(
+                row.GetInt64(0),
+                row.GetInt64(1),
+                row.GetInt64(2),
+                row.GetString(3),
+                new AccountId(row.GetInt64(4))),
             ("$server", server.Value),
             ("$thread", thread));
     }
@@ -118,16 +118,16 @@ internal static class ThreadStore
             ("$most", most));
     }
 
-    private static Thread Read(SqliteDataReader reader)
+    private static Thread Read(SqliteRow row)
     {
         return new Thread
         {
-            ThreadId = (ulong)reader.GetInt64(0),
-            ChannelId = (ulong)reader.GetInt64(1),
-            MessageId = (ulong)reader.GetInt64(2),
-            Name = reader.GetString(3),
-            CreatedBy = (ulong)reader.GetInt64(4),
-            LastMessageId = (ulong)reader.GetInt64(5),
+            ThreadId = (ulong)row.GetInt64(0),
+            ChannelId = (ulong)row.GetInt64(1),
+            MessageId = (ulong)row.GetInt64(2),
+            Name = row.GetString(3),
+            CreatedBy = (ulong)row.GetInt64(4),
+            LastMessageId = (ulong)row.GetInt64(5),
         };
     }
 }

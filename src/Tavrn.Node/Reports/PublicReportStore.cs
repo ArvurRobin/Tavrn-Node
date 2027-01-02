@@ -59,23 +59,23 @@ internal static class PublicReportStore
         connection.Run(RemoveForNodeSql, ("$report", report));
     }
 
-    private static NodeReportRow Read(SqliteDataReader reader)
+    private static NodeReportRow Read(SqliteRow row)
     {
         var report = new ReportRow(
-            reader.GetInt64(0),
-            reader.GetValue(1) is long server ? new ServerNumber(server) : null,
-            reader.GetValue(2) as long?,
-            reader.GetValue(3) as long?,
-            reader.GetValue(4) is long reporter ? new AccountId(reporter) : null,
-            reader.GetString(5),
-            reader.GetInt64(6));
+            row.GetInt64(0),
+            row.GetInt64OrNull(1) is long server ? new ServerNumber(server) : null,
+            row.GetInt64OrNull(2),
+            row.GetInt64OrNull(3),
+            row.GetInt64OrNull(4) is long reporter ? new AccountId(reporter) : null,
+            row.GetString(5),
+            row.GetInt64(6));
         PublicReport? form = report.Server is not null
             ? null
             : new PublicReport(
-                reader.GetString(7),
+                row.GetString(7),
                 report.Reason,
-                reader.GetString(8),
-                reader.GetString(9),
+                row.GetString(8),
+                row.GetString(9),
                 report.ReportedAt);
         return new NodeReportRow(report, form);
     }

@@ -40,7 +40,12 @@ internal sealed class TestGateway : IAsyncDisposable
         await _feed.StartAsync(cancellationToken);
 
         var servers = new ServerRequests(Accounts.Database, Accounts.Services, Accounts.Clock);
-        _presence = new PresenceFeed(Accounts.Database, Connections, Accounts.Online, Accounts.Clock);
+        _presence = new PresenceFeed(
+            Accounts.Database,
+            Connections,
+            Accounts.Online,
+            Accounts.Permissions,
+            Accounts.Clock);
         var requests = new LiveRequests(
             Accounts.CreateOwnAccount(),
             servers,

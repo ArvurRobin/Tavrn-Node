@@ -107,10 +107,10 @@ public sealed class CatchUpTests : IAsyncLifetime
     public async Task Return_WhenAllEventsWereDeleted_OnlyFitsTheNewestNumber()
     {
         long newest = await _test.AddEventAsync(_anna, TestEnd);
+        await _test.WaitUntilPassedOnAsync(_session, newest, TestEnd);
         await RemoveOldEventsAsync();
         _test.Accounts.Clock.Now += EventLog.Lifetime;
         await RemoveOldEventsAsync();
-        await _test.WaitUntilPassedOnAsync(_session, newest, TestEnd);
 
         TestApp late = await _test.ConnectAsync(_session, TestEnd);
         TestApp current = await _test.ConnectAsync(_session, TestEnd);

@@ -38,6 +38,19 @@ public sealed class JoiningTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task KnownMembers_FollowEveryoneWhoJoinsAndLeaves()
+    {
+        Assert.Equal([_test.Owner], await ListMembersAsync());
+
+        await _test.SucceedAsync(_anna, Join());
+        Assert.Equivalent(new[] { _test.Owner, _anna }, await ListMembersAsync(), strict: true);
+        Assert.Equivalent(new[] { _test.Owner, _anna }, await ListMembersAsync(), strict: true);
+
+        await _test.SucceedAsync(_anna, new Request { LeaveServer = new LeaveServerRequest() });
+        Assert.Equal([_test.Owner], await ListMembersAsync());
+    }
+
+    [Fact]
     public async Task Rules_MustBeAccepted()
     {
         await _test.SetJoinModeAsync(JoinMode.Open, rules: "Be kind.");
@@ -379,5 +392,15 @@ public sealed class JoiningTests : IAsyncLifetime
     {
         var answer = new AnswerApplicationRequest { AccountId = (ulong)_anna.Value, IsApproved = isApproved };
         await _test.SucceedAsync(_test.Owner, new Request { AnswerApplication = answer });
+    }
+
+    private async Task<IReadOnlyCollection<AccountId>> ListMembersAsync()
+    {
+        ServerId.TryRead(_test.Tavern.Span, out ServerId id);
+        return await _test.Accounts.Database.ReadAsync(
+            connection => _test.Accounts.Permissions.ListMembers(
+                connection,
+                ServerStore.Find(connection, id)!.Number),
+            TestEnd);
     }
 }

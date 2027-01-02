@@ -177,7 +177,7 @@ internal static class ServerStore
     {
         return connection.ReadAll(
             ListListedSql,
-            reader => (ReadServer(reader), reader.GetInt32(10)),
+            row => (ReadServer(row), row.GetInt32(10)),
             ("$after", after),
             ("$most", most));
     }
@@ -208,7 +208,7 @@ internal static class ServerStore
 
     public static List<ServerNumber> ListNumbers(SqliteConnection connection)
     {
-        return connection.ReadAll(ListNumbersSql, reader => new ServerNumber(reader.GetInt64(0)));
+        return connection.ReadAll(ListNumbersSql, row => new ServerNumber(row.GetInt64(0)));
     }
 
     /// <summary>Deletes a Server for good, with everything on it. Its messages must already be gone.</summary>
@@ -231,19 +231,19 @@ internal static class ServerStore
         connection.Run(ExpireSql, ("$server", server.Value));
     }
 
-    private static ServerRow ReadServer(SqliteDataReader reader)
+    private static ServerRow ReadServer(SqliteRow row)
     {
-        ServerId.TryRead(reader.GetFieldValue<byte[]>(1), out ServerId id);
+        ServerId.TryRead(row.GetBytes(1), out ServerId id);
         return new ServerRow(
-            new ServerNumber(reader.GetInt64(0)),
+            new ServerNumber(row.GetInt64(0)),
             id,
-            Name: reader.GetString(2),
-            DisplayName: reader.GetString(3),
-            JoinMode: (JoinMode)reader.GetInt64(4),
-            IsListed: reader.GetBoolean(5),
-            Owner: new AccountId(reader.GetInt64(6)),
-            SuspensionReason: reader.GetValue(7) as string,
-            DeletedAt: reader.GetValue(8) as long?,
-            IsDeletedByNodeAdmin: reader.GetBoolean(9));
+            Name: row.GetString(2),
+            DisplayName: row.GetString(3),
+            JoinMode: (JoinMode)row.GetInt64(4),
+            IsListed: row.GetBoolean(5),
+            Owner: new AccountId(row.GetInt64(6)),
+            SuspensionReason: row.GetStringOrNull(7),
+            DeletedAt: row.GetInt64OrNull(8),
+            IsDeletedByNodeAdmin: row.GetBoolean(9));
     }
 }

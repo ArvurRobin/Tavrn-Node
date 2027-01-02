@@ -13,6 +13,7 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
 {
     private readonly TestServers _test = new();
     private ServerAdministration _administration = null!;
+    private ServerSupervision _supervision = null!;
     private AccountId _nodeAdmin;
     private string _tavern = "";
 
@@ -22,7 +23,9 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
     {
         await _test.OpenAsync();
         _administration =
-            new ServerAdministration(_test.Accounts.Database, _test.Accounts.Permissions, _test.Accounts.Clock);
+            new ServerAdministration(_test.Accounts.Database, _test.Accounts.Clock);
+        _supervision =
+            new ServerSupervision(_test.Accounts.Database, _test.Accounts.Permissions, _test.Accounts.Clock);
         _nodeAdmin = await _test.Accounts.CreateNodeAdminAsync("Admin", TestEnd);
         _tavern = Assert.Single((await _administration.SearchAsync("tav", TestEnd)).Servers).ServerId;
     }
@@ -36,10 +39,10 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
     public async Task Suspension_ClosesTheServerUntilItIsLifted()
     {
         AccountId member = await _test.AddMemberAsync("Member");
-        await SucceedAsync(_administration.SuspendAsync(_nodeAdmin, Because("Illegal"), TestEnd));
+        await SucceedAsync(_supervision.SuspendAsync(_nodeAdmin, Because("Illegal"), TestEnd));
         Assert.Equal(
             AdministrationError.NotFound,
-            await _administration.SuspendAsync(_nodeAdmin, Because("again"), TestEnd));
+            await _supervision.SuspendAsync(_nodeAdmin, Because("again"), TestEnd));
 
         // Only its Admins learn why.
         LoadedServer owners = await _test.LoadAsync(_test.Owner);
@@ -49,19 +52,19 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
         var join = new Request { JoinServer = new JoinServerRequest() };
         Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(_nodeAdmin, join));
 
-        await SucceedAsync(_administration.LiftSuspensionAsync(_nodeAdmin, Because("Sorted out"), TestEnd));
+        await SucceedAsync(_supervision.LiftSuspensionAsync(_nodeAdmin, Because("Sorted out"), TestEnd));
         Assert.Single((await _test.LoadAsync(member)).Access.Channels);
     }
 
     [Fact]
     public async Task ServerDeletedByANodeAdmin_CanOnlyBeRestoredByOne()
     {
-        await SucceedAsync(_administration.DeleteAsync(_nodeAdmin, Because("Abandoned"), TestEnd));
+        await SucceedAsync(_supervision.DeleteAsync(_nodeAdmin, Because("Abandoned"), TestEnd));
 
         var restore = new Request { RestoreServer = new RestoreServerRequest() };
         Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(_test.Owner, restore));
 
-        await SucceedAsync(_administration.RestoreAsync(_nodeAdmin, Because("A mistake"), TestEnd));
+        await SucceedAsync(_supervision.RestoreAsync(_nodeAdmin, Because("A mistake"), TestEnd));
         Assert.Single((await _test.LoadAsync(_test.Owner)).Access.Channels);
     }
 
@@ -72,13 +75,13 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
         var request = new NameOwnerRequest(_tavern, "anna", "The Owner is gone");
         Assert.Equal(
             AdministrationError.NotAMember,
-            await _administration.NameOwnerAsync(_nodeAdmin, request, TestEnd));
+            await _supervision.NameOwnerAsync(_nodeAdmin, request, TestEnd));
         Assert.Equal(
             AdministrationError.NotAMember,
-            await _administration.NameOwnerAsync(_nodeAdmin, request with { Username = "nobody" }, TestEnd));
+            await _supervision.NameOwnerAsync(_nodeAdmin, request with { Username = "nobody" }, TestEnd));
 
         await _test.SucceedAsync(anna, new Request { JoinServer = new JoinServerRequest() });
-        await SucceedAsync(_administration.NameOwnerAsync(_nodeAdmin, request, TestEnd));
+        await SucceedAsync(_supervision.NameOwnerAsync(_nodeAdmin, request, TestEnd));
         Assert.True((await _test.FindAccessAsync(anna))!.IsOwner);
         Assert.Equal(
             "Anna",
@@ -90,9 +93,9 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
     {
         Assert.Equal(
             AdministrationError.InvalidReason,
-            await _administration.DeleteAsync(_nodeAdmin, Because(" "), TestEnd));
-        await SucceedAsync(_administration.SuspendAsync(_nodeAdmin, Because("Illegal"), TestEnd));
-        await SucceedAsync(_administration.LiftSuspensionAsync(_nodeAdmin, Because("Sorted out"), TestEnd));
+            await _supervision.DeleteAsync(_nodeAdmin, Because(" "), TestEnd));
+        await SucceedAsync(_supervision.SuspendAsync(_nodeAdmin, Because("Illegal"), TestEnd));
+        await SucceedAsync(_supervision.LiftSuspensionAsync(_nodeAdmin, Because("Sorted out"), TestEnd));
 
         LogEntry onServer = (await _test.ReadLogAsync())[1];
         NodeLogEntry onNode = (await _administration.ReadLogAsync(0, TestEnd)).Entries[1];
@@ -109,17 +112,17 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
         const int Setting = (int)ServerSetting.StorageMegabytes;
         ByteString inn = await _test.CreateServerAsync(_test.Owner, "Inn");
         var request = new ServerLimitRequest(_tavern, Setting, Highest: 100, "Too full");
-        await SucceedAsync(_administration.SaveLimitAsync(_nodeAdmin, request, TestEnd));
+        await SucceedAsync(_supervision.SaveLimitAsync(_nodeAdmin, request, TestEnd));
         Assert.Equal((100u, 5120u), (await ReadStorageAsync(_test.Tavern), await ReadStorageAsync(inn)));
         Assert.Equal(
             new ServerLimit(Setting, 100),
             Assert.Single(Assert.Single((await _administration.SearchAsync("tavern", TestEnd)).Servers).Limits));
 
-        await SucceedAsync(_administration.SaveLimitAsync(_nodeAdmin, request with { Highest = null }, TestEnd));
+        await SucceedAsync(_supervision.SaveLimitAsync(_nodeAdmin, request with { Highest = null }, TestEnd));
         Assert.Equal(5120u, await ReadStorageAsync(_test.Tavern));
         Assert.Equal(
             AdministrationError.InvalidServerLimit,
-            await _administration.SaveLimitAsync(_nodeAdmin, request with { Highest = -1 }, TestEnd));
+            await _supervision.SaveLimitAsync(_nodeAdmin, request with { Highest = -1 }, TestEnd));
     }
 
     [Theory]
@@ -173,10 +176,10 @@ public sealed class ServerAdministrationTests : IAsyncLifetime
         var setting = new AdministeredSetting(1, 1, 1, 1);
         Task<AdministrationError>[] tries =
         [
-            _administration.SuspendAsync(stranger, Because("x"), TestEnd),
-            _administration.DeleteAsync(stranger, Because("x"), TestEnd),
-            _administration.NameOwnerAsync(stranger, new NameOwnerRequest(_tavern, "Owner", "x"), TestEnd),
-            _administration.SaveLimitAsync(stranger, limit, TestEnd),
+            _supervision.SuspendAsync(stranger, Because("x"), TestEnd),
+            _supervision.DeleteAsync(stranger, Because("x"), TestEnd),
+            _supervision.NameOwnerAsync(stranger, new NameOwnerRequest(_tavern, "Owner", "x"), TestEnd),
+            _supervision.SaveLimitAsync(stranger, limit, TestEnd),
             _administration.SaveSettingAsync(stranger, setting, TestEnd),
             _administration.SetCreatorAsync(stranger, new ServerCreatorRequest("Stranger", true), TestEnd),
             _administration.SaveCreationAsync(

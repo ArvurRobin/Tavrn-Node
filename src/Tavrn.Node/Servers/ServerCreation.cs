@@ -66,10 +66,10 @@ internal static class ServerCreation
     {
         return connection.ReadAll(
             ListCreatorsSql,
-            reader => new AccountIdentity(
-                new AccountId(reader.GetInt64(0)),
-                reader.GetString(1),
-                reader.GetBoolean(2)));
+            row => new AccountIdentity(
+                new AccountId(row.GetInt64(0)),
+                row.GetString(1),
+                row.GetBoolean(2)));
     }
 
     /// <summary>

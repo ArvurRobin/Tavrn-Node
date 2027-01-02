@@ -104,7 +104,7 @@ internal sealed class LiveSignals
 
         return
         [
-            .. MemberStore.ListIds(connection, server.Number)
+            .. _permissions.ListMembers(connection, server.Number)
                 .Where(member => member != account
                     && connected.Contains(member)
                     && _permissions.Find(connection, server.Number, member)!.CanRead(channel)),
