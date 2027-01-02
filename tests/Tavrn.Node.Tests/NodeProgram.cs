@@ -122,9 +122,39 @@ internal sealed class NodeProgram : IDisposable
         {
             _process.Kill(entireProcessTree: true);
             _process.WaitForExit();
+            WaitForFiles();
         }
 
         _process.Dispose();
+    }
+
+    /// <summary>
+    /// Waits until nothing uses the files of the Node any more. The process above is only the one that starts the Node.
+    /// Windows ends the Node itself a moment later, and until then, its folder cannot be deleted.
+    /// </summary>
+    private void WaitForFiles()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            SpinWait.SpinUntil(() => !IsAnyFileInUse(), s_patience);
+        }
+    }
+
+    private bool IsAnyFileInUse()
+    {
+        try
+        {
+            foreach (string path in Directory.EnumerateFiles(_dataFolder, "*", SearchOption.AllDirectories))
+            {
+                using FileStream file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+
+            return false;
+        }
+        catch (IOException)
+        {
+            return Directory.Exists(_dataFolder);
+        }
     }
 
     private static string FindProgram()
