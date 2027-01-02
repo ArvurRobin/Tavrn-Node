@@ -72,10 +72,10 @@ dotnet run --project src/Tavrn.TestClient -- localhost:8080
 ```
 
 It first shows the fingerprint of the Node's key. Compare it with the line `KeyInUse` in the log of the Node, then log
-in. `help` lists what you can do. To chat, choose a channel with `go general` and write with `say Hello`. To see how an
-app catches up, start a second one with its own profile, for example `-- localhost:8080 second.json`, break the
-connection of the first with `drop`, and change your username in the second. The profile file keeps you logged in, so do
-not give it to anyone.
+in. `help` lists what you can do. To chat, choose a channel with `go general`, write with `say Hello` and send a file
+with `send picture.png`. To see how an app catches up, start a second one with its own profile, for example
+`-- localhost:8080 second.json`, break the connection of the first with `drop`, and change your username in the second.
+The profile file keeps you logged in, so do not give it to anyone.
 
 ### Native program
 

@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
+using Tavrn.Node.Tests.Files;
 using Tavrn.Testing;
 using Xunit;
 
@@ -91,6 +93,43 @@ public sealed class TestClientTests : IAsyncLifetime
         await client.WaitForAsync("Robin: ServerCreated  Inn");
         await client.WaitForAsync("Refused: IsOwner.");
         await client.WaitForAsync("Ends the client.");
+    }
+
+    [Fact]
+    public async Task Person_SendsAndSavesFiles()
+    {
+        string notes = _temporary.File("notes.txt");
+        string picture = _temporary.File("wave.png");
+        string export = _temporary.File("export.zip");
+        await File.WriteAllTextAsync(notes, "Hello", TestEnd);
+        await File.WriteAllBytesAsync(picture, Pictures.Png(), TestEnd);
+        using ConsoleProgram client = Start();
+        await client.TypeAsync("yes", "Robin", RunningNode.Password, _backupCodes[0]);
+        await client.WaitForAsync("Connected to");
+
+        await client.TypeAsync(
+            "go general",
+            $"send {notes} Read this",
+            $"add sticker wave {picture}",
+            $"add emoji wave {picture}",
+            $"add sticker notes {notes}",
+            "items sticker",
+            "send missing",
+            $"export {export} 000000",
+            $"export {export} {_backupCodes[1]}");
+
+        await client.WaitForAsync(": notes.txt (5 bytes)");
+        await client.WaitForAsync("\"wave\"");
+        await client.WaitForAsync("Refused: WrongFileType.");
+        await client.WaitForAsync("It did not work:");
+        await client.WaitForAsync("Refused: WrongCode.");
+        await client.WaitForAsync($"Saved as {export}.");
+
+        string file = Regex.Match(client.Output, @"file (\d+): notes").Groups[1].Value;
+        string saved = _temporary.File("saved.txt");
+        await client.TypeAsync($"save {file} {saved}");
+        await client.WaitForAsync($"Saved as {saved}.");
+        Assert.Equal("Hello", await File.ReadAllTextAsync(saved, TestEnd));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Tavrn.Hosting.Backups;
 using Tavrn.Hosting.Storage;
+using Tavrn.Node.Files;
 using Tavrn.Node.Identity;
 
 namespace Tavrn.Node.Backups;
@@ -13,6 +14,7 @@ internal sealed class NodeBackups : IDisposable
     private readonly DataFolder _dataFolder;
     private readonly NodeKeys _keys;
     private readonly BackupMaker _maker;
+    private readonly ContentFolder _files;
     private readonly TimeProvider _time;
     private readonly ILogger<NodeBackups> _logger;
     private readonly SemaphoreSlim _turn = new(1);
@@ -24,6 +26,7 @@ internal sealed class NodeBackups : IDisposable
         Database database,
         DataFolder dataFolder,
         NodeKeys keys,
+        ContentFolder files,
         TimeProvider time,
         ILogger<NodeBackups> logger)
     {
@@ -31,6 +34,7 @@ internal sealed class NodeBackups : IDisposable
         _dataFolder = dataFolder;
         _keys = keys;
         _maker = new BackupMaker(dataFolder, keys);
+        _files = files;
         _time = time;
         _logger = logger;
     }
@@ -61,13 +65,14 @@ internal sealed class NodeBackups : IDisposable
             BackupFolder folder = FolderOf(settings);
             long start = _time.GetTimestamp();
             var pace = new Pace(share, cancellationToken);
-            BackupProblem problem = await RunOnOwnThreadAsync(() => Create(folder, pace));
+            (BackupProblem problem, FileBackup? files) = await RunOnOwnThreadAsync(() => Create(folder, pace));
             await RememberAsync(problem, cancellationToken);
             if (problem == BackupProblem.None)
             {
                 long durationS = (long)_time.GetElapsedTime(start).TotalSeconds;
                 NodeLog.BackupCreated(_logger, durationS);
-                await CleanUpAsync(folder, settings, cancellationToken);
+                await WarnAboutLostFilesAsync(files!, cancellationToken);
+                await CleanUpAsync(folder, files!, settings, cancellationToken);
             }
             else
             {
@@ -135,23 +140,44 @@ internal sealed class NodeBackups : IDisposable
             TaskScheduler.Default);
     }
 
-    private BackupProblem Create(BackupFolder folder, Pace pace)
+    /// <returns>The copies of the files belong to the clean-up. Without a problem, they are always there.</returns>
+    private (BackupProblem Problem, FileBackup? Files) Create(BackupFolder folder, Pace pace)
     {
         try
         {
-            return _maker.Create(folder, _time.GetUtcNow(), pace);
+            var copies = new BackupFileStore(folder.Path, BackupMaker.Program, [_keys.BackupKey]);
+            var files = new FileBackup(_files, copies);
+            return (_maker.Create(folder, files, _time.GetUtcNow(), pace), files);
         }
         catch (InvalidDataException)
         {
-            return BackupProblem.BackupDamaged;
+            return (BackupProblem.BackupDamaged, null);
         }
         catch (Exception error) when (IsDiskFull(error))
         {
-            return BackupProblem.DiskFull;
+            return (BackupProblem.DiskFull, null);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or SqliteException)
         {
-            return BackupProblem.FolderUnusable;
+            return (BackupProblem.FolderUnusable, null);
+        }
+    }
+
+    /// <summary>A damaged disk is best noticed while older backups still have the files.</summary>
+    private async Task WarnAboutLostFilesAsync(FileBackup files, CancellationToken cancellationToken)
+    {
+        if (files.Lost.Count == 0)
+        {
+            return;
+        }
+
+        // Some may only be gone because people have deleted them during the backup.
+        int lost = await _database.ReadAsync(
+            connection => files.Lost.Count(hash => FileStore.IsKnown(connection, hash)),
+            cancellationToken);
+        if (lost > 0)
+        {
+            NodeLog.FilesDamaged(_logger, lost);
         }
     }
 
@@ -186,12 +212,22 @@ internal sealed class NodeBackups : IDisposable
     /// <summary>Deletes old backups, and then the entries about deletions that none of the others needs.</summary>
     private async Task CleanUpAsync(
         BackupFolder folder,
+        FileBackup files,
         BackupSettings settings,
         CancellationToken cancellationToken)
     {
         try
         {
             IReadOnlyList<StoredBackup> backups = folder.CleanUp(settings.Retention, _time.GetUtcNow());
+            if (backups.Count > 0)
+            {
+                await RunOnOwnThreadAsync(() =>
+                {
+                    files.CleanUp(backups[0].CreatedAt, backups[^1].CreatedAt);
+                    return true;
+                });
+            }
+
             long known = backups.Count == 0 ? 0 : ReadNewestDeletion(backups[^1].Path);
             long latest = (_time.GetUtcNow() - settings.LongestKept).ToUnixTimeMilliseconds();
             await _database.WriteAsync(

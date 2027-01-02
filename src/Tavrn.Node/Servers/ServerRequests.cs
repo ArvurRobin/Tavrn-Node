@@ -45,6 +45,23 @@ internal sealed class ServerRequests
         }
     }
 
+    /// <summary>Reads something for a web request, after the same checks as for every other request of a member.</summary>
+    /// <param name="account">Who asks.</param>
+    /// <param name="server">On which Server.</param>
+    /// <param name="read">Checks what the member may do, and reads what it needs.</param>
+    /// <param name="cancellationToken">Gives up waiting.</param>
+    /// <exception cref="RefusedException">The member may not do that, or is none.</exception>
+    public Task<T> ReadAsync<T>(
+        AccountId account,
+        ServerId server,
+        Func<ServerContext, T> read,
+        CancellationToken cancellationToken)
+    {
+        return _database.ReadAsync(
+            connection => read(CreateContext(connection, account, server, worksSuspended: false, worksDeleted: false)),
+            cancellationToken).AsTask();
+    }
+
     /// <summary>Returns which Server a request is about, or nothing if it does not say so correctly.</summary>
     public static ServerId? ReadServerId(Request request)
     {
@@ -153,15 +170,25 @@ internal sealed class ServerRequests
         Request request,
         ServerRoute route)
     {
-        ServerRow? server = ReadServerId(request) is ServerId id ? ServerStore.Find(connection, id) : null;
+        return CreateContext(connection, account, ReadServerId(request), route.WorksSuspended, route.WorksDeleted);
+    }
+
+    private ServerContext CreateContext(
+        SqliteConnection connection,
+        AccountId account,
+        ServerId? serverId,
+        bool worksSuspended,
+        bool worksDeleted)
+    {
+        ServerRow? server = serverId is ServerId id ? ServerStore.Find(connection, id) : null;
         MemberAccess? access = server is null ? null : _services.Permissions.Find(connection, server.Number, account);
         ServerContext.Require(access is not null, ErrorCode.NotFound);
 
         // For everyone except its Owner, a deleted Server no longer exists.
         bool isInReach = !server!.IsDeleted
-            || (route.WorksDeleted && access!.IsOwner && !server.IsDeletedByNodeAdmin);
+            || (worksDeleted && access!.IsOwner && !server.IsDeletedByNodeAdmin);
         ServerContext.Require(isInReach, ErrorCode.NotFound);
-        ServerContext.Require(!server.IsSuspended || route.WorksSuspended, ErrorCode.ServerSuspended);
+        ServerContext.Require(!server.IsSuspended || worksSuspended, ErrorCode.ServerSuspended);
         return new ServerContext(connection, server, access!, _services, _time.GetUtcNow());
     }
 }

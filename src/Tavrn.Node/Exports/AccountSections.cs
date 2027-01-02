@@ -4,7 +4,7 @@ namespace Tavrn.Node.Exports;
 /// Everything that the Node stores about a person. Whoever adds a table with such data adds it here as well. Secrets
 /// such as the protected password are left out, because they would only help a thief.
 /// </summary>
-internal static class ExportSections
+internal static class AccountSections
 {
     private const string AccountSql = """
         SELECT 0, 0, account_id AS accountId, username, email, created_at AS createdAt, last_used_at AS lastUsedAt,
@@ -56,6 +56,7 @@ internal static class ExportSections
         SELECT messages.server_number, messages.message_id, messages.message_id AS messageId,
             display_name AS server, channels.name AS channel, threads.name AS thread,
             sent_at AS sentAt, edited_at AS editedAt, text, reply_to_id AS answersMessageId,
+            CAST(item_id AS TEXT) AS itemId,
             (SELECT group_concat(poll_options.text, char(10)) FROM poll_options
                 WHERE poll_options.message_id = messages.message_id) AS pollOptions
         FROM messages JOIN servers USING (server_number)
@@ -118,6 +119,46 @@ internal static class ExportSections
         ORDER BY entry_id LIMIT $most
         """;
 
+    private const string AttachmentsSql = """
+        SELECT attachments.server_number, file_id, CAST(file_id AS TEXT) AS fileId, message_id AS messageId,
+            display_name AS server, attachments.name, size
+        FROM messages JOIN attachments USING (message_id)
+            JOIN servers ON servers.server_number = attachments.server_number
+        WHERE author_id = $account AND (attachments.server_number, file_id) > ($server, $item)
+        ORDER BY attachments.server_number, file_id LIMIT $most
+        """;
+
+    // Not sent yet. They are deleted after a day.
+    private const string UploadsSql = """
+        SELECT 0, 0, CAST(upload_id AS TEXT) AS fileId, display_name AS server, uploads.name, size,
+            started_at AS startedAt
+        FROM uploads JOIN servers USING (server_number) WHERE account_id = $account
+        """;
+
+    private const string ItemsSql = """
+        SELECT server_number, item_id, CAST(item_id AS TEXT) AS itemId, display_name AS server,
+            CASE kind WHEN 1 THEN 'Sticker' WHEN 2 THEN 'Gif' ELSE 'Emoji' END AS kind, repository_items.name,
+            added_at AS addedAt
+        FROM repository_items JOIN servers USING (server_number)
+        WHERE added_by = $account AND (server_number, item_id) > ($server, $item)
+        ORDER BY server_number, item_id LIMIT $most
+        """;
+
+    /// <summary>The content of everything above that has a file.</summary>
+    public const string FilesSql = """
+        SELECT server, id, CAST(id AS TEXT), name, hash, media_type FROM (
+            SELECT attachments.server_number AS server, file_id AS id, name, file_number, media_type
+            FROM messages JOIN attachments USING (message_id) WHERE author_id = $account
+            UNION ALL
+            SELECT server_number, upload_id, name, file_number, media_type
+            FROM uploads WHERE account_id = $account AND file_number IS NOT NULL
+            UNION ALL
+            SELECT server_number, item_id, name, file_number, media_type
+            FROM repository_items WHERE added_by = $account)
+            JOIN files USING (file_number)
+        WHERE (server, id) > ($server, $item) ORDER BY server, id LIMIT $most
+        """;
+
     public static readonly IReadOnlyList<ExportSection> All =
     [
         new("account", AccountSql),
@@ -129,6 +170,9 @@ internal static class ExportSections
         new("bans", BansSql),
         new("timeOuts", TimeOutsSql),
         new("messages", MessagesSql, IsLong: true),
+        new("attachments", AttachmentsSql, IsLong: true),
+        new("waitingUploads", UploadsSql),
+        new("addedItems", ItemsSql, IsLong: true),
         new("reactions", ReactionsSql, IsLong: true),
         new("votes", VotesSql, IsLong: true),
         new("threads", ThreadsSql),

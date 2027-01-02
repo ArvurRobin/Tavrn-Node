@@ -87,15 +87,24 @@ Visual C++ Redistributable that the Node needs.
 
 Stop it with `sc.exe stop "Tavrn Node"` and remove it with `sc.exe delete "Tavrn Node"`. The data stays.
 
+## Files
+
+What people send and add to Servers is in the folder `files` in the data folder. It can become large: each Server may
+store 5 GB at first. You can change that under "Manage this Node". The Node always leaves 1 GB of the disk free for
+messages and everything else. Once less is free, it refuses files, and "Manage this Node" says so.
+
+Do not change or delete anything in this folder yourself. The names of the files there say nothing about their content.
+
 ## Backups
 
 Every night at 3 o'clock, the Node saves itself with all its Servers into one encrypted file, and tests whether that
-file works. It keeps the newest backup of each of the last 7 days, and one for each of the 4 weeks before. All of that
+file works. The files that people have sent are encrypted one by one into the folder `tavrn-node-files` beside it. All
+backups share this folder, so each file is only copied once. It keeps the newest backup of each of the last 7 days, and one for each of the 4 weeks before. All of that
 can be changed under "Manage this Node", where you can also start a backup.
 
 The backups are in the folder `backups` in the data folder. There, they help against mistakes, but not against a broken
-disk. So choose a folder on another disk, or copy the files to another machine regularly, **always together with the file
-`tavrn-node.tavrn-deletions`**. This list remembers what people have deleted since, so that it does not come back with an
+disk. So choose a folder on another disk, or copy **the whole folder** to another machine regularly. Besides the backups,
+it contains the folder `tavrn-node-files` and the file `tavrn-node.tavrn-deletions`. This list remembers what people have deleted since, so that it does not come back with an
 old backup. The files are encrypted, so the other machine cannot read them.
 
 On Linux, first allow the service to write into another folder. Run `sudo systemctl edit tavrn-node` and enter the
@@ -121,8 +130,9 @@ sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node restore /var/lib/tavrn-node/backup
 sudo systemctl start tavrn-node
 ```
 
-On another machine, install the Node there, stop it, and copy the backup, the list of deletions and the recovery file
-to it. The account `tavrn-node` must be able to read them. Then add the recovery file:
+On another machine, install the Node there, stop it, and copy the backup, the folder `tavrn-node-files`, the list of
+deletions and the recovery file to it. The first three must be in the same folder, and the account `tavrn-node` must be
+able to read all of them. Then add the recovery file:
 
 ```shell
 sudo -u tavrn-node /opt/tavrn-node/Tavrn.Node restore <backup> --recovery-file <recovery file>

@@ -3,6 +3,7 @@ using Tavrn.Hosting.Security;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -98,6 +99,7 @@ internal static class Joining
         if (request.DeletesMessages)
         {
             MessageRemovals.AddAuthor(context.Connection, context.Account, context.Server);
+            ItemActions.RemoveAllOf(context.Connection, context.Account, context.Server);
         }
 
         RemoveMember(context.Connection, context.Permissions, context.Server, context.Account);

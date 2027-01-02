@@ -42,7 +42,8 @@ public sealed class EveryRequestTests : IAsyncLifetime
             IEnumerable<FieldDescriptor> names = content.MessageType.Fields.InDeclarationOrder()
                 .Where(field => field.Name.EndsWith("_id", StringComparison.Ordinal))
                 .Where(field => field.Name is not ("after_account_id" or "before_entry_id"
-                    or "before_message_id" or "after_message_id" or "after_report_id" or "author_id"));
+                    or "before_message_id" or "after_message_id" or "after_report_id" or "after_item_id"
+                    or "author_id"));
             foreach (FieldDescriptor name in names)
             {
                 data.Add(content.FieldNumber, name.Name);
@@ -105,7 +106,7 @@ public sealed class EveryRequestTests : IAsyncLifetime
             (IMessage)body.Accessor.GetValue(mixed),
             name.Accessor.GetValue((IMessage)body.Accessor.GetValue(foreign)));
 
-        // Creating something without a category uses no other name. Everything else is valid apart from this one name.
+        // Creating something without a category uses no other name, and neither does a message without a sticker. Everything else is valid apart from this one name.
         if (!mixed.Equals(request))
         {
             Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(_test.Owner, mixed));
@@ -113,7 +114,7 @@ public sealed class EveryRequestTests : IAsyncLifetime
         }
         else
         {
-            Assert.Equal("category_id", field);
+            Assert.True(field is "category_id" or "item_id", field);
         }
     }
 
@@ -234,8 +235,8 @@ public sealed class EveryRequestTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// Who may only invite cannot cancel the invitations of others, so the request gets an own one. And writing into a
-    /// thread needs one more permission than writing into the channel.
+    /// Who may only invite cannot cancel the invitations of others, so the request gets an own one, and the same is true
+    /// for uploads. Writing into a thread needs one more permission than writing into the channel.
     /// </summary>
     private async Task<Request> AdaptAsync(AccountId author, Request request)
     {
@@ -251,6 +252,12 @@ public sealed class EveryRequestTests : IAsyncLifetime
             Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(author, request.Clone()));
             var create = new Request { CreateInvite = new CreateInviteRequest { ValidHours = 1 } };
             request.CancelInvite.InviteId = (await _test.SucceedAsync(author, create)).CreatedInvite.InviteId;
+        }
+
+        if (request.AddItem is not null)
+        {
+            Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(author, request.Clone()));
+            request.AddItem.UploadId = await _test.AddUploadAsync(author, ItemKind.Sticker);
         }
 
         return request;
@@ -299,6 +306,7 @@ public sealed class EveryRequestTests : IAsyncLifetime
             "server_time_outs", "server_settings", "action_log", "event_log",
             "messages", "threads", "reactions", "mentions", "polls", "poll_options", "poll_votes", "read_markers",
             "message_removals", "reports", "notices",
+            "uploads", "attachments", "repository_items", "foreign_items",
         ];
         IEnumerable<string> counts = tables.Select(table => $"(SELECT COUNT(*) FROM {table})");
         return (string)await _test.Accounts.ReadAsync($"SELECT {string.Join(" || ' ' || ", counts)}", TestEnd);

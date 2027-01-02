@@ -1,5 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Node.Chat;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 
 namespace Tavrn.Node.Accounts;
@@ -76,6 +77,7 @@ internal static class AccountArchive
             if (AccountDeletionStore.DeletesMessages(connection, account))
             {
                 MessageRemovals.AddAuthor(connection, account, server: null);
+                ItemActions.RemoveAllOf(connection, account, server: null);
             }
 
             Memberships.Forget(connection, account);

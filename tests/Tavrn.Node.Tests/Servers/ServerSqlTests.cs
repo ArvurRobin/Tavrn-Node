@@ -3,7 +3,9 @@ using System.Text.RegularExpressions;
 using Tavrn.Node.ActionLogs;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Exports;
+using Tavrn.Node.Files;
 using Tavrn.Node.Reports;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Tests.Accounts;
 using Xunit;
@@ -47,6 +49,15 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         // The counter of all messages.
         "MessageStore.ReadNewestSql",
 
+        // The disk and its clean-up belong to the whole Node.
+        "UploadStore.IsWaitingSql",
+        "UploadStore.CountMissingBytesSql",
+        "UploadStore.HasOldSql",
+        "UploadStore.RemoveOldSql",
+
+        // The Servers that use an item of another one.
+        "ItemStore.ListUsersSql",
+
         // The values that count for all Servers.
         "SettingStore.ReadRuleSql",
         "SettingStore.SetRuleSql",
@@ -65,7 +76,9 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
                     || name == typeof(ActionLogStore).Namespace
                     || name == typeof(MessageStore).Namespace
                     || name == typeof(ReportStore).Namespace
-                    || name == typeof(ExportSections).Namespace));
+                    || name == typeof(UploadStore).Namespace
+                    || name == typeof(ItemStore).Namespace
+                    || name == typeof(AccountSections).Namespace));
         foreach (Type type in types)
         {
             const BindingFlags Constants =
@@ -102,7 +115,7 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
     [MemberData(nameof(EveryQuery))]
     public void Query_NamesItsServer(string name, string sql)
     {
-        if (name.StartsWith("ExportSections.", StringComparison.Ordinal))
+        if (name.StartsWith("AccountSections.", StringComparison.Ordinal))
         {
             // An export contains one person's data of all Servers.
             Assert.Contains("= $account", sql, StringComparison.Ordinal);
@@ -126,7 +139,7 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         // Servers. The counters and the list of messages to delete are tiny tables. An export is rare enough to read
         // the log once.
         if (name is "ServerStore.ListNumbersSql" or "ServerCreation.ListCreatorsSql"
-            or "MessageStore.ReadNewestSql" or "RemovalStore.FindNextSql" or "ExportSections.LogEntriesSql")
+            or "MessageStore.ReadNewestSql" or "RemovalStore.FindNextSql" or "AccountSections.LogEntriesSql")
         {
             return;
         }
@@ -141,9 +154,12 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
     [GeneratedRegex(
         @"\b(roles|groups|role_levels|group_levels|server_members|group_members|categories|channels|channel_levels"
             + @"|server_invites|server_applications|server_bans|server_time_outs|server_limits|server_settings"
-            + @"|messages|threads|reactions|mentions|polls|poll_options|poll_votes|read_markers|reports)\b")]
+            + @"|messages|threads|reactions|mentions|polls|poll_options|poll_votes|read_markers|reports"
+            + @"|uploads|attachments|repository_items|foreign_items)\b")]
     private static partial Regex TablesOfServers();
 
-    [GeneratedRegex(@"SCAN (?!CONSTANT ROW|\(subquery|places\b|\w+ VIRTUAL TABLE INDEX)")]
+    // The last two indexes only contain the few rows that the query needs.
+    [GeneratedRegex(@"SCAN (?!CONSTANT ROW|\(subquery|places\b|\w+ VIRTUAL TABLE INDEX"
+        + @"|files USING INDEX unused_files|uploads USING INDEX unfinished_uploads)")]
     private static partial Regex TableScan();
 }

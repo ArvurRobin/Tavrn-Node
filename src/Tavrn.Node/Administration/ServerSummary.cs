@@ -7,6 +7,7 @@ namespace Tavrn.Node.Administration;
 /// <param name="IsListed">Whether everyone on the Node can find it.</param>
 /// <param name="Owner">The username of the Owner.</param>
 /// <param name="Members">How many members it has.</param>
+/// <param name="StoredBytes">How much storage its files take.</param>
 /// <param name="SuspensionReason">Nothing unless it is suspended.</param>
 /// <param name="DeletedAt">Nothing unless it is in the archive. Milliseconds since 1970, UTC.</param>
 /// <param name="Limits">Where it has other limits than all others.</param>
@@ -17,6 +18,7 @@ internal sealed record ServerSummary(
     bool IsListed,
     string Owner,
     long Members,
+    long StoredBytes,
     string? SuspensionReason,
     long? DeletedAt,
     IReadOnlyList<ServerLimit> Limits);

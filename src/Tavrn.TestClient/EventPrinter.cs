@@ -99,6 +99,8 @@ internal sealed class EventPrinter : INodeListener
             Event.ContentOneofCase.ThreadChanged => $"{name}: {ChatAnswers.Describe(change.ThreadChanged)}",
             Event.ContentOneofCase.ThreadRemoved => $"Thread {change.ThreadRemoved.ThreadId} on {name} is gone.",
             Event.ContentOneofCase.ReportsChanged => $"The reports on {name} have changed.",
+            Event.ContentOneofCase.ItemChanged => $"{name}: {ChatAnswers.Describe(change.ItemChanged)}",
+            Event.ContentOneofCase.ItemRemoved => $"{name}: item {change.ItemRemoved.ItemId} is gone.",
             _ => "Something this version does not know.",
         };
     }

@@ -1,3 +1,5 @@
+using Tavrn.Node.Files;
+using Tavrn.Node.Tests.Files;
 using Xunit;
 
 namespace Tavrn.Node.Tests.Restore;
@@ -10,6 +12,8 @@ public sealed class NodeMoveTests : IAsyncLifetime
     private readonly RunningNode _node = new();
     private readonly RestoreCommand _other = new();
 
+    private string[] _codes = [];
+
     private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
 
     private string TransferFile => _other.PathOf("node.transfer");
@@ -17,7 +21,7 @@ public sealed class NodeMoveTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _node.StartAsync(TestEnd);
-        await _node.SetUpAsync(TestEnd);
+        _codes = await _node.SetUpAsync(TestEnd);
     }
 
     public ValueTask DisposeAsync()
@@ -30,6 +34,9 @@ public sealed class NodeMoveTests : IAsyncLifetime
     [Fact]
     public async Task Move_TakesEverythingAlongAndStopsTheOldNode()
     {
+        using var app = new FileApp();
+        await app.LogInAsync(_node, "Robin", _codes[0]);
+        await app.SendAsync("an uploaded file"u8.ToArray());
         _node.Program.Kill();
         await _node.Program.WaitForExitAsync(TestEnd);
 
@@ -45,6 +52,9 @@ public sealed class NodeMoveTests : IAsyncLifetime
                 await File.ReadAllBytesAsync(Path.Combine(_node.FolderPath, name), TestEnd),
                 await File.ReadAllBytesAsync(_other.PathOf(name), TestEnd));
         }
+
+        string file = Assert.Single(new ContentFolder(_other.Folder).ListContents()).Path;
+        Assert.Equal("an uploaded file", await File.ReadAllTextAsync(file, TestEnd));
 
         // The new one runs with the same port and data. The old one refuses to start, also without the port in use.
         (int old, _, string reason) = await RestoreCommand.RunInAsync(_node.FolderPath, password: null);

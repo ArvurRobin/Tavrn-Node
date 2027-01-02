@@ -142,7 +142,7 @@ async function exportData({ accountId, username })
 {
   const code = await askForCode(`The file contains everything that this Node stores about ${username}, also their `
     + "messages. Only do this if they have asked for it, and send it only to them. The log will show it.");
-  if (code !== null && await askForFile("/accounts/export", { accountId, code }, `tavrn-data-${accountId}.json`))
+  if (code !== null && await askForFile("/accounts/export", { accountId, code }, `tavrn-data-${accountId}.zip`))
   {
     await refresh();
     showNotice(`The data of ${username} is saved as a file.`);
@@ -215,6 +215,7 @@ async function refresh()
   if (state)
   {
     showWaiting(state.waitingAccounts);
+    byId("disk-full").hidden = !state.isDiskNearlyFull;
     showInvites(state.invites);
     showMailUse(state.mail);
     await searchAccounts();

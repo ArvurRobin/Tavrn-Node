@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.ActionLogs;
+using Tavrn.Node.Files;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Mail;
 using Tavrn.Node.SignUp;
@@ -18,6 +19,7 @@ internal sealed class NodeAdministration
     private readonly NodeMail _mail;
     private readonly ConnectionRule _connections;
     private readonly InactiveAccounts _inactiveAccounts;
+    private readonly ContentFolder _files;
     private readonly TimeProvider _time;
 
     public NodeAdministration(
@@ -27,6 +29,7 @@ internal sealed class NodeAdministration
         NodeMail mail,
         ConnectionRule connections,
         InactiveAccounts inactiveAccounts,
+        ContentFolder files,
         TimeProvider time)
     {
         _accounts = accounts;
@@ -35,6 +38,7 @@ internal sealed class NodeAdministration
         _mail = mail;
         _connections = connections;
         _inactiveAccounts = inactiveAccounts;
+        _files = files;
         _time = time;
     }
 
@@ -47,7 +51,8 @@ internal sealed class NodeAdministration
             _legalPage.Information,
             _mail.Settings,
             _connections.MostPerAddress,
-            await _inactiveAccounts.ReadMonthsAsync(cancellationToken));
+            await _inactiveAccounts.ReadMonthsAsync(cancellationToken),
+            _files.IsDiskNearlyFull);
     }
 
     public async Task<AdministrationError> SaveSignUpAsync(

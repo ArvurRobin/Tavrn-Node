@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
+using Tavrn.Node.Files;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol.Messages;
 
@@ -25,7 +27,8 @@ internal static class MessageReader
             COALESCE((SELECT threads.thread_id FROM threads WHERE threads.server_number = messages.server_number
                 AND threads.channel_id = messages.channel_id AND threads.message_id = messages.message_id), 0),
             (SELECT group_concat(emoji, ' ') FROM reactions
-                WHERE reactions.message_id = messages.message_id AND account_id = $account)
+                WHERE reactions.message_id = messages.message_id AND account_id = $account),
+            attachment_count, messages.item_id
         """;
 
     private const string FromMessages = "FROM messages LEFT JOIN accounts ON accounts.account_id = author_id";
@@ -74,9 +77,9 @@ internal static class MessageReader
             ("$message", message),
             ("$server", server.Value),
             ("$account", SqliteValue.Nothing));
-        if (found is { Poll: not null })
+        if (found is not null)
         {
-            PollStore.Fill(connection, server, found, account: null);
+            Fill(connection, server, found, reader: null);
         }
 
         return found;
@@ -171,15 +174,32 @@ internal static class MessageReader
         var page = new MessagePage { HasMore = messages.Count > most };
         foreach (Message message in messages.Take(most))
         {
-            if (message.Poll is not null)
-            {
-                PollStore.Fill(connection, server, message, reader);
-            }
-
+            Fill(connection, server, message, reader);
             page.Messages.Add(message);
         }
 
         return page;
+    }
+
+    /// <summary>Adds what few messages have. It was only noted so far, because their rows were still being read.</summary>
+    private static void Fill(SqliteConnection connection, ServerNumber server, Message message, AccountId? reader)
+    {
+        if (message.Poll is not null)
+        {
+            PollStore.Fill(connection, server, message, reader);
+        }
+
+        if (message.Attachments.Count > 0)
+        {
+            message.Attachments.Clear();
+            message.Attachments.AddRange(AttachmentStore.List(connection, server, (long)message.MessageId));
+        }
+
+        if (message.Item is not null
+            && ItemStore.Find(connection, server, (long)message.Item.ItemId) is { IsHidden: false } item)
+        {
+            message.Item.Item = item;
+        }
     }
 
     private static Message Read(SqliteRow row, bool withOwnMarks)
@@ -205,10 +225,21 @@ internal static class MessageReader
         message.ReplyToId = (ulong)row.GetInt64(9);
         message.IsPinned = row.GetBoolean(10);
         AddReactions(message, row.GetStringOrNull(11));
+
+        // These only get their content in Fill.
         if (row.GetBoolean(12))
         {
-            // Filled later, because this row is still being read.
             message.Poll = new Poll();
+        }
+
+        if (row.GetBoolean(15))
+        {
+            message.Attachments.Add(new Attachment());
+        }
+
+        if (row.GetInt64OrNull(16) is long item)
+        {
+            message.Item = new MessageItem { ItemId = (ulong)item };
         }
 
         if (withOwnMarks)

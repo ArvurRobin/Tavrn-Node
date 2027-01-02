@@ -39,6 +39,7 @@ internal sealed class TestBackups : IAsyncDisposable
             Accounts.Database,
             DataFolder,
             Accounts.Keys,
+            Accounts.Files,
             Accounts.Clock,
             NullLogger<NodeBackups>.Instance);
     }

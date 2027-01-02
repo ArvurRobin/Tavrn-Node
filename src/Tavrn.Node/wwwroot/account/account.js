@@ -165,7 +165,7 @@ async function exportData()
 {
   const code = await askForCode("The file contains everything that this Node stores about you. Keep it in a safe "
     + "place.");
-  if (code !== null && await askForFile("account/export", { code }, "tavrn-data.json"))
+  if (code !== null && await askForFile("account/export", { code }, "tavrn-data.zip"))
   {
     showNotice("Your data is saved as a file.");
   }

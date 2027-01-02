@@ -31,4 +31,7 @@ internal enum DeletionKind
 
     /// <summary>An account that was never approved.</summary>
     RefusedAccount = 8,
+
+    /// <summary>A sticker, GIF or custom emoji.</summary>
+    Item = 9,
 }

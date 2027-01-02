@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.ActionLogs;
+using Tavrn.Node.Files;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol.Messages;
 
@@ -164,6 +165,7 @@ internal sealed class ServerAdministration
             server.IsListed,
             AccountStore.ReadUsername(connection, server.Owner),
             MemberStore.Count(connection, server.Number),
+            FileStore.ReadStoredBytes(connection, server.Number),
             server.SuspensionReason,
             server.DeletedAt,
             [.. limits]);

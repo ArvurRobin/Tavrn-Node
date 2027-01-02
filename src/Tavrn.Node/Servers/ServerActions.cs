@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Events;
+using Tavrn.Node.Files;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -134,7 +135,12 @@ internal static class ServerActions
         context.Require(Permission.ServerSettings, PermissionLevels.ServerSettingsView);
         IEnumerable<SettingValue> settings = SettingRules.All
             .Select(setting => SettingStore.Read(context.Connection, context.Server, setting));
-        return new Reply { SettingList = new SettingList { Settings = { settings } } };
+        var list = new SettingList
+        {
+            Settings = { settings },
+            StoredBytes = (ulong)FileStore.ReadStoredBytes(context.Connection, context.Server),
+        };
+        return new Reply { SettingList = list };
     }
 
     public static Reply ChangeSetting(ServerContext context, ChangeSettingRequest request)

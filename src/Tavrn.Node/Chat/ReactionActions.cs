@@ -1,4 +1,5 @@
 using Tavrn.Node.Events;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -18,7 +19,11 @@ internal static class ReactionActions
             message.Place.Channel,
             Permission.Expressions,
             PermissionLevels.ExpressionsUse);
-        ServerContext.Require(Emoji.IsAllowed(request.Emoji), ErrorCode.InvalidText);
+
+        // Taking back is always possible, because a custom emoji can be gone by now.
+        ServerContext.Require(
+            !request.IsSet || Emoji.IsAllowed(request.Emoji) || CustomEmojis.TryUse(context, request.Emoji),
+            ErrorCode.InvalidText);
         ServerContext.Require(
             !request.IsSet
                 || ReactionStore.CountOtherEmojis(context.Connection, context.Server, message.Id, request.Emoji)
