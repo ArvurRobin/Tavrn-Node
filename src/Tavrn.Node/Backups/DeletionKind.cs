@@ -34,4 +34,7 @@ internal enum DeletionKind
 
     /// <summary>A sticker, GIF or custom emoji.</summary>
     Item = 9,
+
+    /// <summary>The item is the thumbnail of a channel. The channel can have another one by now.</summary>
+    Thumbnail = 10,
 }

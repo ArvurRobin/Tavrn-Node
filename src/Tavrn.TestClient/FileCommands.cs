@@ -19,6 +19,8 @@ internal sealed class FileCommands
         remove-item <item>
         hide-item <item>, unhide-item <item>
                                      For those of other Servers.
+        thumbnail <channel> <path>   Gives the channel a picture. Without a path, it is removed.
+        save-thumbnail <thumbnail> <path>
         export <path> <code>         Saves everything on the Server as a ZIP file. Only for Admins.
         """;
 
@@ -26,24 +28,28 @@ internal sealed class FileCommands
     private readonly NodeClient _client;
     private readonly JoinedServers _servers;
     private readonly ChatCommands _chat;
+    private readonly ServerCommands _names;
     private readonly string _sessionKey;
 
     /// <param name="channel">The way to the Node.</param>
     /// <param name="client">The live connection.</param>
     /// <param name="servers">Knows the chosen Server.</param>
     /// <param name="chat">Knows the chosen channel.</param>
+    /// <param name="names">Finds the channel that belongs to a name.</param>
     /// <param name="sessionKey">From the login.</param>
     public FileCommands(
         NodeChannel channel,
         NodeClient client,
         JoinedServers servers,
         ChatCommands chat,
+        ServerCommands names,
         string sessionKey)
     {
         _channel = channel;
         _client = client;
         _servers = servers;
         _chat = chat;
+        _names = names;
         _sessionKey = sessionKey;
     }
 
@@ -76,6 +82,15 @@ internal sealed class FileCommands
 
             case ["save-item", string item, string path]:
                 await SaveAsync(FileRules.PathOfItem(GetServer(), ChatCommands.ParseNumber(item)), path, stop);
+                return true;
+
+            case ["thumbnail", string channel, .. string[] path] when path.Length <= 1:
+                await SetThumbnailAsync(channel, path.FirstOrDefault(), stop);
+                return true;
+
+            case ["save-thumbnail", string thumbnail, string path]:
+                string address = FileRules.PathOfThumbnail(GetServer(), ChatCommands.ParseNumber(thumbnail));
+                await SaveAsync(address, path, stop);
                 return true;
 
             case ["add", "sticker" or "gif" or "emoji", string name, string path]:
@@ -142,6 +157,22 @@ internal sealed class FileCommands
             var add = new AddItemRequest { UploadId = upload, Name = name };
             ChatAnswers.Show(await AskAsync(new Request { AddItem = add }, stop));
         }
+    }
+
+    private async Task SetThumbnailAsync(string channel, string? path, CancellationToken stop)
+    {
+        var set = new SetChannelThumbnailRequest { ChannelId = await _names.FindChannelAsync(channel, stop) };
+        if (path is not null)
+        {
+            if (await UploadAsync(new StartUploadRequest { IsChannelThumbnail = true }, path, stop) is not ulong upload)
+            {
+                return;
+            }
+
+            set.UploadId = upload;
+        }
+
+        ChatAnswers.Show(await AskAsync(new Request { SetChannelThumbnail = set }, stop));
     }
 
     /// <returns>Nothing if the Node does not take the file. The user has seen the reason then.</returns>

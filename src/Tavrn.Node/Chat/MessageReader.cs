@@ -24,7 +24,8 @@ internal static class MessageReader
                 SELECT emoji, COUNT(*) AS count FROM reactions WHERE reactions.message_id = messages.message_id
                 GROUP BY emoji ORDER BY count DESC, emoji)),
             EXISTS (SELECT 1 FROM polls WHERE polls.message_id = messages.message_id),
-            COALESCE((SELECT threads.thread_id FROM threads WHERE threads.server_number = messages.server_number
+            COALESCE((SELECT threads.thread_id FROM threads WHERE messages.thread_id = 0
+                AND threads.server_number = messages.server_number
                 AND threads.channel_id = messages.channel_id AND threads.message_id = messages.message_id), 0),
             (SELECT group_concat(emoji, ' ') FROM reactions
                 WHERE reactions.message_id = messages.message_id AND account_id = $account),
@@ -36,6 +37,11 @@ internal static class MessageReader
     private const string FindSql = $"""
         {Columns} {FromMessages}
         WHERE messages.message_id = $message AND messages.server_number = $server
+        """;
+
+    private const string ReadAllSql = $"""
+        {Columns} {FromMessages}
+        WHERE messages.message_id IN (SELECT value FROM json_each($messages)) AND messages.server_number = $server
         """;
 
     private const string InPlace = $"""
@@ -83,6 +89,27 @@ internal static class MessageReader
         }
 
         return found;
+    }
+
+    /// <summary>Returns certain messages by their numbers, for example the first ones of several posts.</summary>
+    public static Dictionary<ulong, Message> ReadAll(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId reader,
+        IEnumerable<ulong> messages)
+    {
+        List<Message> found = connection.ReadAll(
+            ReadAllSql,
+            row => Read(row, withOwnMarks: true),
+            ("$server", server.Value),
+            ("$account", reader.Value),
+            ("$messages", $"[{string.Join(',', messages)}]"));
+        foreach (Message message in found)
+        {
+            Fill(connection, server, message, reader);
+        }
+
+        return found.ToDictionary(message => message.MessageId);
     }
 
     /// <summary>Returns the messages of a place that are closest to a limit, the oldest first.</summary>

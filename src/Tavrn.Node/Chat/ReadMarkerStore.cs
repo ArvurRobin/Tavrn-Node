@@ -16,17 +16,26 @@ internal static class ReadMarkerStore
         ON CONFLICT DO UPDATE SET message_id = excluded.message_id WHERE excluded.message_id > message_id
         """;
 
-    // The marker of the whole Server, on the newest message of all channels.
+    private const string BeginSql = """
+        INSERT INTO read_markers (server_number, account_id, channel_id, thread_id, message_id)
+        VALUES ($server, $account, $channel, $thread, $message - 1)
+        ON CONFLICT DO NOTHING
+        """;
+
+    // The marker of the whole Server, on the newest message of all channels. In a forum, that is the newest post.
     private const string StartSql = """
         INSERT INTO read_markers (server_number, account_id, channel_id, thread_id, message_id)
-        SELECT $server, $account, 0, 0, COALESCE(MAX((
-            SELECT MAX(message_id) FROM messages
-            WHERE messages.server_number = $server AND messages.channel_id = channels.channel_id
-                AND messages.thread_id = 0)), 0)
+        SELECT $server, $account, 0, 0, COALESCE(MAX(COALESCE(
+            (SELECT MAX(message_id) FROM messages
+                WHERE messages.server_number = $server AND messages.channel_id = channels.channel_id
+                    AND messages.thread_id = 0),
+            (SELECT MAX(message_id) FROM threads
+                WHERE threads.server_number = $server AND threads.channel_id = channels.channel_id))), 0)
         FROM channels WHERE channels.server_number = $server
         """;
 
-    // All channels, and the threads that the member has opened before. The marker of the whole Server counts as well.
+    // All channels, and the threads that the member has opened before or was mentioned in. The marker of the whole
+    // Server counts as well. Only forums have no messages of their own, so there the newest post counts.
     private const string ListUnreadSql = """
         WITH places AS (
             SELECT channels.channel_id, 0 AS thread_id, COALESCE(message_id, 0) AS read_id
@@ -40,10 +49,14 @@ internal static class ReadMarkerStore
         SELECT channel_id, thread_id, MAX(read_id, COALESCE((
                 SELECT message_id FROM read_markers
                 WHERE server_number = $server AND account_id = $account AND channel_id = 0 AND thread_id = 0), 0)),
-            COALESCE((
-                SELECT MAX(messages.message_id) FROM messages
-                WHERE messages.server_number = $server AND messages.channel_id = places.channel_id
-                    AND messages.thread_id = places.thread_id), 0)
+            COALESCE(
+                (SELECT MAX(messages.message_id) FROM messages
+                    WHERE messages.server_number = $server AND messages.channel_id = places.channel_id
+                        AND messages.thread_id = places.thread_id),
+                (SELECT MAX(threads.message_id) FROM threads
+                    WHERE threads.server_number = $server AND threads.channel_id = places.channel_id
+                        AND places.thread_id = 0),
+                0)
         FROM places
         """;
 
@@ -69,6 +82,25 @@ internal static class ReadMarkerStore
     {
         connection.Run(
             SetSql,
+            ("$server", server.Value),
+            ("$account", account.Value),
+            ("$channel", place.Channel),
+            ("$thread", place.Thread),
+            ("$message", message));
+    }
+
+    /// <summary>
+    /// Lets a place count as unread from a message on, unless the member has a marker there already.
+    /// </summary>
+    public static void Begin(
+        SqliteConnection connection,
+        ServerNumber server,
+        AccountId account,
+        Place place,
+        long message)
+    {
+        connection.Run(
+            BeginSql,
             ("$server", server.Value),
             ("$account", account.Value),
             ("$channel", place.Channel),

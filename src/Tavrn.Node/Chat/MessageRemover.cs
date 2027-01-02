@@ -100,6 +100,7 @@ internal sealed class MessageRemover : BackgroundService
         if (removal.Author is AccountId author)
         {
             RemovalStore.ForgetMarks(connection, removal);
+            PostStore.ClearTitles(connection, author, removal.Server, removal.LastMessage);
             if (removal.Server is ServerNumber server)
             {
                 EventLog.AddForServer(connection, EventKind.MessagesOfAccountChanged, server, author.Value);

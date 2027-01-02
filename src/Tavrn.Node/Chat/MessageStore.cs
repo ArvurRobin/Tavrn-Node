@@ -24,11 +24,15 @@ internal static class MessageStore
         WHERE message_id = $message AND server_number = $server AND is_deleted = 0 AND deletes_messages = 0
         """;
 
+    // In a forum, the first messages of the posts count as those of the channel itself.
     private const string ExistsSql = """
         SELECT EXISTS (
             SELECT 1 FROM messages
             WHERE message_id = $message AND server_number = $server
-                AND ($channel = 0 OR (channel_id = $channel AND thread_id = $thread)))
+                AND ($channel = 0 OR (channel_id = $channel AND (thread_id = $thread OR ($thread = 0 AND EXISTS (
+                    SELECT 1 FROM threads
+                    WHERE threads.server_number = $server AND threads.channel_id = $channel
+                        AND threads.message_id = messages.message_id))))))
         """;
 
     private const string EditSql = """

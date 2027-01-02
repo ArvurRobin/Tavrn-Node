@@ -44,9 +44,18 @@ internal static class ServerSections
         """;
 
     private const string ChannelsSql = """
-        SELECT 0, 0, CAST(channel_id AS TEXT) AS channelId, CASE kind WHEN 2 THEN 'Voice' ELSE 'Text' END AS kind,
-            name, topic, CAST(category_id AS TEXT) AS categoryId, position
+        SELECT 0, 0, CAST(channel_id AS TEXT) AS channelId,
+            CASE kind WHEN 2 THEN 'Voice' WHEN 3 THEN 'Forum' ELSE 'Text' END AS kind,
+            name, topic, CAST(category_id AS TEXT) AS categoryId, position,
+            (SELECT CAST(thumbnail_id AS TEXT) FROM channel_thumbnails
+                WHERE channel_thumbnails.server_number = channels.server_number
+                    AND channel_thumbnails.channel_id = channels.channel_id) AS thumbnailId
         FROM channels WHERE server_number = $server ORDER BY position
+        """;
+
+    private const string ForumTagsSql = """
+        SELECT 0, 0, CAST(tag_id AS TEXT) AS tagId, CAST(channel_id AS TEXT) AS channelId, name, position
+        FROM forum_tags WHERE server_number = $server ORDER BY channel_id, position
         """;
 
     // The kinds are those of RuleTargetKind.cs. Rules for a single person are left out, because they would show who the
@@ -59,10 +68,16 @@ internal static class ServerSections
         FROM channel_levels WHERE server_number = $server AND target_kind <> 3
         """;
 
+    // In a forum, which has the kind 3, each thread is a post. Its title goes when the messages of its author go.
     private const string ThreadsSql = """
         SELECT server_number, thread_id, CAST(thread_id AS TEXT) AS threadId,
-            CAST(channel_id AS TEXT) AS channelId, message_id AS messageId, name
-        FROM threads WHERE server_number = $server AND thread_id > $item ORDER BY thread_id LIMIT $most
+            CAST(channel_id AS TEXT) AS channelId, message_id AS messageId,
+            CASE WHEN deletes_messages = 1 AND kind = 3 THEN '' ELSE threads.name END AS name,
+            (SELECT group_concat(CAST(tag_id AS TEXT), ' ') FROM post_tags
+                WHERE post_tags.server_number = threads.server_number
+                    AND post_tags.thread_id = threads.thread_id) AS tagIds
+        FROM threads JOIN accounts ON account_id = created_by JOIN channels USING (server_number, channel_id)
+        WHERE server_number = $server AND thread_id > $item ORDER BY thread_id LIMIT $most
         """;
 
     // Not what someone has deleted, or wants to be deleted together with the account.
@@ -133,7 +148,11 @@ internal static class ServerSections
             UNION ALL
             SELECT server_number, item_id, CAST(item_id AS TEXT), name, hash, media_type
             FROM repository_items JOIN files USING (file_number)
-            WHERE server_number = $server AND item_id > $item)
+            WHERE server_number = $server AND item_id > $item
+            UNION ALL
+            SELECT server_number, thumbnail_id, CAST(thumbnail_id AS TEXT), 'thumbnail', hash, media_type
+            FROM channel_thumbnails JOIN files USING (file_number)
+            WHERE server_number = $server AND thumbnail_id > $item)
         ORDER BY id LIMIT $most
         """;
 
@@ -147,6 +166,7 @@ internal static class ServerSections
         new("groupPermissions", GroupPermissionsSql),
         new("categories", CategoriesSql),
         new("channels", ChannelsSql),
+        new("forumTags", ForumTagsSql),
         new("channelPermissions", ChannelPermissionsSql),
         new("threads", ThreadsSql, IsLong: true),
         new("messages", MessagesSql, IsLong: true),

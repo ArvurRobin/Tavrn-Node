@@ -76,6 +76,27 @@ public sealed class ChatEventTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Post_AppearsWithItsTitleAndItsMessage()
+    {
+        var create = new CreateChannelRequest { Kind = ChannelKind.Forum, Name = "questions" };
+        ulong forum = (await _test.SucceedAsync(_test.Owner, new Request { CreateChannel = create })).CreatedId;
+        var post = new CreatePostRequest { ChannelId = forum, Title = "Sound", Text = "Help" };
+        ulong thread = (await _test.SucceedAsync(_test.Member, new Request { CreatePost = post })).CreatedId;
+
+        Event added = await TestLiveServer.ReceiveAsync(_test.Owner, Event.ContentOneofCase.ThreadChanged);
+        Message first = (await ReceiveMessageAsync(_test.Owner)).MessageChanged;
+        Assert.Equal((thread, "Sound"), (added.ThreadChanged.ThreadId, added.ThreadChanged.Name));
+        Assert.Equal((thread, "Help"), (first.ThreadId, first.Text));
+        Assert.Equal(first.MessageId, added.ThreadChanged.MessageId);
+
+        // Nobody has answered, so the author can delete it.
+        var delete = new DeleteThreadRequest { ThreadId = thread };
+        await _test.SucceedAsync(_test.Member, new Request { DeleteThread = delete });
+        Event removed = await TestLiveServer.ReceiveAsync(_test.Owner, Event.ContentOneofCase.ThreadRemoved);
+        Assert.Equal(thread, removed.ThreadRemoved.ThreadId);
+    }
+
+    [Fact]
     public async Task OwnReaction_IsOnlyNamedToTheOwnDevices()
     {
         ulong id = await SendAsync(_test.Owner, "Lunch?");

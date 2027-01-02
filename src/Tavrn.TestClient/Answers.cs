@@ -70,7 +70,11 @@ internal static class Answers
         Console.WriteLine($"You may: {Describe(loaded.Access.Levels)}");
         foreach (Channel channel in loaded.Access.Channels)
         {
-            Console.WriteLine($"  {channel.Kind} {channel.Name}: {Describe(channel.Levels)}");
+            string thumbnail = channel.ThumbnailId == 0 ? "" : $" (thumbnail {channel.ThumbnailId})";
+            string tags = channel.Tags.Count == 0
+                ? ""
+                : $" (tags {string.Join(", ", channel.Tags.Select(tag => $"{tag.Name} {tag.TagId}"))})";
+            Console.WriteLine($"  {channel.Kind} {channel.Name}: {Describe(channel.Levels)}{thumbnail}{tags}");
         }
 
         foreach (Role role in loaded.Roles.Roles)

@@ -5,12 +5,18 @@ using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Servers;
 
-/// <summary>SQL for channels, their rules, and categories.</summary>
+/// <summary>
+/// SQL for channels, their rules, and categories. The tags of forums are in <see cref="ForumTagStore"/>.
+/// </summary>
 internal static class ChannelStore
 {
     // Channels without a category come first.
     private const string ListSql = """
-        SELECT channel_id, channels.kind, channels.name, topic, COALESCE(channels.category_id, 0) FROM channels
+        SELECT channel_id, channels.kind, channels.name, topic, COALESCE(channels.category_id, 0),
+            COALESCE((SELECT thumbnail_id FROM channel_thumbnails
+                WHERE channel_thumbnails.server_number = $server
+                    AND channel_thumbnails.channel_id = channels.channel_id), 0)
+        FROM channels
         LEFT JOIN categories ON categories.server_number = channels.server_number
             AND categories.category_id = channels.category_id
         WHERE channels.server_number = $server
@@ -18,7 +24,10 @@ internal static class ChannelStore
         """;
 
     private const string FindSql = """
-        SELECT channel_id, kind, name, topic, COALESCE(category_id, 0) FROM channels
+        SELECT channel_id, kind, name, topic, COALESCE(category_id, 0),
+            COALESCE((SELECT thumbnail_id FROM channel_thumbnails
+                WHERE channel_thumbnails.server_number = $server AND channel_thumbnails.channel_id = $channel), 0)
+        FROM channels
         WHERE server_number = $server AND channel_id = $channel
         """;
 
@@ -79,7 +88,7 @@ internal static class ChannelStore
         WHERE server_number = $server AND channel_id = $channel
         """;
 
-    /// <summary>Lists the channels in the order in which apps show them, without levels.</summary>
+    /// <summary>Lists the channels in the order in which apps show them, without levels and tags.</summary>
     public static List<Channel> List(SqliteConnection connection, ServerNumber server)
     {
         return connection.ReadAll(ListSql, ReadChannel, ("$server", server.Value));
@@ -244,6 +253,7 @@ internal static class ChannelStore
             Name = row.GetString(2),
             Topic = row.GetString(3),
             CategoryId = (ulong)row.GetInt64(4),
+            ThumbnailId = (ulong)row.GetInt64(5),
         };
     }
 

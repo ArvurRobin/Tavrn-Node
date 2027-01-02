@@ -18,7 +18,9 @@ internal static class MessageActions
     public static Reply Send(ServerContext context, SendMessageRequest request)
     {
         Place place = FindPlace(context, request.ChannelId, request.ThreadId);
-        context.RequireInChannel(place.Channel, Permission.Messages, PermissionLevels.MessagesSend);
+
+        // Nobody would find a message there that belongs to no post.
+        ServerContext.Require(place.Thread != 0 || !context.Access.IsForum(place.Channel), ErrorCode.InvalidRequest);
         if (place.Thread != 0)
         {
             context.RequireInChannel(
@@ -27,6 +29,15 @@ internal static class MessageActions
                 PermissionLevels.ThreadsAndPollsTakePart);
         }
 
+        return new Reply { CreatedId = (ulong)Add(context, place, request) };
+    }
+
+    /// <summary>Saves a message in a place that the member can read, and where this kind of message belongs.</summary>
+    /// <returns>The number of the message.</returns>
+    /// <exception cref="RefusedException">The member may not send it, or something about it is wrong.</exception>
+    public static long Add(ServerContext context, Place place, SendMessageRequest request)
+    {
+        context.RequireInChannel(place.Channel, Permission.Messages, PermissionLevels.MessagesSend);
         List<UploadRow> uploads = UploadActions.CheckForMessage(context, place.Channel, request.UploadIds);
         RepositoryItem? item = CheckItem(context, place.Channel, (long)request.ItemId);
 
@@ -63,7 +74,7 @@ internal static class MessageActions
         // Nobody has to read the own messages, and whoever answers has seen what was there before.
         ReadMarkerStore.Set(context.Connection, context.Server, context.Account, place, id);
         context.Announce(EventKind.MessageChanged, id);
-        return new Reply { CreatedId = (ulong)id };
+        return id;
     }
 
     public static Reply Edit(ServerContext context, EditMessageRequest request)

@@ -308,7 +308,11 @@ public sealed class PermissionOrderTests
 
     private MemberAccess CreateAccess(RoleLayout role, DateTimeOffset? timedOutUntil = null)
     {
-        var channels = new SortedList<long, bool> { [TextChannel] = false, [VoiceChannel] = true };
+        var channels = new SortedList<long, ChannelKind>
+        {
+            [TextChannel] = ChannelKind.Text,
+            [VoiceChannel] = ChannelKind.Voice,
+        };
         var roles = new Dictionary<long, RoleLayout> { [role.Id] = role };
         var layout = new ServerLayout(roles, _groups, channels, _rules);
         AccessProfile profile = layout.CreateProfile(role, [FirstGroup, SecondGroup], s_account);

@@ -26,6 +26,13 @@ internal static class ChatAnswers
                 Answers.ShowAll(reply.ThreadList.Threads, Describe);
                 break;
 
+            case Reply.ContentOneofCase.PostList:
+                Answers.ShowAll(
+                    reply.PostList.Posts,
+                    one => $"Post {one.Thread.ThreadId} \"{one.Thread.Name}\"{DescribeTags(one.Thread)}\n  "
+                        + Describe(one.FirstMessage));
+                break;
+
             case Reply.ContentOneofCase.UnreadList:
                 Answers.ShowAll(
                     reply.UnreadList.Places,
@@ -86,6 +93,11 @@ internal static class ChatAnswers
         string origin = item.IsForeign ? ", from another Server" : "";
         string hidden = item.IsHidden ? ", hidden" : "";
         return $"{item.Kind} {item.ItemId} \"{item.Name}\"{origin}{hidden}";
+    }
+
+    private static string DescribeTags(Thread post)
+    {
+        return post.TagIds.Count == 0 ? "" : $" (tags {string.Join(", ", post.TagIds)})";
     }
 
     public static string Describe(Thread thread)

@@ -81,7 +81,15 @@ internal static class UploadActions
     private static long CheckPurpose(ServerContext context, StartUploadRequest request)
     {
         bool isForItem = request.ItemKind != ItemKind.Unspecified;
-        ServerContext.Require(isForItem != (request.ChannelId != 0), ErrorCode.InvalidRequest);
+        bool isForMessage = request.ChannelId != 0;
+        int purposes = (isForItem ? 1 : 0) + (isForMessage ? 1 : 0) + (request.IsChannelThumbnail ? 1 : 0);
+        ServerContext.Require(purposes == 1, ErrorCode.InvalidRequest);
+        if (request.IsChannelThumbnail)
+        {
+            context.Require(Permission.Channels, PermissionLevels.ChannelsEdit);
+            return ItemRules.ChannelThumbnail.LargestBytes;
+        }
+
         if (isForItem)
         {
             context.Require(Permission.Repositories, PermissionLevels.RepositoriesAdd);

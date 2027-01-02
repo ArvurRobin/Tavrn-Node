@@ -4,7 +4,7 @@ namespace Tavrn.Node.Backups;
 /// <param name="Id">Rises with every entry.</param>
 /// <param name="Kind">What was deleted.</param>
 /// <param name="Server">The number of the Server.</param>
-/// <param name="Item">The channel, thread or message.</param>
+/// <param name="Item">The channel, thread, message or whatever else it was.</param>
 /// <param name="Account">The number of the account.</param>
 /// <param name="HappenedAt">In milliseconds since 1970, UTC.</param>
 /// <param name="Flag">Depends on the kind.</param>

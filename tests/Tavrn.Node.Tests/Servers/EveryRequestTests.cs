@@ -255,6 +255,25 @@ public sealed class EveryRequestTests : IAsyncLifetime
             request.CancelInvite.InviteId = (await _test.SucceedAsync(author, create)).CreatedInvite.InviteId;
         }
 
+        if (request.SetChannelThumbnail is not null)
+        {
+            Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(author, request.Clone()));
+            request.SetChannelThumbnail.UploadId = await _test.AddThumbnailUploadAsync(author);
+        }
+
+        if (request.CreatePost is not null)
+        {
+            // A post is a message as well.
+            Assert.Equal(ErrorCode.NotAllowed, await _test.FailAsync(author, request.Clone()));
+            await _test.SetRuleAsync(
+                request.CreatePost.ChannelId,
+                new ChannelRule
+                {
+                    AccountId = (ulong)author.Value,
+                    Levels = { TestServers.Level(Permission.Messages, PermissionLevels.MessagesSend) },
+                });
+        }
+
         if (request.AddItem is not null)
         {
             Assert.Equal(ErrorCode.NotFound, await _test.FailAsync(author, request.Clone()));
@@ -308,6 +327,7 @@ public sealed class EveryRequestTests : IAsyncLifetime
             "messages", "threads", "reactions", "mentions", "polls", "poll_options", "poll_votes", "read_markers",
             "message_removals", "reports", "notices",
             "uploads", "attachments", "repository_items", "foreign_items",
+            "forum_tags", "post_tags", "channel_thumbnails",
         ];
         IEnumerable<string> counts = tables.Select(table => $"(SELECT COUNT(*) FROM {table})");
         return (string)await _test.Accounts.ReadAsync($"SELECT {string.Join(" || ' ' || ", counts)}", TestEnd);
