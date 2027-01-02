@@ -3,6 +3,7 @@ using Tavrn.Hosting.Backups;
 using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Backups;
+using Tavrn.Node.Files;
 using Tavrn.Node.Identity;
 
 namespace Tavrn.Node.Restore;
@@ -71,7 +72,18 @@ internal static class NodeMove
                 return Refuse("The database is damaged. Restore a backup first.");
             }
 
-            BackupFile.Write(target, Describe(copy), ListParts(dataFolder, copy), password, pace);
+            BackupPart[] files = ListFiles(dataFolder, copy, out int lost);
+            BackupFile.Write(
+                target,
+                Describe(copy),
+                [.. ListParts(dataFolder, copy), .. files],
+                password,
+                pace);
+            if (lost > 0)
+            {
+                Console.Error.WriteLine($"{lost} uploaded files are missing on this machine, and so in the file.");
+            }
+
             File.WriteAllText(
                 MarkPath(dataFolder),
                 "This Node was moved to another machine. To use it here again, delete this file. Never run both.");
@@ -111,6 +123,21 @@ internal static class NodeMove
             .. NodeKeyStore.AllNames.Select(name => BackupPart.FromFile(name, Path.Combine(dataFolder.Path, name))),
             BackupPart.FromFile(Path.GetFileName(dataFolder.SettingsFile), dataFolder.SettingsFile),
             BackupPart.FromFile(Path.GetFileName(dataFolder.DatabaseFile), copy),
+        ];
+    }
+
+    private static BackupPart[] ListFiles(DataFolder dataFolder, string copy, out int lost)
+    {
+        using var connection = new SqliteConnection($"Data Source={copy};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        var folder = new ContentFolder(dataFolder.Path);
+        StoredFile[] all = [.. FileBackup.ListAll(connection)];
+        StoredFile[] present = [.. all.Where(file => File.Exists(folder.PathOf(file.Hash)))];
+        lost = all.Length - present.Length;
+        return
+        [
+            .. present.Select(file =>
+                BackupPart.FromFile(RestoredContents.PartName(file.Hash), folder.PathOf(file.Hash))),
         ];
     }
 

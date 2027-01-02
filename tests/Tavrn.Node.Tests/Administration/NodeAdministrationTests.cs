@@ -36,6 +36,7 @@ public sealed class NodeAdministrationTests : IAsyncLifetime
             _test.Mail,
             new ConnectionRule(_test.Database),
             _test.InactiveAccounts,
+            _test.Files,
             _test.Clock);
     }
 

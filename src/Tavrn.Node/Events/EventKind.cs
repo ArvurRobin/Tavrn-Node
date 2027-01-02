@@ -46,4 +46,7 @@ internal enum EventKind
 
     /// <summary>The notices of an account.</summary>
     NoticesChanged = 14,
+
+    /// <summary>A sticker, GIF or custom emoji is new, hidden or gone. The item is its ID.</summary>
+    ItemChanged = 15,
 }

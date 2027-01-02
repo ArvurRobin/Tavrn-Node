@@ -1,5 +1,7 @@
 using Tavrn.Node.Events;
+using Tavrn.Node.Files;
 using Tavrn.Node.Reports;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -25,18 +27,37 @@ internal static class MessageActions
                 PermissionLevels.ThreadsAndPollsTakePart);
         }
 
-        string text = CheckText(request.Text);
+        List<UploadRow> uploads = UploadActions.CheckForMessage(context, place.Channel, request.UploadIds);
+        RepositoryItem? item = CheckItem(context, place.Channel, (long)request.ItemId);
+
+        // The text of a poll is its question.
+        bool needsText = (uploads.Count == 0 && item is null) || request.Poll is not null;
+        string text = CheckText(request.Text, needsText);
         Poll? poll = request.Poll is null ? null : PollActions.Check(context, place, request.Poll);
         IReadOnlyCollection<Mention> mentions = Mentions.Find(context, place.Channel, text);
         long? replyTo = CheckReply(context, place, request.ReplyToId);
+        CustomEmojis.UseAll(context, place.Channel, text);
         context.CountMessage();
 
-        var message = new NewMessage(place, context.Account, text, replyTo, context.Now);
+        long? itemId = item is null ? null : (long)item.ItemId;
+        var message = new NewMessage(
+            place,
+            context.Account,
+            text,
+            replyTo,
+            context.Now,
+            uploads.Count,
+            itemId);
         long id = MessageStore.Add(context.Connection, context.Server, message);
         Mentions.Set(context, id, place, mentions, isNew: true);
         if (poll is not null)
         {
             PollStore.Add(context.Connection, context.Server, id, poll);
+        }
+
+        for (int i = 0; i < uploads.Count; i++)
+        {
+            AttachmentStore.Add(context.Connection, context.Server, id, i, uploads[i].Id);
         }
 
         // Nobody has to read the own messages, and whoever answers has seen what was there before.
@@ -55,13 +76,14 @@ internal static class MessageActions
         ServerContext.Require(
             PollStore.Find(context.Connection, context.Server, message.Id) is null,
             ErrorCode.NotAllowed);
-        string text = CheckText(request.Text);
+        string text = CheckText(request.Text, message.NeedsText);
         if (text == message.Text)
         {
             return new Reply();
         }
 
         IReadOnlyCollection<Mention> mentions = Mentions.Find(context, message.Place.Channel, text);
+        CustomEmojis.UseAll(context, message.Place.Channel, text);
         context.CountMessage();
         MessageStore.Edit(context.Connection, context.Server, message.Id, text, context.Now);
         Mentions.Set(context, message.Id, message.Place, mentions, isNew: false);
@@ -178,8 +200,29 @@ internal static class MessageActions
         return before is 0 or > long.MaxValue ? long.MaxValue : (long)before;
     }
 
-    private static string CheckText(string entered)
+    /// <summary>Returns the sticker or GIF of a new message, or nothing if it has none.</summary>
+    private static RepositoryItem? CheckItem(ServerContext context, long channel, long id)
     {
+        if (id == 0)
+        {
+            return null;
+        }
+
+        context.RequireInChannel(channel, Permission.Expressions, PermissionLevels.ExpressionsUse);
+        RepositoryItem? item = ItemActions.FindForUse(context, id);
+        ServerContext.Require(item is not null, ErrorCode.NotFound);
+        ServerContext.Require(item!.Kind is ItemKind.Sticker or ItemKind.Gif, ErrorCode.InvalidRequest);
+        ItemActions.NoteUse(context, item);
+        return item;
+    }
+
+    private static string CheckText(string entered, bool isNeeded)
+    {
+        if (!isNeeded && string.IsNullOrWhiteSpace(entered))
+        {
+            return "";
+        }
+
         string? text = EnteredText.TidyMessage(entered);
         ServerContext.Require(text is not null, ErrorCode.InvalidText);
         return text!;

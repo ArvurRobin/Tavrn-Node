@@ -50,6 +50,11 @@ function describeValue(value)
   return value === noLimit ? "no limit" : String(value);
 }
 
+function describeStorage(bytes)
+{
+  return bytes === 0 ? "no files" : `${Math.ceil(bytes / 1024 / 1024)} MB of files`;
+}
+
 /** An empty field stands for "no limit". */
 function readValue(text)
 {
@@ -129,11 +134,11 @@ function createLimitChoice(server)
 
 function showServer(server)
 {
-  const { serverId, name, displayName, members } = server;
+  const { serverId, name, displayName, members, storedBytes } = server;
   const people = members === 1 ? "1 member" : `${members} members`;
   const item = createElement("li", createElement("strong", displayName),
     name === displayName ? "" : ` (${name})`, createElement("br"),
-    `Owner: ${server.owner}, ${people}, ${server.isListed ? "listed" : "hidden"}`);
+    `Owner: ${server.owner}, ${people}, ${describeStorage(storedBytes)}, ${server.isListed ? "listed" : "hidden"}`);
   for (const { setting, highest } of server.limits)
   {
     item.append(createElement("br"), `Own limit: ${settingNames[setting]}: ${describeValue(highest)}`);

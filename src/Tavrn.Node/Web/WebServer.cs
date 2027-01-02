@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using Tavrn.Node.Administration;
+using Tavrn.Node.Files;
 using Tavrn.Node.Gateway;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
@@ -21,7 +22,7 @@ namespace Tavrn.Node.Web;
 
 /// <summary>
 /// The Node's one door to the network, shared by all its Servers: the live connection of the apps, the REST API and
-/// fixed files, later the Web-App. HTTPS for browsers and uploads are added in later steps.
+/// fixed files, later the Web-App. HTTPS for browsers is added in a later step.
 /// </summary>
 internal static class WebServer
 {
@@ -29,8 +30,12 @@ internal static class WebServer
 
     private const string WebFolderName = "wwwroot";
 
-    // Nothing can be uploaded yet. The limit grows with the features that need more.
+    // Enough for everything except for uploads, which set their own limit, see FileEndpoints.
     private const int LargestRequestBytes = 64 * 1024;
+
+    // What a connection may keep of its incoming data until the Node gets to it. Normally, that is 1 MB, so a few fast
+    // uploads at the same time would fill the memory with data that waits for the disk.
+    private const int MostUnreadBytes = 64 * 1024;
 
     // Browsers send 1 or 2 KB. More only lets strangers fill the memory.
     private const int LargestHeadersBytes = 16 * 1024;
@@ -47,7 +52,8 @@ internal static class WebServer
     {
         builder.WebHost.UseKestrelCore()
             .UseKestrelHttpsConfiguration()
-            .ConfigureKestrel(kestrel => Configure(kestrel, port));
+            .ConfigureKestrel(kestrel => Configure(kestrel, port))
+            .UseSockets(sockets => sockets.MaxReadBufferSize = MostUnreadBytes);
 
         // Would write one line for each connection above the limit, which is most of all during an attack.
         builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Connections", LogLevel.Error);
@@ -64,6 +70,7 @@ internal static class WebServer
         application.MapSetup();
         application.MapSignUp();
         application.MapLogin();
+        application.MapFiles();
         application.MapReset();
         application.MapAdministration();
         application.MapPublicReports();

@@ -29,10 +29,14 @@ internal sealed class BackupMaker
     private string CopyPath => Path.Combine(_dataFolder.Path, "backup-copy.db");
 
     /// <summary>Creates a backup in the folder. Blocks the thread, possibly for minutes.</summary>
+    /// <param name="folder">Where the backups are.</param>
+    /// <param name="files">Copies the uploaded files beside them.</param>
+    /// <param name="now">Names the backup.</param>
+    /// <param name="pace">How fast to work.</param>
     /// <exception cref="IOException">A file cannot be written.</exception>
     /// <exception cref="UnauthorizedAccessException">The Node may not write into the folder.</exception>
     /// <exception cref="OperationCanceledException">The Node is being stopped.</exception>
-    public BackupProblem Create(BackupFolder folder, DateTimeOffset now, Pace pace)
+    public BackupProblem Create(BackupFolder folder, FileBackup files, DateTimeOffset now, Pace pace)
     {
         Directory.CreateDirectory(folder.Path);
         if (!HasSpace(folder.Path) || !HasSpace(_dataFolder.Path))
@@ -48,6 +52,16 @@ internal sealed class BackupMaker
                 return BackupProblem.DatabaseDamaged;
             }
 
+            using (SqliteConnection copy = OpenCopy())
+            {
+                if (!HasSpace(folder.Path, files.FindMissing(copy, pace)))
+                {
+                    return BackupProblem.DiskFull;
+                }
+            }
+
+            // The files come first, so that no backup is there without them.
+            files.AddMissing(pace);
             BackupFile.Write(folder.PathFor(now), Describe(now), ListParts(), _keys.BackupKey, pace);
             return BackupProblem.None;
         }
@@ -81,9 +95,15 @@ internal sealed class BackupMaker
 
     private BackupManifest Describe(DateTimeOffset now)
     {
-        using var connection = new SqliteConnection($"Data Source={CopyPath};Mode=ReadOnly;Pooling=False");
-        connection.Open();
+        using SqliteConnection connection = OpenCopy();
         return Describe(connection, now);
+    }
+
+    private SqliteConnection OpenCopy()
+    {
+        var connection = new SqliteConnection($"Data Source={CopyPath};Mode=ReadOnly;Pooling=False");
+        connection.Open();
+        return connection;
     }
 
     /// <remarks>
@@ -102,9 +122,9 @@ internal sealed class BackupMaker
         ];
     }
 
-    private bool HasSpace(string folder)
+    private bool HasSpace(string folder, long fileBytes = 0)
     {
-        long needed = (long)(new FileInfo(_dataFolder.DatabaseFile).Length * SpaceFactor);
+        long needed = (long)((new FileInfo(_dataFolder.DatabaseFile).Length + fileBytes) * SpaceFactor);
         return new DriveInfo(folder).AvailableFreeSpace > needed;
     }
 }

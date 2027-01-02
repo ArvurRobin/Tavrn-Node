@@ -19,7 +19,7 @@ internal static class ExportWriter
 
     /// <summary>Writes the current row as an object. Empty values are left out.</summary>
     /// <param name="json">Where to write it.</param>
-    /// <param name="row">A query of <see cref="ExportSections"/>.</param>
+    /// <param name="row">A query of <see cref="AccountSections"/>.</param>
     public static void WriteRow(Utf8JsonWriter json, SqliteRow row)
     {
         json.WriteStartObject();
@@ -46,6 +46,15 @@ internal static class ExportWriter
                 break;
             case long action when name == "action":
                 json.WriteString(name, ((LoggedAction)action).ToString());
+                break;
+            case long permission when name == "permission":
+                json.WriteString(name, ((Permission)permission).ToString());
+                break;
+            case long setting when name == "setting":
+                json.WriteString(name, ((ServerSetting)setting).ToString());
+                break;
+            case long mode when name == "joinMode":
+                json.WriteString(name, ((JoinMode)mode).ToString());
                 break;
             case long number:
                 json.WriteNumber(name, number);

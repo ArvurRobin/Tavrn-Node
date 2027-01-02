@@ -171,6 +171,27 @@ internal sealed class TestServers : IAsyncDisposable
             TestEnd);
     }
 
+    /// <summary>Announces a picture for a sticker, GIF or emoji, and acts as if it had arrived.</summary>
+    /// <param name="author">Who sends it.</param>
+    /// <param name="kind">What it is for.</param>
+    /// <param name="server">Where, or the Tavern if it is empty.</param>
+    public async Task<ulong> AddUploadAsync(AccountId author, ItemKind kind, ByteString? server = null)
+    {
+        var start = new StartUploadRequest { ItemKind = kind, Name = "picture.png", Size = 100 };
+        var request = new Request { ServerId = server ?? Tavern, StartUpload = start };
+        ulong upload = (await SucceedAsync(author, request)).CreatedId;
+        await Accounts.FinishUploadAsync(request.ServerId, upload, TestEnd);
+        return upload;
+    }
+
+    /// <summary>Adds a sticker, GIF or emoji without a file behind it.</summary>
+    /// <inheritdoc cref="AddUploadAsync" />
+    public async Task<ulong> AddItemAsync(AccountId author, ItemKind kind, string name, ByteString? server = null)
+    {
+        var add = new AddItemRequest { UploadId = await AddUploadAsync(author, kind, server), Name = name };
+        return (await SucceedAsync(author, new Request { ServerId = server ?? Tavern, AddItem = add })).CreatedId;
+    }
+
     /// <summary>Returns the newest actions in the log of the Server.</summary>
     public async Task<RepeatedField<LogEntry>> ReadLogAsync()
     {

@@ -38,8 +38,7 @@ internal static partial class Mentions
         var found = new HashSet<Mention>();
         foreach (Match match in Pattern().Matches(text))
         {
-            Mention mention = Read(match);
-            if (Exists(context, layout, mention) && found.Add(mention))
+            if (Read(match) is Mention mention && Exists(context, layout, mention) && found.Add(mention))
             {
                 context.RequireInChannel(
                     channel,
@@ -80,7 +79,8 @@ internal static partial class Mentions
         }
     }
 
-    private static Mention Read(Match match)
+    /// <returns>Nothing if the number is too large for an ID.</returns>
+    private static Mention? Read(Match match)
     {
         if (match.Groups["everyone"].Success)
         {
@@ -93,7 +93,9 @@ internal static partial class Mentions
             "group:" => MentionKind.Group,
             _ => MentionKind.Account,
         };
-        return new Mention(kind, long.Parse(match.Groups["id"].ValueSpan, CultureInfo.InvariantCulture));
+        return long.TryParse(match.Groups["id"].ValueSpan, CultureInfo.InvariantCulture, out long id)
+            ? new Mention(kind, id)
+            : null;
     }
 
     private static bool Exists(ServerContext context, ServerLayout layout, Mention mention)
@@ -108,7 +110,6 @@ internal static partial class Mentions
         };
     }
 
-    // 18 digits always fit into a number, and IDs can have 19. Those begin with a digit up to 8.
-    [GeneratedRegex("<@(?:(?<everyone>everyone)|(?<kind>role:|group:)?(?<id>[0-8][0-9]{0,18}|9[0-9]{0,17}))>")]
+    [GeneratedRegex("<@(?:(?<everyone>everyone)|(?<kind>role:|group:)?(?<id>[0-9]{1,19}))>")]
     private static partial Regex Pattern();
 }

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Google.Protobuf;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging.Abstractions;
 using OtpNet;
@@ -5,12 +7,14 @@ using Tavrn.Hosting.Security;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Chat;
+using Tavrn.Node.Files;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Login;
 using Tavrn.Node.Mail;
 using Tavrn.Node.Presence;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Servers.Access;
+using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
 using Tavrn.Testing;
 using Xunit;
@@ -63,6 +67,11 @@ internal sealed class TestAccounts : IAsyncDisposable
 
     public Sessions Sessions { get; private set; } = null!;
 
+    public ContentFolder Files { get; private set; } = null!;
+
+    /// <summary>What the disk has left. The tests must not depend on the one of the machine.</summary>
+    public long FreeDiskBytes { get; set; } = 1L << 40;
+
     /// <summary>The backup codes of every account that a test creates.</summary>
     public IReadOnlyList<OneTimeCode> BackupCodes => _backupCodes;
 
@@ -73,7 +82,8 @@ internal sealed class TestAccounts : IAsyncDisposable
         var store = new NodeKeyStore(DataFolder.Open(_temporary.Path), _database);
         _keys = (await store.OpenAsync(cancellationToken)).Keys!;
         Permissions = new Permissions(_database);
-        Services = new ServerServices(Permissions, new MessageLimits(Clock), Online);
+        Files = new ContentFolder(_temporary.Path, () => FreeDiskBytes);
+        Services = new ServerServices(Permissions, new MessageLimits(Clock), Online, Files);
         Accounts = new AccountService(_database, Passwords, _keys, Permissions, Clock);
         Administration = new AccountAdministration(_database, Clock);
         SecondFactor = new SecondFactor(_database, _keys, Clock);
@@ -265,6 +275,24 @@ internal sealed class TestAccounts : IAsyncDisposable
 
             return string.Join('\n', plan);
         }
+    }
+
+    /// <summary>Lets an upload of 100 bytes be complete, without a file behind it.</summary>
+    public async Task FinishUploadAsync(ByteString server, ulong upload, CancellationToken cancellationToken)
+    {
+        await Database.WriteAsync(
+            connection =>
+            {
+                Assert.True(ServerId.TryRead(server.Span, out ServerId id));
+                long file = FileStore.FindOrAdd(connection, RandomNumberGenerator.GetBytes(32), size: 100);
+                return UploadStore.Finish(
+                    connection,
+                    ServerStore.Find(connection, id)!.Number,
+                    (long)upload,
+                    file,
+                    new FileFacts(MediaType.Png, Width: 128, Height: 128));
+            },
+            cancellationToken);
     }
 
     public async ValueTask DisposeAsync()

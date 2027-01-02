@@ -14,12 +14,15 @@ internal sealed class CommandLoop
         {ServerCommands.Help}
 
         {ChatCommands.Help}
+
+        {FileCommands.Help}
         """;
 
     private readonly NodeChannel _channel;
     private readonly NodeClient _client;
     private readonly ServerCommands _servers;
     private readonly ChatCommands _chat;
+    private readonly FileCommands _files;
     private readonly string _sessionKey;
 
     public CommandLoop(NodeChannel channel, NodeClient client, JoinedServers servers, string sessionKey)
@@ -28,6 +31,7 @@ internal sealed class CommandLoop
         _client = client;
         _servers = new ServerCommands(client, servers);
         _chat = new ChatCommands(client, servers, _servers);
+        _files = new FileCommands(channel, client, servers, _chat, sessionKey);
         _sessionKey = sessionKey;
     }
 
@@ -74,7 +78,9 @@ internal sealed class CommandLoop
     {
         try
         {
-            if (!await _chat.TryRunAsync(words, stop) && !await _servers.TryRunAsync(words, stop))
+            if (!await _files.TryRunAsync(words, stop)
+                && !await _chat.TryRunAsync(words, stop)
+                && !await _servers.TryRunAsync(words, stop))
             {
                 Console.WriteLine(Help);
             }

@@ -59,6 +59,23 @@ public sealed class ChatEventTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sticker_AppearsWithEveryoneAndGoesAgain()
+    {
+        var start = new StartUploadRequest { ItemKind = ItemKind.Sticker, Name = "wave.png", Size = 100 };
+        ulong upload = (await _test.SucceedAsync(_test.Owner, new Request { StartUpload = start })).CreatedId;
+        await _test.Gateway.Accounts.FinishUploadAsync(_test.Id, upload, TestEnd);
+        var add = new AddItemRequest { UploadId = upload, Name = "wave" };
+        ulong item = (await _test.SucceedAsync(_test.Owner, new Request { AddItem = add })).CreatedId;
+        Event added = await TestLiveServer.ReceiveAsync(_test.Member, Event.ContentOneofCase.ItemChanged);
+        Assert.Equal((_test.Id, item, "wave"), (added.ServerId, added.ItemChanged.ItemId, added.ItemChanged.Name));
+
+        var remove = new RemoveItemRequest { ItemId = item };
+        await _test.SucceedAsync(_test.Owner, new Request { RemoveItem = remove });
+        Event removed = await TestLiveServer.ReceiveAsync(_test.Member, Event.ContentOneofCase.ItemRemoved);
+        Assert.Equal(item, removed.ItemRemoved.ItemId);
+    }
+
+    [Fact]
     public async Task OwnReaction_IsOnlyNamedToTheOwnDevices()
     {
         ulong id = await SendAsync(_test.Owner, "Lunch?");

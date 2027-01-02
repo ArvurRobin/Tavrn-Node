@@ -1,7 +1,9 @@
 using System.Collections.Frozen;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
+using Tavrn.Node.Files;
 using Tavrn.Node.Reports;
+using Tavrn.Node.Repositories;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
 using Content = Tavrn.Protocol.Messages.Request.ContentOneofCase;
@@ -22,6 +24,7 @@ internal static class ServerRoutes
         CreateThreadRoutes(),
         CreateStatusRoutes(),
         CreateReportRoutes(),
+        CreateFileRoutes(),
     }
     .SelectMany(routes => routes)
     .ToFrozenDictionary();
@@ -202,6 +205,23 @@ internal static class ServerRoutes
                 ServerRoute.Read((context, request) => ReportActions.List(context, request.ListReports)),
             [Content.DecideReport] =
                 ServerRoute.Change((context, request) => ReportActions.Decide(context, request.DecideReport)),
+        };
+    }
+
+    private static Dictionary<Content, ServerRoute> CreateFileRoutes()
+    {
+        return new Dictionary<Content, ServerRoute>
+        {
+            [Content.StartUpload] =
+                ServerRoute.Change((context, request) => UploadActions.Start(context, request.StartUpload)),
+            [Content.CancelUpload] =
+                ServerRoute.Change((context, request) => UploadActions.Cancel(context, request.CancelUpload)),
+            [Content.AddItem] = ServerRoute.Change((context, request) => ItemActions.Add(context, request.AddItem)),
+            [Content.RemoveItem] =
+                ServerRoute.Change((context, request) => ItemActions.Remove(context, request.RemoveItem)),
+            [Content.ListItems] = ServerRoute.Read((context, request) => ItemActions.List(context, request.ListItems)),
+            [Content.HideForeignItem] =
+                ServerRoute.Change((context, request) => ItemActions.Hide(context, request.HideForeignItem)),
         };
     }
 

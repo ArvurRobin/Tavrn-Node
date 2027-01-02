@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -378,7 +379,9 @@ public sealed class RestApiTests : IAsyncLifetime
 
         Assert.Equal("attachment", response.Content.Headers.ContentDisposition?.DispositionType);
         Assert.True(response.Headers.CacheControl!.NoStore);
-        Assert.Equal("Robin", (string)(await ReadAsync(response))["account"]![0]!["username"]!);
+        using var archive = new ZipArchive(await response.Content.ReadAsStreamAsync(TestEnd));
+        using Stream data = archive.GetEntry("data.json")!.Open();
+        Assert.Equal("Robin", (string)JsonNode.Parse(data)!["account"]![0]!["username"]!);
     }
 
     [Fact]

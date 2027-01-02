@@ -22,6 +22,8 @@ internal static class NodeRestore
 {
     private const string PreparedName = "restoring";
 
+    private static readonly string[] s_partNames = [.. NodeKeyStore.AllNames, "settings.json", "tavrn.db"];
+
     /// <summary>Restores the Node, tells the person at the console what happened, and returns the exit code.</summary>
     public static async Task<int> RunAsync(StartOptions options, CancellationToken cancellationToken)
     {
@@ -94,7 +96,10 @@ internal static class NodeRestore
             bool isMove = keys.Count == 0;
             Check(manifest);
             Console.Out.WriteLine($"Reading the data of {Show(manifest.CreatedAt)} ...");
-            backup.ExtractTo(prepared, [.. NodeKeyStore.AllNames, "settings.json", "tavrn.db"]);
+            var contents = new RestoredContents(dataFolder.Path);
+            backup.ExtractTo(name => s_partNames.Contains(name)
+                ? Path.Combine(prepared, name)
+                : contents.FindPath(name));
 
             string database = Path.Combine(prepared, "tavrn.db");
             if (!DatabaseCopy.IsIntact(database, Pace.WithoutRest(cancellationToken)))
@@ -113,10 +118,22 @@ internal static class NodeRestore
                     cancellationToken);
             }
 
+            string backupFolder = Path.GetDirectoryName(Path.GetFullPath(options.File))!;
+            int lost = contents.Restore(
+                database,
+                new BackupFileStore(backupFolder, BackupMaker.Program, keys),
+                Pace.WithoutRest(cancellationToken));
+            List<string> others = contents.ListOthers(database);
             string? replaced = RestoredFiles.TakeOver(prepared, dataFolder, TimeProvider.System.GetUtcNow());
+            if (replaced is not null)
+            {
+                contents.MoveTo(replaced, others);
+            }
+
             new UpdateFiles(dataFolder).Abandon();
             NodeMove.ForgetMove(dataFolder);
             Report(manifest, isMove, kept, replaced);
+            ReportLost(lost);
         }
 
         foreach (Secret key in keys)
@@ -184,6 +201,16 @@ internal static class NodeRestore
         {
             Console.Out.WriteLine(
                 $"The data from before is in '{replaced}'. Delete this folder once everything works.");
+        }
+    }
+
+    private static void ReportLost(int files)
+    {
+        if (files > 0)
+        {
+            Console.Out.WriteLine(
+                $"{files} uploaded files are missing. They lie in the folder '{BackupMaker.Program}-files' beside the "
+                + "backups. Copy this folder next to the backup and run the command again to bring them back.");
         }
     }
 

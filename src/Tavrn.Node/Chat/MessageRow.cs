@@ -8,4 +8,11 @@ namespace Tavrn.Node.Chat;
 /// <param name="Author">Who has written it.</param>
 /// <param name="Text">What it says.</param>
 /// <param name="IsPinned">Whether it is pinned.</param>
-internal sealed record MessageRow(long Id, Place Place, AccountId Author, string Text, bool IsPinned);
+/// <param name="NeedsText">False if it also has files, a sticker or a GIF.</param>
+internal sealed record MessageRow(
+    long Id,
+    Place Place,
+    AccountId Author,
+    string Text,
+    bool IsPinned,
+    bool NeedsText);

@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.ActionLogs;
 using Tavrn.Node.Chat;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol.Messages;
 
@@ -54,6 +55,7 @@ internal sealed class AccountDataAdministration
                 }
 
                 MessageRemovals.AddAuthor(connection, account, server: null);
+                ItemActions.RemoveAllOf(connection, account, server: null);
                 Memberships.AnnounceMessages(connection, account);
                 return true;
             },

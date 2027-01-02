@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Events;
 using Tavrn.Node.Reports;
+using Tavrn.Node.Repositories;
 using Tavrn.Node.Servers;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol.Messages;
@@ -10,15 +11,15 @@ using Thread = Tavrn.Protocol.Messages.Thread;
 namespace Tavrn.Node.Gateway;
 
 /// <summary>
-/// Describes events about messages. Everyone who may see such an event gets exactly the same, so it is only described
-/// once, however many people are connected.
+/// Describes events about messages and what is in them. Everyone who may see such an event gets exactly the same, so it
+/// is only described once, however many people are connected.
 /// </summary>
 internal static class ChatEvents
 {
     /// <summary>Tells whether this class describes the event.</summary>
     public static bool Describes(EventKind kind)
     {
-        return kind is >= EventKind.MessageChanged and <= EventKind.ReportsChanged;
+        return kind is (>= EventKind.MessageChanged and <= EventKind.ReportsChanged) or EventKind.ItemChanged;
     }
 
     /// <summary>Describes an event.</summary>
@@ -54,6 +55,9 @@ internal static class ChatEvents
             case EventKind.ReportsChanged:
                 return (new Event { ReportsChanged = new ReportsChanged() }, ReportActions.CanDecideSomewhere);
 
+            case EventKind.ItemChanged:
+                return (DescribeItem(connection, server, item), _ => true);
+
             default:
                 throw new InvalidOperationException($"No message exists for the event {stored.Kind}.");
         }
@@ -72,6 +76,14 @@ internal static class ChatEvents
 
         long channel = (long)message.ChannelId;
         return (new Event { MessageChanged = message }, access => access.CanRead(channel));
+    }
+
+    private static Event DescribeItem(SqliteConnection connection, ServerNumber server, long id)
+    {
+        RepositoryItem? item = ItemStore.Find(connection, server, id);
+        return item is null
+            ? new Event { ItemRemoved = new ItemRemoved { ItemId = (ulong)id } }
+            : new Event { ItemChanged = item };
     }
 
     private static (Event Change, Predicate<MemberAccess> IsVisible)? DescribeThread(

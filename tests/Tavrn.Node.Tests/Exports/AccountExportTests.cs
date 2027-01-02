@@ -1,9 +1,10 @@
-using System.Text;
+using System.IO.Compression;
 using System.Text.Json.Nodes;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Exports;
 using Tavrn.Node.Tests.Accounts;
 using Tavrn.Node.Tests.Chat;
+using Tavrn.Node.Tests.Files;
 using Tavrn.Protocol.Messages;
 using Xunit;
 
@@ -12,6 +13,7 @@ namespace Tavrn.Node.Tests.Exports;
 public sealed class AccountExportTests : IAsyncLifetime
 {
     private readonly TestChat _test = new();
+    private ExportArchive _archive = null!;
     private AccountExport _export = null!;
 
     private static CancellationToken TestEnd => TestContext.Current.CancellationToken;
@@ -21,7 +23,8 @@ public sealed class AccountExportTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         await _test.OpenAsync();
-        _export = new AccountExport(Accounts.Database, Accounts.Clock);
+        _archive = new ExportArchive(Accounts.Database, Accounts.Files, Accounts.Clock);
+        _export = new AccountExport(_archive, new ExportSlots());
     }
 
     public ValueTask DisposeAsync()
@@ -56,6 +59,31 @@ public sealed class AccountExportTests : IAsyncLifetime
         Assert.DoesNotContain("Ben", text, StringComparison.Ordinal);
         Assert.DoesNotContain("password", text, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("secret", text, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Export_ContainsTheOwnFilesAndItems()
+    {
+        var files = new TestFiles(_test);
+        files.Attach();
+        ulong sent = await files.UploadAsync(_test.Anna, [1, 2, 3], "sent.txt");
+        await files.SendAsync(_test.Anna, sent);
+        ulong waiting = await files.UploadAsync(_test.Anna, [4], "waiting");
+        await files.StartAsync(_test.Anna, size: 10, "unfinished.txt");
+        await files.SendAsync(_test.Ben, await files.UploadAsync(_test.Ben, [5], "others.txt"));
+        ulong sticker = await files.AddItemAsync(_test.Owner, ItemKind.Sticker, "wave", Pictures.Png());
+
+        using var annas = new ZipArchive(await WriteAsync(_test.Anna));
+        using var owners = new ZipArchive(await WriteAsync(_test.Owner));
+
+        Assert.Equal(
+            ["data.json", .. new[] { $"files/{sent}.txt", $"files/{waiting}" }.Order()],
+            annas.Entries.Select(entry => entry.FullName).Order());
+        (string text, JsonNode export) = await ExportAsync(_test.Anna);
+        Assert.Equal("sent.txt", (string)Assert.Single(export["attachments"]!.AsArray())!["name"]!);
+        Assert.Equal(2, export["waitingUploads"]!.AsArray().Count);
+        Assert.DoesNotContain("others.txt", text, StringComparison.Ordinal);
+        Assert.NotNull(owners.GetEntry($"files/{sticker}.png"));
     }
 
     [Fact]
@@ -98,11 +126,18 @@ public sealed class AccountExportTests : IAsyncLifetime
         return _export.TryRunAsync(account, () => Task.CompletedTask);
     }
 
+    private async Task<MemoryStream> WriteAsync(AccountId account)
+    {
+        var file = new MemoryStream();
+        await _archive.WriteAsync(file, AccountExport.Describe(account), TestEnd);
+        return file;
+    }
+
     private async Task<(string Text, JsonNode Export)> ExportAsync(AccountId account)
     {
-        using var file = new MemoryStream();
-        await _export.WriteAsync(file, account, TestEnd);
-        string text = Encoding.UTF8.GetString(file.ToArray());
+        using var archive = new ZipArchive(await WriteAsync(account));
+        using var reader = new StreamReader(archive.GetEntry("data.json")!.Open());
+        string text = await reader.ReadToEndAsync(TestEnd);
         return (text, JsonNode.Parse(text)!);
     }
 }

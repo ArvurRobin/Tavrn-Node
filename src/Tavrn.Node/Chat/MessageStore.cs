@@ -10,14 +10,16 @@ namespace Tavrn.Node.Chat;
 internal static class MessageStore
 {
     private const string AddSql = """
-        INSERT INTO messages (server_number, channel_id, thread_id, author_id, sent_at, text, reply_to_id)
-        VALUES ($server, $channel, $thread, $author, $now, $text, $replyTo)
+        INSERT INTO messages (
+            server_number, channel_id, thread_id, author_id, sent_at, text, reply_to_id, attachment_count, item_id)
+        VALUES ($server, $channel, $thread, $author, $now, $text, $replyTo, $attachments, $item)
         RETURNING message_id
         """;
 
     // Whoever has deleted the account together with its messages is hidden at once, and the messages follow later.
     private const string FindSql = """
-        SELECT message_id, channel_id, thread_id, author_id, text, pinned_at IS NOT NULL
+        SELECT message_id, channel_id, thread_id, author_id, text, pinned_at IS NOT NULL,
+            attachment_count = 0 AND item_id IS NULL
         FROM messages JOIN accounts ON account_id = author_id
         WHERE message_id = $message AND server_number = $server AND is_deleted = 0 AND deletes_messages = 0
         """;
@@ -47,8 +49,10 @@ internal static class MessageStore
         DELETE FROM reactions WHERE message_id = $message AND server_number = $server;
         DELETE FROM mentions WHERE message_id = $message AND server_number = $server;
         DELETE FROM polls WHERE message_id = $message AND server_number = $server;
+        DELETE FROM attachments WHERE message_id = $message AND server_number = $server;
         UPDATE messages
-        SET text = '', is_deleted = 1, author_id = NULL, edited_at = NULL, reply_to_id = NULL, pinned_at = NULL
+        SET text = '', is_deleted = 1, author_id = NULL, edited_at = NULL, reply_to_id = NULL, pinned_at = NULL,
+            attachment_count = 0, item_id = NULL
         WHERE message_id = $message AND server_number = $server;
         """;
 
@@ -68,7 +72,9 @@ internal static class MessageStore
             ("$author", message.Author.Value),
             ("$now", message.SentAt),
             ("$text", message.Text),
-            ("$replyTo", message.ReplyTo))!;
+            ("$replyTo", message.ReplyTo),
+            ("$attachments", message.AttachmentCount),
+            ("$item", message.Item))!;
     }
 
     /// <summary>Returns a message of this Server, or nothing if there is none or if it is deleted.</summary>
@@ -81,7 +87,8 @@ internal static class MessageStore
                 new Place(row.GetInt64(1), row.GetInt64(2)),
                 new AccountId(row.GetInt64(3)),
                 row.GetString(4),
-                row.GetBoolean(5)),
+                row.GetBoolean(5),
+                row.GetBoolean(6)),
             ("$message", message),
             ("$server", server.Value));
     }

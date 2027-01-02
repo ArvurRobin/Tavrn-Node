@@ -4,6 +4,7 @@ using Tavrn.Node.Accounts;
 using Tavrn.Node.Administration;
 using Tavrn.Node.Chat;
 using Tavrn.Node.Exports;
+using Tavrn.Node.Files;
 using Tavrn.Node.Identity;
 using Tavrn.Node.Legal;
 using Tavrn.Node.Login;
@@ -46,7 +47,10 @@ internal static class NodeServices
         services.AddSingleton<OwnAccount>();
         services.AddSingleton<OwnEmail>();
         services.AddSingleton<LoginReset>();
+        services.AddSingleton<ExportSlots>();
+        services.AddSingleton<ExportArchive>();
         services.AddSingleton<AccountExport>();
+        services.AddSingleton<ServerExport>();
     }
 
     /// <summary>The Servers and everything that happens on them.</summary>
@@ -57,6 +61,11 @@ internal static class NodeServices
         services.AddSingleton<ServerServices>();
         services.AddSingleton<ServerRequests>();
         services.AddHostedService<MessageRemover>();
+        services.AddSingleton<ContentFolder>();
+        services.AddSingleton<RunningUploads>();
+        services.AddSingleton<UploadReceiver>();
+        services.AddSingleton<FileDownloads>();
+        services.AddHostedService<FileCleaner>();
         services.AddSingleton<PublicReports>();
     }
 

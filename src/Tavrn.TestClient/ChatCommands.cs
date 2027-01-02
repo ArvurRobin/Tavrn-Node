@@ -87,7 +87,8 @@ internal sealed class ChatCommands
         return true;
     }
 
-    private static ulong ParseNumber(string word)
+    /// <exception cref="UnknownNameException">It is none.</exception>
+    public static ulong ParseNumber(string word)
     {
         return ulong.TryParse(word.TrimStart('#'), out ulong number)
             ? number
@@ -207,7 +208,11 @@ internal sealed class ChatCommands
         return request;
     }
 
-    private Request Send(string text, ulong replyTo = 0)
+    /// <summary>Creates a message for the chosen channel.</summary>
+    /// <param name="text">Can be empty if it gets a file or an item.</param>
+    /// <param name="replyTo">The message that it answers, or 0.</param>
+    /// <param name="item">The sticker or GIF, or 0.</param>
+    public Request Send(string text, ulong replyTo = 0, ulong item = 0)
     {
         var send = new SendMessageRequest
         {
@@ -215,6 +220,7 @@ internal sealed class ChatCommands
             ThreadId = _thread,
             Text = text,
             ReplyToId = replyTo,
+            ItemId = item,
         };
         return new Request { SendMessage = send };
     }

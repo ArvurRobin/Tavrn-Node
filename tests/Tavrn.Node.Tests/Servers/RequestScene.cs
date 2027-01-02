@@ -75,6 +75,12 @@ internal sealed class RequestScene
                 or Content.ListReports or Content.DecideReport =>
                 (Permission.ModerateMessages, PermissionLevels.ModerateMessagesDelete),
 
+            Content.StartUpload => (Permission.Files, PermissionLevels.FilesSend),
+            Content.CancelUpload or Content.ListItems => null,
+            Content.AddItem => (Permission.Repositories, PermissionLevels.RepositoriesAdd),
+            Content.RemoveItem or Content.HideForeignItem =>
+                (Permission.Repositories, PermissionLevels.RepositoriesManage),
+
             _ => throw new ArgumentOutOfRangeException(nameof(content), content, "Say here what it needs."),
         };
     }
@@ -155,6 +161,7 @@ internal sealed class RequestScene
             new Request { LiftBan = new LiftBanRequest { AccountId = (ulong)banned.Value } },
             new Request { ListBans = new ListBansRequest() },
             .. await CreateChatAsync(),
+            .. await CreateFilesAsync(prefix),
         ];
         foreach (Request request in requests)
         {
@@ -223,6 +230,30 @@ internal sealed class RequestScene
             new Request { Report = new ReportRequest { MessageId = message, Reason = "x" } },
             new Request { ListReports = new ListReportsRequest() },
             new Request { DecideReport = new DecideReportRequest { ReportId = report, Answer = "x" } },
+        ];
+    }
+
+    /// <summary>Returns the requests about files and items.</summary>
+    private async Task<Request[]> CreateFilesAsync(string prefix)
+    {
+        LoadedServer server = (await DoAsync(new Request { LoadServer = new LoadServerRequest() })).LoadedServer;
+        ulong channel = server.Access.Channels.Single(one => one.Name == "general").ChannelId;
+        ulong upload = await _test.AddUploadAsync(_owner, ItemKind.Sticker, _server);
+        ulong cancelled = await _test.AddUploadAsync(_owner, ItemKind.Sticker, _server);
+        ulong item = await _test.AddItemAsync(_owner, ItemKind.Sticker, "first", _server);
+
+        ByteString source = await _test.CreateServerAsync(_owner, prefix + "-source");
+        ulong foreign = await _test.AddItemAsync(_owner, ItemKind.Sticker, "foreign", source);
+        await SendAsync(_owner, new SendMessageRequest { ChannelId = channel, ItemId = foreign });
+        _test.Accounts.Clock.Now += TimeSpan.FromSeconds(10);
+        return
+        [
+            new Request { StartUpload = new StartUploadRequest { ChannelId = channel, Name = "a.txt", Size = 1 } },
+            new Request { CancelUpload = new CancelUploadRequest { UploadId = cancelled } },
+            new Request { AddItem = new AddItemRequest { UploadId = upload, Name = "second" } },
+            new Request { RemoveItem = new RemoveItemRequest { ItemId = item } },
+            new Request { ListItems = new ListItemsRequest { Kind = ItemKind.Sticker } },
+            new Request { HideForeignItem = new HideForeignItemRequest { ItemId = foreign, IsHidden = true } },
         ];
     }
 

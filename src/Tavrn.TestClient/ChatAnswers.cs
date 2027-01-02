@@ -45,6 +45,10 @@ internal static class ChatAnswers
                     one => $"Notice {one.NoticeId}: {one.Kind} in {one.Place}: {one.Text}");
                 break;
 
+            case Reply.ContentOneofCase.ItemList:
+                Answers.ShowAll(reply.ItemList.Items, Describe);
+                break;
+
             default:
                 Answers.Show(reply);
                 break;
@@ -68,8 +72,20 @@ internal static class ChatAnswers
         string poll = message.Poll is null
             ? ""
             : string.Concat(message.Poll.Options.Select((one, i) => $"\n    {i}: {one.Text} ({one.Votes})"));
+        string files = string.Concat(
+            message.Attachments.Select(one => $"\n    file {one.FileId}: {one.Name} ({one.Size} bytes)"));
+        string item = message.Item is null
+            ? ""
+            : message.Item.Item is null ? " [deleted sticker]" : $" [{Describe(message.Item.Item)}]";
         return $"#{message.MessageId} {time.LocalDateTime:g} {author}{reply}: {message.Text}"
-            + $"{edited}{pinned}{thread}{reactions}{poll}";
+            + $"{edited}{pinned}{item}{thread}{reactions}{poll}{files}";
+    }
+
+    public static string Describe(RepositoryItem item)
+    {
+        string origin = item.IsForeign ? ", from another Server" : "";
+        string hidden = item.IsHidden ? ", hidden" : "";
+        return $"{item.Kind} {item.ItemId} \"{item.Name}\"{origin}{hidden}";
     }
 
     public static string Describe(Thread thread)

@@ -8,4 +8,13 @@ namespace Tavrn.Node.Chat;
 /// <param name="Text">Already checked.</param>
 /// <param name="ReplyTo">The message that it replies to, or nothing.</param>
 /// <param name="SentAt">In milliseconds since 1970, UTC.</param>
-internal sealed record NewMessage(Place Place, AccountId Author, string Text, long? ReplyTo, long SentAt);
+/// <param name="AttachmentCount">How many files it has. They are saved after the message.</param>
+/// <param name="Item">Its sticker or GIF, or nothing.</param>
+internal sealed record NewMessage(
+    Place Place,
+    AccountId Author,
+    string Text,
+    long? ReplyTo,
+    long SentAt,
+    int AttachmentCount = 0,
+    long? Item = null);
