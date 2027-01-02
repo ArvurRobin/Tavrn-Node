@@ -51,6 +51,11 @@ internal sealed class ServerSupervision
             (connection, server) =>
             {
                 SettingStore.SetLimit(connection, server.Number, setting, request.Highest);
+                if (setting == ServerSetting.MessageCharacters)
+                {
+                    EventLog.AddForServer(connection, EventKind.ServerChanged, server.Number);
+                }
+
                 return AccountActionError.None;
             },
             cancellationToken);

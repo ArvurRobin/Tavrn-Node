@@ -27,7 +27,7 @@ internal static class ServerMessages
     }
 
     /// <summary>Describes a Server for one of its members.</summary>
-    public static JoinedServer DescribeJoined(ServerRow server, MemberAccess access)
+    public static JoinedServer DescribeJoined(SqliteConnection connection, ServerRow server, MemberAccess access)
     {
         bool canBeRestored = server.IsDeleted && !server.IsDeletedByNodeAdmin && access.IsOwner;
         return new JoinedServer
@@ -38,6 +38,7 @@ internal static class ServerMessages
             RestorableUntilMs = canBeRestored
                 ? (ulong)(server.DeletedAt!.Value + (long)ArchiveTime.TotalMilliseconds)
                 : 0,
+            LongestMessage = SettingStore.Read(connection, server.Number, ServerSetting.MessageCharacters).Value,
         };
     }
 
@@ -51,7 +52,10 @@ internal static class ServerMessages
         [
             .. ServerStore.ListJoined(connection, account)
                 .Where(server => !server.IsDeletedByNodeAdmin)
-                .Select(server => DescribeJoined(server, permissions.Find(connection, server.Number, account)!)),
+                .Select(server => DescribeJoined(
+                    connection,
+                    server,
+                    permissions.Find(connection, server.Number, account)!)),
         ];
     }
 

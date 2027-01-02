@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
@@ -13,7 +14,8 @@ namespace Tavrn.Node.Chat;
 /// </summary>
 internal static class MessageReader
 {
-    // Reactions, the thread and the own reactions come with the message, so a page needs one query and not fifty.
+    // Reactions, the marks of created posts and the own reactions come with the message, so a page needs one query and
+    // not fifty.
     private const string Columns = """
         SELECT messages.message_id, messages.channel_id, messages.thread_id, COALESCE(author_id, 0),
             CASE WHEN accounts.deleted_at IS NULL THEN COALESCE(accounts.username, '') ELSE '' END,
@@ -24,9 +26,9 @@ internal static class MessageReader
                 SELECT emoji, COUNT(*) AS count FROM reactions WHERE reactions.message_id = messages.message_id
                 GROUP BY emoji ORDER BY count DESC, emoji)),
             EXISTS (SELECT 1 FROM polls WHERE polls.message_id = messages.message_id),
-            COALESCE((SELECT threads.thread_id FROM threads WHERE messages.thread_id = 0
-                AND threads.server_number = messages.server_number
-                AND threads.channel_id = messages.channel_id AND threads.message_id = messages.message_id), 0),
+            (SELECT group_concat(threads.thread_id || ' ' || threads.channel_id, ' ') FROM threads
+                WHERE messages.thread_id = 0 AND threads.server_number = messages.server_number
+                    AND threads.source_message_id = messages.message_id),
             (SELECT group_concat(emoji, ' ') FROM reactions
                 WHERE reactions.message_id = messages.message_id AND account_id = $account),
             attachment_count, messages.item_id
@@ -58,7 +60,8 @@ internal static class MessageReader
         """;
 
     private const string ReadPinnedSql = $"""
-        {InPlace} AND pinned_at IS NOT NULL ORDER BY messages.message_id DESC
+        {InPlace} AND pinned_at IS NOT NULL AND messages.message_id < $limit
+        ORDER BY messages.message_id DESC LIMIT $most
         """;
 
     // The index finds the words together with the Server. The channels are checked here, because a list of up to 200
@@ -72,6 +75,21 @@ internal static class MessageReader
             AND ($author = 0 OR author_id = $author)
             AND deletes_messages = 0
         ORDER BY message_search.rowid DESC LIMIT $most
+        """;
+
+    // The same for the titles of posts, which stand for the first message, also if that one is deleted.
+    private const string SearchTitlesSql = $"""
+        {Columns} FROM title_search JOIN messages ON messages.message_id = title_search.rowid
+        JOIN threads ON threads.server_number = messages.server_number AND threads.channel_id = messages.channel_id
+            AND threads.message_id = messages.message_id
+        JOIN accounts AS creators ON creators.account_id = threads.created_by
+        LEFT JOIN accounts ON accounts.account_id = author_id
+        WHERE title_search MATCH $query AND title_search.rowid < $limit
+            AND messages.server_number = $server
+            AND messages.channel_id IN (SELECT value FROM json_each($channels))
+            AND ($author = 0 OR threads.created_by = $author)
+            AND creators.deletes_messages = 0
+        ORDER BY title_search.rowid DESC LIMIT $most
         """;
 
     /// <summary>Returns a message as everyone sees it, also if it is deleted.</summary>
@@ -149,11 +167,20 @@ internal static class MessageReader
         return page;
     }
 
+    /// <summary>Returns the pinned messages of a place, the newest first.</summary>
+    /// <param name="connection">Any connection.</param>
+    /// <param name="server">Which Server.</param>
+    /// <param name="reader">Whose own reactions and votes are included.</param>
+    /// <param name="place">Which channel or thread.</param>
+    /// <param name="before">Only messages before this one.</param>
+    /// <param name="most">How many. One more is read, to know whether there are more.</param>
     public static MessagePage ReadPinned(
         SqliteConnection connection,
         ServerNumber server,
         AccountId reader,
-        Place place)
+        Place place,
+        long before,
+        int most)
     {
         List<Message> messages = connection.ReadAll(
             ReadPinnedSql,
@@ -161,11 +188,15 @@ internal static class MessageReader
             ("$server", server.Value),
             ("$account", reader.Value),
             ("$channel", place.Channel),
-            ("$thread", place.Thread));
-        return CreatePage(connection, server, reader, messages, messages.Count);
+            ("$thread", place.Thread),
+            ("$limit", before),
+            ("$most", most + 1));
+        return CreatePage(connection, server, reader, messages, most);
     }
 
-    /// <summary>Returns the messages that a search finds, the newest first.</summary>
+    /// <summary>
+    /// Returns the messages that a search finds, by their own words or by the title of their post, the newest first.
+    /// </summary>
     /// <param name="connection">Any connection.</param>
     /// <param name="server">Which Server.</param>
     /// <param name="reader">Whose own reactions and votes are included.</param>
@@ -178,8 +209,35 @@ internal static class MessageReader
         SearchQuery search,
         int most)
     {
-        List<Message> messages = connection.ReadAll(
-            SearchSql,
+        // Each search returns its newest results, so the newest of both together are among them.
+        List<Message> messages =
+        [
+            .. Search(connection, SearchSql, server, reader, search, most + 1)
+                .Concat(Search(connection, SearchTitlesSql, server, reader, search, most + 1))
+                .DistinctBy(message => message.MessageId)
+                .OrderByDescending(message => message.MessageId)
+                .Take(most + 1),
+        ];
+        MessagePage page = CreatePage(connection, server, reader, messages, most);
+        page.Threads.AddRange(page.Messages
+            .Select(message => message.ThreadId)
+            .Where(thread => thread != 0)
+            .Distinct()
+            .Select(thread => ThreadStore.Describe(connection, server, (long)thread))
+            .OfType<Protocol.Messages.Thread>());
+        return page;
+    }
+
+    private static List<Message> Search(
+        SqliteConnection connection,
+        string sql,
+        ServerNumber server,
+        AccountId reader,
+        SearchQuery search,
+        int most)
+    {
+        return connection.ReadAll(
+            sql,
             row => Read(row, withOwnMarks: true),
             ("$query", search.Words),
             ("$limit", search.Before),
@@ -187,8 +245,7 @@ internal static class MessageReader
             ("$account", reader.Value),
             ("$channels", search.Channels),
             ("$author", search.Author),
-            ("$most", most + 1));
-        return CreatePage(connection, server, reader, messages, most);
+            ("$most", most));
     }
 
     private static MessagePage CreatePage(
@@ -240,8 +297,8 @@ internal static class MessageReader
             ThreadId = (ulong)row.GetInt64(2),
             SentAtMs = (ulong)row.GetInt64(5),
             IsDeleted = row.GetBoolean(8),
-            StartedThreadId = (ulong)row.GetInt64(13),
         };
+        AddCreatedPosts(message, row.GetStringOrNull(13));
         if (message.IsDeleted)
         {
             return message;
@@ -277,6 +334,20 @@ internal static class MessageReader
         }
 
         return message;
+    }
+
+    /// <summary>Reads pairs of a post and its forum.</summary>
+    private static void AddCreatedPosts(Message message, string? stored)
+    {
+        string[] parts = stored?.Split(' ') ?? [];
+        for (int i = 0; i < parts.Length; i += 2)
+        {
+            message.CreatedPosts.Add(new CreatedPost
+            {
+                ThreadId = ulong.Parse(parts[i], CultureInfo.InvariantCulture),
+                ChannelId = ulong.Parse(parts[i + 1], CultureInfo.InvariantCulture),
+            });
+        }
     }
 
     /// <summary>Reads pairs of an emoji and a number. No emoji contains a space.</summary>

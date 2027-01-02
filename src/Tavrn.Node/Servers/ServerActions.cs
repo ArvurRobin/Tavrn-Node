@@ -34,7 +34,10 @@ internal static class ServerActions
     /// <summary>Returns everything that an app shows of a Server, except for its members.</summary>
     public static Reply Load(ServerContext context)
     {
-        var loaded = new LoadedServer { Server = ServerMessages.DescribeJoined(context.Row, context.Access) };
+        var loaded = new LoadedServer
+        {
+            Server = ServerMessages.DescribeJoined(context.Connection, context.Row, context.Access),
+        };
         if (!context.Row.IsSuspended && !context.Row.IsDeleted)
         {
             loaded.Rules = ServerStore.ReadRules(context.Connection, context.Server);
@@ -156,6 +159,12 @@ internal static class ServerActions
         SettingStore.SetValue(context.Connection, context.Server, request.Setting, value);
         uint newValue = SettingStore.Read(context.Connection, context.Server, request.Setting).Value;
         context.Log(LoggedAction.ServerSettingChanged, subject: $"{request.Setting}: {newValue}");
+        if (request.Setting == ServerSetting.MessageCharacters)
+        {
+            // Apps show it to everyone who writes.
+            context.Announce(EventKind.ServerChanged);
+        }
+
         return new Reply();
     }
 

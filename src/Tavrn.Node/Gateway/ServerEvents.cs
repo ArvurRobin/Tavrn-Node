@@ -111,7 +111,7 @@ internal sealed class ServerEvents
                     BanReason = BanStore.Find(connection, server.Number, account) ?? "",
                 },
             }
-            : new Event { ServerChanged = ServerMessages.DescribeJoined(server, access!) };
+            : new Event { ServerChanged = ServerMessages.DescribeJoined(connection, server, access!) };
     }
 
     private Event DescribeMember(SqliteConnection connection, ServerNumber server, AccountId account)

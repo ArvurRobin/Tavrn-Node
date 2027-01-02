@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Tavrn.Node.Tests.Chat;
 
-/// <summary>Everything that people add to messages: reactions, mentions, polls and threads.</summary>
+/// <summary>Everything that people add to messages: reactions, mentions and polls.</summary>
 public sealed class ConversationTests : IAsyncLifetime
 {
     private readonly TestChat _test = new();
@@ -157,50 +157,46 @@ public sealed class ConversationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Thread_KeepsItsMessagesOutOfTheChannel()
+    public async Task Poll_ThatShowsItsVoters_NamesThemForEachOption()
     {
-        ulong message = await _test.SendAsync(_test.Anna, "Where do we meet?");
-        ulong thread = await _test.StartThreadAsync(_test.Owner, message, "Meeting");
-        ulong inside = await _test.SendAsync(_test.Ben, "At the station", thread: thread);
+        NewPoll poll = Poll("Mon", "Tue");
+        poll.ShowsVoters = true;
+        poll.AllowsSeveral = true;
+        ulong message = await _test.SendAsync(_test.Anna, "When?", poll: poll);
 
-        // Whoever has the same idea a moment later lands in the same thread.
-        Assert.Equal(thread, await _test.StartThreadAsync(_test.Owner, message, "Place"));
-        Message start = Assert.Single((await _test.LoadAsync(_test.Anna)).Messages);
-        Assert.Equal(thread, start.StartedThreadId);
-        Assert.Equal(inside, Assert.Single((await _test.LoadAsync(_test.Anna, thread: thread)).Messages).MessageId);
+        // People know it before they vote.
+        Assert.True((await _test.ReadAsync(_test.Ben, message)).Poll.ShowsVoters);
+        await VoteAsync(_test.Ben, message, 0, 1);
+        await VoteAsync(_test.Owner, message, 1);
 
-        var list = new Request { ListThreads = new ListThreadsRequest { ChannelId = _test.Channel } };
-        ThreadList threads = (await _test.Servers.SucceedAsync(_test.Anna, list)).ThreadList;
-        Protocol.Messages.Thread only = Assert.Single(threads.Threads);
-        Assert.Equal(("Meeting", message, inside), (only.Name, only.MessageId, only.LastMessageId));
-
-        var nested = new StartThreadRequest { MessageId = inside, Name = "Deeper" };
+        ulong[] expected = [(ulong)_test.Ben.Value, (ulong)_test.Owner.Value];
+        Assert.Equal([(ulong)_test.Ben.Value], (await ListVotersAsync(_test.Anna, message, 0)).AccountList.AccountIds);
+        AccountList both = (await ListVotersAsync(_test.Anna, message, 1)).AccountList;
+        Assert.Equal(expected.Order(), both.AccountIds);
+        Assert.False(both.HasMore);
         Assert.Equal(
-            ErrorCode.InvalidRequest,
-            await _test.Servers.FailAsync(_test.Owner, new Request { StartThread = nested }));
-        Assert.Equal(
-            ErrorCode.NotFound,
-            await _test.Servers.FailAsync(_test.Ben, _test.Write("x", thread: thread, replyTo: message)));
+            [expected.Max()],
+            (await ListVotersAsync(_test.Anna, message, 1, after: expected.Min())).AccountList.AccountIds);
+        Assert.Equal(ErrorCode.InvalidRequest, (await ListVotersAsync(_test.Anna, message, 2)).Error);
+
+        await VoteAsync(_test.Ben, message);
+        Assert.Empty((await ListVotersAsync(_test.Anna, message, 0)).AccountList.AccountIds);
     }
 
     [Fact]
-    public async Task DeletedThread_TakesItsMessagesAlong()
+    public async Task Poll_ThatIsSecret_ShowsItsVotersToNobody()
     {
-        ulong message = await _test.SendAsync(_test.Anna, "Topic");
-        ulong thread = await _test.StartThreadAsync(_test.Owner, message, "Details");
-        await _test.SendAsync(_test.Ben, "Inside", thread: thread);
+        ulong message = await _test.SendAsync(_test.Anna, "Pizza?", poll: Poll("Yes", "No"));
+        await VoteAsync(_test.Ben, message, 0);
 
-        var delete = new Request { DeleteThread = new DeleteThreadRequest { ThreadId = thread, Reason = "Done" } };
-        Assert.Equal(ErrorCode.NotAllowed, await _test.Servers.FailAsync(_test.Ben, delete.Clone()));
-        await _test.Servers.SucceedAsync(_test.Owner, delete.Clone());
+        Assert.False((await _test.ReadAsync(_test.Ben, message)).Poll.ShowsVoters);
+        foreach (AccountId account in (AccountId[])[_test.Anna, _test.Ben, _test.Owner])
+        {
+            Assert.Equal(ErrorCode.NotAllowed, (await ListVotersAsync(account, message, 0)).Error);
+        }
 
-        Assert.Equal(0ul, (await _test.ReadAsync(_test.Anna, message)).StartedThreadId);
-        await _test.Servers.Accounts.RemoveMessagesAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(1L, await _test.CountAsync("messages"));
-        LogEntry entry = (await _test.Servers.ReadLogAsync())[0];
-        Assert.Equal(
-            (LoggedAction.ThreadDeleted, "Details", "Done"),
-            (entry.Action, entry.Subject, entry.Reason));
+        ulong noPoll = await _test.SendAsync(_test.Anna, "Hello");
+        Assert.Equal(ErrorCode.NotFound, (await ListVotersAsync(_test.Anna, noPoll, 0)).Error);
     }
 
     private static NewPoll Poll(params string[] options)
@@ -212,6 +208,12 @@ public sealed class ConversationTests : IAsyncLifetime
     {
         var vote = new VoteRequest { MessageId = message, Options = { options } };
         return (await _test.Servers.AskAsync(account, new Request { Vote = vote })).Error;
+    }
+
+    private Task<Reply> ListVotersAsync(AccountId reader, ulong message, uint option, ulong after = 0)
+    {
+        var list = new ListVotersRequest { MessageId = message, Option = option, AfterAccountId = after };
+        return _test.Servers.AskAsync(reader, new Request { ListVoters = list });
     }
 
     private async Task<ErrorCode> CloseAsync(AccountId account, ulong message)

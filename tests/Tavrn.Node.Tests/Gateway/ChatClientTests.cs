@@ -97,15 +97,17 @@ public sealed class ChatClientTests : IAsyncLifetime
         Poll result = (await HearAsync(_robinHears, IsMessage)).MessageChanged.Poll;
         Assert.Equal([0u, 1u], result.Options.Select(option => option.Votes));
 
-        var start = new StartThreadRequest { MessageId = message, Name = "Details" };
-        ulong thread = (await AskAsync(_robin, new Request { StartThread = start })).CreatedId;
+        var create = new CreateChannelRequest { Kind = ChannelKind.Forum, Name = "plans" };
+        ulong forum = (await AskAsync(_robin, new Request { CreateChannel = create })).CreatedId;
+        var post = new CreatePostRequest { ChannelId = forum, Title = "Details", SourceMessageId = message };
+        ulong thread = (await AskAsync(_robin, new Request { CreatePost = post })).CreatedId;
         Thread seen = (await HearAsync(_annaHears, change => change.ThreadChanged is not null)).ThreadChanged;
         Assert.Equal((thread, "Details"), (seen.ThreadId, seen.Name));
 
-        var inside = new SendMessageRequest { ChannelId = _general, ThreadId = thread, Text = "At eight" };
+        var inside = new SendMessageRequest { ChannelId = forum, ThreadId = thread, Text = "At eight" };
         await AskAsync(_robin, new Request { SendMessage = inside });
-        Event heard = await HearAsync(_annaHears, change => change.MessageChanged?.ThreadId == thread);
-        Assert.Equal("At eight", heard.MessageChanged.Text);
+        Event heard = await HearAsync(_annaHears, change => change.MessageChanged?.Text == "At eight");
+        Assert.Equal(thread, heard.MessageChanged.ThreadId);
     }
 
     private static bool IsMessage(Event change)

@@ -53,6 +53,28 @@ internal static class RemovalStore
         DELETE FROM poll_votes WHERE account_id = $author AND message_id <= $last;
         """;
 
+    private const string HasRemovedTitlesSql = "SELECT EXISTS (SELECT 1 FROM removed_titles)";
+
+    // The index needs the old text to find its words.
+    private const string ForgetTitlesSql = """
+        INSERT INTO title_search (title_search, rowid, text, place)
+        SELECT 'delete', message_id, text, place FROM removed_titles ORDER BY message_id LIMIT $most;
+        DELETE FROM removed_titles
+        WHERE message_id IN (SELECT message_id FROM removed_titles ORDER BY message_id LIMIT $most);
+        """;
+
+    /// <summary>Tells whether the search still contains titles of deleted posts.</summary>
+    public static bool HasRemovedTitles(SqliteConnection connection)
+    {
+        return connection.ReadAnswer(HasRemovedTitlesSql);
+    }
+
+    /// <summary>Removes titles of deleted posts from the search.</summary>
+    public static void ForgetTitles(SqliteConnection connection, int most)
+    {
+        connection.Run(ForgetTitlesSql, ("$most", most));
+    }
+
     /// <summary>Returns the oldest entry of the list, or nothing if it is empty.</summary>
     public static RemovalRow? FindNext(SqliteConnection connection)
     {

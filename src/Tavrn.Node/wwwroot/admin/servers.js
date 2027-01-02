@@ -14,6 +14,8 @@ const settingNames =
   4: "Size of a file in MB",
   5: "People in voice channels",
   6: "Days for which the log of a Server is kept",
+  7: "Characters in a message (10000 at most)",
+  8: "Pinned messages in each channel and post, and pinned posts in each forum",
 };
 
 const actionNames =
@@ -253,9 +255,10 @@ function createNumberField(label, value, mayBeEmpty)
 function createSettingForm(rule)
 {
   const isLog = rule.setting === 6;
-  const byDefault = createNumberField("Default", rule.default, !isLog);
+  const canBeUnlimited = !isLog && rule.setting !== 7;
+  const byDefault = createNumberField("Default", rule.default, canBeUnlimited);
   const lowest = createNumberField("Lowest", rule.lowest, false);
-  const highest = createNumberField("Highest", rule.highest, !isLog);
+  const highest = createNumberField("Highest", rule.highest, canBeUnlimited);
   const form = createElement("form", createElement("h3", settingNames[rule.setting]), byDefault.label, highest.label);
 
   // Only the log has a shortest time that matters. Everything else is about limits upwards.

@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
 using Tavrn.Node.Servers;
+using Tavrn.Protocol.Messages;
 
 namespace Tavrn.Node.Chat;
 
@@ -26,13 +27,64 @@ internal static class PostStore
 
     private const string RemoveTagsSql = "DELETE FROM post_tags WHERE server_number = $server AND thread_id = $thread";
 
-    // Forums have the kind 3. In other channels, the name of a thread stays, because it is about someone's message.
     private const string ClearTitlesSql = """
-        UPDATE threads SET name = ''
-        WHERE created_by = $author AND ($server IS NULL OR server_number = $server) AND message_id <= $last
-            AND EXISTS (SELECT 1 FROM channels WHERE channels.server_number = threads.server_number
-                AND channels.channel_id = threads.channel_id AND kind = 3)
+        UPDATE threads SET name = '' WHERE (server_number, thread_id) IN (
+            SELECT server_number, thread_id FROM threads
+            WHERE created_by = $author AND ($server IS NULL OR server_number = $server) AND message_id <= $last
+                AND name <> ''
+            LIMIT $most)
         """;
+
+    private const string HasOneFromSql = """
+        SELECT EXISTS (
+            SELECT 1 FROM threads
+            WHERE server_number = $server AND channel_id = $channel AND source_message_id = $source)
+        """;
+
+    private const string CountPinsSql = """
+        SELECT COUNT(*) FROM threads WHERE server_number = $server AND channel_id = $channel AND is_pinned = 1
+        """;
+
+    private const string SetPinSql = """
+        UPDATE threads SET is_pinned = $isPinned WHERE server_number = $server AND thread_id = $thread
+        """;
+
+    private const string SetClosedBySql = """
+        UPDATE threads SET closed_by = $closedBy WHERE server_number = $server AND thread_id = $thread
+        """;
+
+    /// <summary>Tells whether a forum has a post that was created from a certain message.</summary>
+    public static bool HasOneFrom(SqliteConnection connection, ServerNumber server, long forum, long source)
+    {
+        return connection.ReadAnswer(
+            HasOneFromSql,
+            ("$server", server.Value),
+            ("$channel", forum),
+            ("$source", source));
+    }
+
+    public static long CountPins(SqliteConnection connection, ServerNumber server, long forum)
+    {
+        return (long)connection.ReadValue(CountPinsSql, ("$server", server.Value), ("$channel", forum))!;
+    }
+
+    public static void SetPin(SqliteConnection connection, ServerNumber server, long thread, bool isPinned)
+    {
+        connection.Run(
+            SetPinSql,
+            ("$server", server.Value),
+            ("$thread", thread),
+            ("$isPinned", isPinned ? 1 : 0));
+    }
+
+    public static void SetClosedBy(SqliteConnection connection, ServerNumber server, long thread, ClosedBy closedBy)
+    {
+        connection.Run(
+            SetClosedBySql,
+            ("$server", server.Value),
+            ("$thread", thread),
+            ("$closedBy", (long)closedBy));
+    }
 
     /// <summary>Names the first message of a post, which can only be saved after the post itself.</summary>
     public static void SetFirstMessage(SqliteConnection connection, ServerNumber server, long thread, long message)
@@ -70,16 +122,20 @@ internal static class PostStore
     /// <param name="author">Whose posts.</param>
     /// <param name="server">On which Server, or nothing for all.</param>
     /// <param name="lastMessage">Newer posts stay as they are.</param>
-    public static void ClearTitles(
+    /// <param name="most">How many at once.</param>
+    /// <returns>How many there were. Fewer than asked for means that none are left.</returns>
+    public static int ClearTitles(
         SqliteConnection connection,
         AccountId author,
         ServerNumber? server,
-        long lastMessage)
+        long lastMessage,
+        int most)
     {
-        connection.Run(
+        return connection.Run(
             ClearTitlesSql,
             ("$author", author.Value),
             ("$server", server?.Value),
-            ("$last", lastMessage));
+            ("$last", lastMessage),
+            ("$most", most));
     }
 }

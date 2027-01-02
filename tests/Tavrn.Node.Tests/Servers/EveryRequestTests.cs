@@ -237,13 +237,14 @@ public sealed class EveryRequestTests : IAsyncLifetime
 
     /// <summary>
     /// Who may only invite cannot cancel the invitations of others, so the request gets an own one, and the same is
-    /// true for uploads. Writing into a thread needs one more permission than writing into the channel.
+    /// true for uploads. Answering a post needs one more permission than writing into the channel.
     /// </summary>
     private async Task<Request> AdaptAsync(AccountId author, Request request)
     {
         if (request.SendMessage is not null)
         {
             Assert.Equal(ErrorCode.NotAllowed, await _test.FailAsync(author, request.Clone()));
+            request.SendMessage.ChannelId = await _test.FindFirstChannelAsync();
             request.SendMessage.ThreadId = 0;
             request.SendMessage.ReplyToId = 0;
         }

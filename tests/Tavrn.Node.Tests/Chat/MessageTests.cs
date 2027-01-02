@@ -45,7 +45,7 @@ public sealed class MessageTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Send_TakesUpTo4000Characters()
+    public async Task Send_TakesUpTo4000CharactersAtFirst()
     {
         await _test.SendAsync(_test.Anna, new string('a', 4000));
 
@@ -224,6 +224,54 @@ public sealed class MessageTests : IAsyncLifetime
 
         _test.Servers.Accounts.Clock.Now += TimeSpan.FromSeconds(60);
         await _test.SendAsync(_test.Anna, "Sorry");
+    }
+
+    [Fact]
+    public async Task Send_TakesAsManyCharactersAsTheServerChooses()
+    {
+        ulong old = await _test.SendAsync(_test.Anna, new string('a', 4000));
+        await _test.ChangeSettingAsync(ServerSetting.MessageCharacters, 100);
+
+        // Everyone who writes learns it, not only who can see the settings.
+        Assert.Equal(100u, (await _test.Servers.LoadAsync(_test.Anna)).Server.LongestMessage);
+        await _test.SendAsync(_test.Anna, new string('a', 100));
+        Request tooLong = _test.Write(new string('a', 101));
+        Assert.Equal(ErrorCode.InvalidText, await _test.Servers.FailAsync(_test.Anna, tooLong));
+        Assert.Equal(ErrorCode.InvalidText, (await _test.EditAsync(_test.Anna, old, new string('b', 101))).Error);
+        Assert.Equal(4000, (await _test.ReadAsync(_test.Ben, old)).Text.Length);
+
+        await _test.ChangeSettingAsync(ServerSetting.MessageCharacters, 10_000);
+        await _test.SendAsync(_test.Anna, new string('€', 10_000));
+        var tooMuch = new ChangeSettingRequest { Setting = ServerSetting.MessageCharacters, Value = 10_001 };
+        Assert.Equal(
+            ErrorCode.OutsideLimits,
+            await _test.Servers.FailAsync(_test.Owner, new Request { ChangeSetting = tooMuch }));
+    }
+
+    [Fact]
+    public async Task Pins_HaveTheLimitOfTheServerAndComeInPages()
+    {
+        AccountId moderator = await _test.AddModeratorAsync("Mia");
+        await _test.ChangeSettingAsync(ServerSetting.Pins, 60);
+        for (int i = 0; i < 60; i++)
+        {
+            await PinAsync(moderator, await _test.SendAsync(_test.Anna, $"{i}"), isPinned: true);
+        }
+
+        ulong oneTooMany = await _test.SendAsync(_test.Anna, "x");
+        Assert.Equal(ErrorCode.TooMany, (await PinAsync(moderator, oneTooMany, isPinned: true)).Error);
+
+        var load = new LoadPinsRequest { ChannelId = _test.Channel };
+        Reply first = await _test.Servers.SucceedAsync(_test.Ben, new Request { LoadPins = load.Clone() });
+        load.BeforeMessageId = first.MessagePage.Messages[^1].MessageId;
+        Reply second = await _test.Servers.SucceedAsync(_test.Ben, new Request { LoadPins = load });
+        Assert.Equal((50, true), (first.MessagePage.Messages.Count, first.MessagePage.HasMore));
+        Assert.Equal((10, false), (second.MessagePage.Messages.Count, second.MessagePage.HasMore));
+
+        // What is pinned stays when the limit becomes lower.
+        await _test.ChangeSettingAsync(ServerSetting.Pins, 0);
+        Reply after = await _test.Servers.SucceedAsync(_test.Ben, new Request { LoadPins = load });
+        Assert.Equal(10, after.MessagePage.Messages.Count);
     }
 
     private Task<Reply> PinAsync(AccountId account, ulong message, bool isPinned)

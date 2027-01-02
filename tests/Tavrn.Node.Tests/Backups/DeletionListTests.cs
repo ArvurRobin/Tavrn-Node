@@ -47,8 +47,8 @@ public sealed class DeletionListTests : IAsyncLifetime
         ulong channel = await _test.Chat.Servers.CreateChannelAsync("news");
         ulong first = await _test.Chat.SendAsync(_test.Chat.Anna, "one");
         await _test.Chat.SendAsync(_test.Chat.Owner, "two", channel);
-        ulong thread = await _test.Chat.StartThreadAsync(_test.Chat.Anna, first, "talk");
-        await _test.Chat.SendAsync(_test.Chat.Ben, "three", thread: thread);
+        ulong thread = await _test.Chat.CreatePostFromAsync(_test.Chat.Anna, first, "talk");
+        await _test.Chat.SendAsync(_test.Chat.Ben, "three", _test.Chat.Forum, thread);
 
         await AskAsync(new Request { DeleteThread = new DeleteThreadRequest { ThreadId = thread, Reason = "x" } });
         await AskAsync(new Request { DeleteChannel = new DeleteChannelRequest { ChannelId = channel } });

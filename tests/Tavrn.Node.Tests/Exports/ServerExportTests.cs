@@ -54,8 +54,8 @@ public sealed class ServerExportTests : IAsyncLifetime
         ulong sticker = await _test.AddItemAsync(Owner, ItemKind.Sticker, "wave", Pictures.Png(200, 200));
         ulong message = await _test.Chat.SendAsync(Anna, "Grüße");
         await _test.Chat.ReactAsync(_test.Chat.Ben, message, "👍");
-        ulong thread = await _test.Chat.StartThreadAsync(Anna, message, "Details");
-        await _test.Chat.SendAsync(Anna, "Inside", thread: thread);
+        ulong thread = await _test.Chat.CreatePostFromAsync(Anna, message, "Details");
+        await _test.Chat.SendAsync(Anna, "Inside", _test.Chat.Forum, thread);
         await _test.Chat.SendAsync(Anna, "Pizza?", poll: new NewPoll { Options = { "Yes", "No" } });
 
         (JsonNode data, Dictionary<string, byte[]> files) = await ExportAsync();
@@ -65,8 +65,9 @@ public sealed class ServerExportTests : IAsyncLifetime
         Assert.Contains(data["roles"]!.AsArray(), role => (string)role!["name"]! == "Admin");
         Assert.Contains(data["rolePermissions"]!.AsArray(), rule => (string)rule!["permission"]! == "Files");
         Assert.Equal("Details", (string)data["threads"]![0]!["name"]!);
+        Assert.Equal(message, (ulong)data["threads"]![0]!["createdFromMessageId"]!);
         Assert.Equal(
-            [null, "Grüße", "Inside", "Pizza?"],
+            [null, "Grüße", null, "Inside", "Pizza?"],
             data["messages"]!.AsArray().Select(one => (string?)one!["text"]));
         Assert.Equal("Anna", (string)data["messages"]![0]!["author"]!);
         Assert.Equal(thread.ToString(CultureInfo.InvariantCulture), (string)data["messages"]![2]!["threadId"]!);

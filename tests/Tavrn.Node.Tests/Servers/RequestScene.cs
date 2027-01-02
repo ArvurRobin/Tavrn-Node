@@ -64,17 +64,19 @@ internal sealed class RequestScene
 
             // Whoever can read a channel can do these, or only with their own messages.
             Content.EditMessage or Content.LoadMessages or Content.SearchMessages or Content.LoadPins
-                or Content.ListReactions or Content.ListThreads or Content.ListPosts or Content.ListOnline
+                or Content.ListReactions or Content.ListVoters or Content.ListPosts or Content.LoadPost
+                or Content.ListOnline
                 or Content.MarkRead or Content.LoadUnread or Content.Report => null,
 
             Content.SendMessage => (Permission.Messages, PermissionLevels.MessagesSend),
             Content.React => (Permission.Expressions, PermissionLevels.ExpressionsUse),
             Content.Vote => (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsTakePart),
-            Content.StartThread or Content.CreatePost =>
+            Content.CreatePost =>
                 (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsCreate),
-            Content.PinMessage => (Permission.ModerateMessages, PermissionLevels.ModerateMessagesPin),
+            Content.PinMessage or Content.PinPost =>
+                (Permission.ModerateMessages, PermissionLevels.ModerateMessagesPin),
             Content.DeleteMessage or Content.ClosePoll or Content.RenameThread or Content.DeleteThread
-                or Content.SetPostTags or Content.ListReports or Content.DecideReport =>
+                or Content.SetPostTags or Content.ClosePost or Content.ListReports or Content.DecideReport =>
                 (Permission.ModerateMessages, PermissionLevels.ModerateMessagesDelete),
 
             Content.StartUpload => (Permission.Files, PermissionLevels.FilesSend),
@@ -182,15 +184,16 @@ internal sealed class RequestScene
         ulong message = await SendAsync(Member, new SendMessageRequest { ChannelId = channel, Text = "first" });
         ulong reported = await SendAsync(Member, new SendMessageRequest { ChannelId = channel, Text = "second" });
         ulong own = await SendAsync(_owner, new SendMessageRequest { ChannelId = channel, Text = "own" });
-        var question = new NewPoll { Options = { "yes", "no" } };
+        var question = new NewPoll { Options = { "yes", "no" }, ShowsVoters = true };
         ulong poll = await SendAsync(
             _owner,
             new SendMessageRequest { ChannelId = channel, Text = "poll", Poll = question });
-        var start = new StartThreadRequest { MessageId = own, Name = "first" };
-        ulong thread = (await DoAsync(new Request { StartThread = start })).CreatedId;
+        (ulong forum, _) = await _test.CreateForumAsync("talks", [], _server);
+        var post = new CreatePostRequest { ChannelId = forum, Title = "first", SourceMessageId = own };
+        ulong thread = (await DoAsync(new Request { CreatePost = post })).CreatedId;
         ulong inThread = await SendAsync(
             _owner,
-            new SendMessageRequest { ChannelId = channel, ThreadId = thread, Text = "in the thread" });
+            new SendMessageRequest { ChannelId = forum, ThreadId = thread, Text = "in the thread" });
         await DoAsync(new Request { Report = new ReportRequest { MessageId = reported, Reason = "x" } });
         Reply reports = await DoAsync(new Request { ListReports = new ListReportsRequest() });
         ulong report = reports.ReportList.Reports.Single().ReportId;
@@ -199,7 +202,7 @@ internal sealed class RequestScene
         _test.Accounts.Clock.Now += TimeSpan.FromSeconds(10);
         var send = new SendMessageRequest
         {
-            ChannelId = channel,
+            ChannelId = forum,
             ThreadId = thread,
             ReplyToId = inThread,
             Text = "new",
@@ -209,24 +212,26 @@ internal sealed class RequestScene
             new Request { SendMessage = send },
             new Request { EditMessage = new EditMessageRequest { MessageId = own, Text = "new" } },
             new Request { DeleteMessage = new DeleteMessageRequest { MessageId = message, Reason = "x" } },
-            new Request { LoadMessages = new LoadMessagesRequest { ChannelId = channel, ThreadId = thread } },
+            new Request { LoadMessages = new LoadMessagesRequest { ChannelId = forum, ThreadId = thread } },
             new Request { SearchMessages = new SearchMessagesRequest { ChannelId = channel, Words = "first" } },
             new Request { PinMessage = new PinMessageRequest { MessageId = message, IsPinned = true } },
-            new Request { LoadPins = new LoadPinsRequest { ChannelId = channel, ThreadId = thread } },
+            new Request { LoadPins = new LoadPinsRequest { ChannelId = forum, ThreadId = thread } },
             new Request { React = new ReactRequest { MessageId = message, Emoji = "👍", IsSet = true } },
             new Request { ListReactions = new ListReactionsRequest { MessageId = message, Emoji = "👍" } },
             new Request { Vote = new VoteRequest { MessageId = poll, Options = { 1 } } },
+            new Request { ListVoters = new ListVotersRequest { MessageId = poll } },
             new Request { ClosePoll = new ClosePollRequest { MessageId = poll } },
 
-            new Request { StartThread = new StartThreadRequest { MessageId = message, Name = "second" } },
+            new Request { LoadPost = new LoadPostRequest { ThreadId = thread } },
             new Request { RenameThread = new RenameThreadRequest { ThreadId = thread, Name = "new" } },
             new Request { DeleteThread = new DeleteThreadRequest { ThreadId = thread, Reason = "x" } },
-            new Request { ListThreads = new ListThreadsRequest { ChannelId = channel } },
+            new Request { PinPost = new PinPostRequest { ThreadId = thread, IsPinned = true } },
+            new Request { ClosePost = new ClosePostRequest { ThreadId = thread, IsClosed = true } },
 
             new Request { ListOnline = new ListOnlineRequest() },
             new Request
             {
-                MarkRead = new MarkReadRequest { ChannelId = channel, ThreadId = thread, MessageId = inThread },
+                MarkRead = new MarkReadRequest { ChannelId = forum, ThreadId = thread, MessageId = inThread },
             },
             new Request { LoadUnread = new LoadUnreadRequest() },
 
@@ -267,11 +272,15 @@ internal sealed class RequestScene
         var post = new CreatePostRequest { ChannelId = forum, Title = "first", Text = "first", TagIds = { tags } };
         ulong thread = (await _test.SucceedAsync(Member, new Request { ServerId = _server, CreatePost = post }))
             .CreatedId;
+        LoadedServer server = (await DoAsync(new Request { LoadServer = new LoadServerRequest() })).LoadedServer;
+        ulong channel = server.Access.Channels.Single(one => one.Name == "general").ChannelId;
+        ulong source = await SendAsync(_owner, new SendMessageRequest { ChannelId = channel, Text = "source" });
+        var second = new CreatePostRequest { ChannelId = forum, Title = "second", SourceMessageId = source };
         ulong thumbnail = await _test.AddThumbnailUploadAsync(_owner, _server);
         _test.Accounts.Clock.Now += TimeSpan.FromSeconds(10);
         return
         [
-            new Request { CreatePost = new CreatePostRequest { ChannelId = forum, Title = "second", Text = "new" } },
+            new Request { CreatePost = second },
             new Request { SetPostTags = new SetPostTagsRequest { ThreadId = thread } },
             new Request { ListPosts = new ListPostsRequest { ChannelId = forum } },
             new Request

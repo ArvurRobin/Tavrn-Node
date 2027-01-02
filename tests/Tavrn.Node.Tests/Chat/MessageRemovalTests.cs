@@ -150,13 +150,13 @@ public sealed class MessageRemovalTests : IAsyncLifetime
         ulong message = await _test.SendAsync(_test.Anna, "Topic");
         await _test.SendAsync(_test.Anna, "A question", poll: new NewPoll { Options = { "Yes", "No" } });
         await _test.ReactAsync(_test.Ben, message, "👍");
-        await _test.StartThreadAsync(_test.Owner, message, "Details");
+        await _test.CreatePostFromAsync(_test.Owner, message, "Details");
         await FillAsync(_test.Channel, count: 150);
         await _test.Servers.SucceedAsync(_test.Owner, new Request { DeleteServer = new DeleteServerRequest() });
 
         Accounts.Clock.Now += ServerMessages.ArchiveTime - TimeSpan.FromDays(1);
         await Accounts.RemoveMessagesAsync(TestEnd);
-        Assert.Equal(152L, await _test.CountAsync("messages"));
+        Assert.Equal(153L, await _test.CountAsync("messages"));
 
         Accounts.Clock.Now += TimeSpan.FromDays(1);
         await Accounts.RemoveMessagesAsync(TestEnd);
@@ -164,6 +164,40 @@ public sealed class MessageRemovalTests : IAsyncLifetime
         {
             Assert.Equal(0L, await _test.CountAsync(table));
         }
+    }
+
+    [Fact]
+    public async Task DeletedForum_AlsoDisappearsFromTheSearch()
+    {
+        for (int i = 0; i < 30; i++)
+        {
+            await _test.CreatePostFromAsync(_test.Anna, await _test.SendAsync(_test.Anna, "x"), $"Rapunzel {i}");
+        }
+
+        var delete = new DeleteChannelRequest { ChannelId = _test.Forum };
+        await _test.Servers.SucceedAsync(_test.Owner, new Request { DeleteChannel = delete });
+
+        Assert.Empty(await _test.SearchAsync(_test.Owner, "rapunzel"));
+        Assert.Equal(30L, await _test.CountAsync("removed_titles"));
+        await Accounts.RemoveMessagesAsync(TestEnd);
+        Assert.Equal(0L, await _test.CountAsync("removed_titles"));
+        Assert.Equal(0L, await _test.CountAsync("title_search WHERE title_search MATCH 'rapunzel'"));
+    }
+
+    [Fact]
+    public async Task LeavingAuthor_LosesAllTitles()
+    {
+        for (int i = 0; i < 45; i++)
+        {
+            await _test.CreatePostFromAsync(_test.Anna, await _test.SendAsync(_test.Ben, "x"), $"Rapunzel {i}");
+        }
+
+        var leave = new LeaveServerRequest { DeletesMessages = true };
+        await _test.Servers.SucceedAsync(_test.Anna, new Request { LeaveServer = leave });
+        await Accounts.RemoveMessagesAsync(TestEnd);
+
+        Assert.Equal(45L, await _test.CountAsync("threads WHERE name = ''"));
+        Assert.Equal(0L, await _test.CountAsync("title_search WHERE title_search MATCH 'rapunzel'"));
     }
 
     /// <summary>

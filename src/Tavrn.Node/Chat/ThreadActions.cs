@@ -2,42 +2,16 @@ using Tavrn.Node.Events;
 using Tavrn.Node.Servers;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
-using Thread = Tavrn.Protocol.Messages.Thread;
 
 namespace Tavrn.Node.Chat;
 
 /// <summary>
-/// What members do with threads, which includes the posts of forums. The permissions of the channel count for them.
+/// What members do with the threads of posts. The rest about posts is in <see cref="PostActions"/>. The permissions of
+/// the forum count for them.
 /// </summary>
 internal static class ThreadActions
 {
     private const int LongestName = 100;
-    private const int ThreadsPerPage = 50;
-
-    public static Reply Start(ServerContext context, StartThreadRequest request)
-    {
-        MessageRow message = MessageActions.FindReadable(context, request.MessageId);
-        context.RequireInChannel(
-            message.Place.Channel,
-            Permission.ThreadsAndPolls,
-            PermissionLevels.ThreadsAndPollsCreate);
-
-        // No threads within threads.
-        ServerContext.Require(message.Place.Thread == 0, ErrorCode.InvalidRequest);
-        if (ThreadStore.FindOf(context.Connection, context.Server, message) is long existing)
-        {
-            // Two people can have the same idea at the same time. Both get the same thread then.
-            return new Reply { CreatedId = (ulong)existing };
-        }
-
-        string name = CheckName(request.Name);
-        context.CountMessage();
-        var thread = new ThreadRow(RandomId.Create(), message.Place.Channel, message.Id, name, context.Account);
-        ThreadStore.Add(context.Connection, context.Server, thread);
-        context.Announce(EventKind.ThreadChanged, thread.Id);
-        context.Announce(EventKind.MessageChanged, message.Id);
-        return new Reply { CreatedId = (ulong)thread.Id };
-    }
 
     public static Reply Rename(ServerContext context, RenameThreadRequest request)
     {
@@ -55,17 +29,12 @@ internal static class ThreadActions
     }
 
     /// <summary>
-    /// Deletes a thread. That concerns messages of others, so its creator alone cannot do it, except for a post without
-    /// answers.
+    /// Deletes a post with all answers. They are messages of others, so its author can only do it while there are none.
     /// </summary>
     public static Reply Delete(ServerContext context, DeleteThreadRequest request)
     {
         ThreadRow thread = FindReadable(context, request.ThreadId);
-        bool isPost = context.Access.IsForum(thread.Channel);
-        string reason = isPost
-            ? PostActions.CheckDeletion(context, thread, request.Reason)
-            : CheckModeration(context, thread, request.Reason);
-
+        string reason = PostActions.CheckDeletion(context, thread, request.Reason);
         ThreadStore.Remove(context.Connection, context.Server, thread.Id);
         MessageRemovals.AddThread(context.Connection, context.Server, thread.Id);
         if (reason != "")
@@ -74,32 +43,13 @@ internal static class ThreadActions
         }
 
         context.Announce(EventKind.ThreadChanged, thread.Id);
-        if (!isPost)
+        if (thread.Source is long source)
         {
-            // The message that the thread was started from stays, and no longer names it.
-            context.Announce(EventKind.MessageChanged, thread.Message);
+            // It loses its mark.
+            context.Announce(EventKind.MessageChanged, source);
         }
 
         return new Reply();
-    }
-
-    public static Reply List(ServerContext context, ListThreadsRequest request)
-    {
-        context.RequireReadable((long)request.ChannelId);
-
-        // One more than shown, which tells whether there are more.
-        List<Thread> threads = ThreadStore.List(
-            context.Connection,
-            context.Server,
-            (long)request.ChannelId,
-            MessageActions.ReadLimit(request.BeforeMessageId),
-            ThreadsPerPage + 1);
-        var list = new ThreadList
-        {
-            Threads = { threads.Take(ThreadsPerPage) },
-            HasMore = threads.Count > ThreadsPerPage,
-        };
-        return new Reply { ThreadList = list };
     }
 
     /// <summary>
