@@ -1,4 +1,5 @@
 using Tavrn.Node.Chat;
+using Tavrn.Node.Files;
 using Tavrn.Node.Servers.Access;
 using Tavrn.Protocol;
 using Tavrn.Protocol.Messages;
@@ -14,7 +15,9 @@ internal static class ChannelActions
     public static Reply Create(ServerContext context, CreateChannelRequest request)
     {
         context.Require(Permission.Channels, PermissionLevels.ChannelsCreate);
-        ServerContext.Require(request.Kind is ChannelKind.Text or ChannelKind.Voice, ErrorCode.InvalidRequest);
+        ServerContext.Require(
+            request.Kind is ChannelKind.Text or ChannelKind.Voice or ChannelKind.Forum,
+            ErrorCode.InvalidRequest);
         ServerLayout layout = context.Permissions.GetLayout(context.Connection, context.Server);
         ServerContext.Require(layout.ChannelCount < MostChannels, ErrorCode.TooMany);
         var channel = new Channel
@@ -48,6 +51,25 @@ internal static class ChannelActions
         List<long> order = ChannelStore.ListIdsInCategory(context.Connection, context.Server, channel.CategoryId);
         Move(order, (long)channel.ChannelId, request.Position);
         ChannelStore.SetOrder(context.Connection, context.Server, order);
+
+        context.Log(LoggedAction.ChannelChanged, subject: channel.Name);
+        context.Announce(Events.EventKind.AccessChanged);
+        return new Reply();
+    }
+
+    /// <summary>Gives a channel another thumbnail, or takes it away.</summary>
+    public static Reply SetThumbnail(ServerContext context, SetChannelThumbnailRequest request)
+    {
+        context.Require(Permission.Channels, PermissionLevels.ChannelsEdit);
+        Channel channel = FindVisible(context, request.ChannelId);
+        UploadRow? upload = request.UploadId == 0 ? null : UploadActions.FindOwn(context, request.UploadId);
+        ServerContext.Require(upload is null or { IsForThumbnail: true }, ErrorCode.InvalidRequest);
+        ServerContext.Require(upload is null or { FileNumber: not null }, ErrorCode.UploadIncomplete);
+        ThumbnailStore.RemoveOfChannel(context.Connection, context.Server, (long)channel.ChannelId);
+        if (upload is not null)
+        {
+            ThumbnailStore.Add(context.Connection, context.Server, (long)channel.ChannelId, upload.Id);
+        }
 
         context.Log(LoggedAction.ChannelChanged, subject: channel.Name);
         context.Announce(Events.EventKind.AccessChanged);

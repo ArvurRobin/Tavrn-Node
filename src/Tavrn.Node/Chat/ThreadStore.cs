@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Tavrn.Hosting.Storage;
 using Tavrn.Node.Accounts;
@@ -30,12 +31,16 @@ internal static class ThreadStore
 
     private const string RemoveSql = "DELETE FROM threads WHERE server_number = $server AND thread_id = $thread";
 
+    // The title of a post is hidden together with the messages of its author. Forums have the kind 3.
     private const string Columns = """
-        SELECT thread_id, channel_id, threads.message_id, name,
+        SELECT thread_id, channel_id, message_id,
+            CASE WHEN deletes_messages = 1 AND EXISTS (
+                SELECT 1 FROM channels WHERE channels.server_number = threads.server_number
+                    AND channels.channel_id = threads.channel_id AND kind = 3) THEN '' ELSE name END,
             CASE WHEN username IS NULL OR deleted_at IS NOT NULL THEN 0 ELSE created_by END,
-            COALESCE((SELECT MAX(messages.message_id) FROM messages
-                WHERE messages.server_number = threads.server_number AND messages.channel_id = threads.channel_id
-                    AND messages.thread_id = threads.thread_id), 0)
+            last_message_id,
+            (SELECT group_concat(tag_id, ' ') FROM post_tags
+                WHERE post_tags.server_number = threads.server_number AND post_tags.thread_id = threads.thread_id)
         FROM threads JOIN accounts ON account_id = created_by
         WHERE server_number = $server
         """;
@@ -43,8 +48,25 @@ internal static class ThreadStore
     private const string DescribeSql = $"{Columns} AND thread_id = $thread";
 
     private const string ListSql = $"""
-        {Columns} AND channel_id = $channel AND threads.message_id < $before
-        ORDER BY threads.message_id DESC LIMIT $most
+        {Columns} AND channel_id = $channel AND message_id < $before
+        ORDER BY message_id DESC LIMIT $most
+        """;
+
+    private const string HasTags = """
+        ($tagCount = 0 OR $tagCount = (
+            SELECT COUNT(*) FROM post_tags
+            WHERE post_tags.server_number = threads.server_number AND post_tags.thread_id = threads.thread_id
+                AND tag_id IN (SELECT value FROM json_each($tags))))
+        """;
+
+    private const string ListNewestPostsSql = $"""
+        {Columns} AND channel_id = $channel AND message_id < $before AND {HasTags}
+        ORDER BY message_id DESC LIMIT $most
+        """;
+
+    private const string ListActivePostsSql = $"""
+        {Columns} AND channel_id = $channel AND last_message_id < $before AND {HasTags}
+        ORDER BY last_message_id DESC LIMIT $most
         """;
 
     public static void Add(SqliteConnection connection, ServerNumber server, ThreadRow thread)
@@ -118,8 +140,23 @@ internal static class ThreadStore
             ("$most", most));
     }
 
+    /// <summary>Returns the posts of a forum in the order that the query wants.</summary>
+    public static List<Thread> ListPosts(SqliteConnection connection, ServerNumber server, PostQuery query, int most)
+    {
+        return connection.ReadAll(
+            query.IsNewestFirst ? ListNewestPostsSql : ListActivePostsSql,
+            Read,
+            ("$server", server.Value),
+            ("$channel", query.Channel),
+            ("$before", query.Before),
+            ("$tags", $"[{string.Join(',', query.Tags)}]"),
+            ("$tagCount", query.Tags.Count),
+            ("$most", most));
+    }
+
     private static Thread Read(SqliteRow row)
     {
+        string[] tags = row.GetStringOrNull(6)?.Split(' ') ?? [];
         return new Thread
         {
             ThreadId = (ulong)row.GetInt64(0),
@@ -128,6 +165,7 @@ internal static class ThreadStore
             Name = row.GetString(3),
             CreatedBy = (ulong)row.GetInt64(4),
             LastMessageId = (ulong)row.GetInt64(5),
+            TagIds = { tags.Select(tag => ulong.Parse(tag, CultureInfo.InvariantCulture)) },
         };
     }
 }

@@ -120,12 +120,12 @@ internal static class LayoutStore
         return groups;
     }
 
-    private static SortedList<long, bool> ReadChannels(SqliteConnection connection, ServerNumber server)
+    private static SortedList<long, ChannelKind> ReadChannels(SqliteConnection connection, ServerNumber server)
     {
-        var channels = new SortedList<long, bool>();
+        var channels = new SortedList<long, ChannelKind>();
         connection.ReadAll(
             ReadChannelsSql,
-            row => channels[row.GetInt64(0)] = (ChannelKind)row.GetInt64(1) == ChannelKind.Voice,
+            row => channels[row.GetInt64(0)] = (ChannelKind)row.GetInt64(1),
             ("$server", server.Value));
         return channels;
     }

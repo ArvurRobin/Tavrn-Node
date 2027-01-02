@@ -81,6 +81,27 @@ public sealed class ServerExportTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Export_ContainsForumsAndThumbnails()
+    {
+        (ulong forum, ulong[] tags) = await _test.Chat.Servers.CreateForumAsync("questions", ["Solved", "Linux"]);
+        byte[] picture = Pictures.Png(64, 64);
+        ulong thumbnail = await _test.AddThumbnailAsync(forum, picture);
+        var post = new CreatePostRequest { ChannelId = forum, Title = "Sound", Text = "Help", TagIds = { tags } };
+        ulong thread = (await _test.Chat.Servers.SucceedAsync(Anna, new Request { CreatePost = post })).CreatedId;
+
+        (JsonNode data, Dictionary<string, byte[]> files) = await ExportAsync();
+
+        JsonNode channel = data["channels"]!.AsArray().Single(one => (string)one!["name"]! == "questions")!;
+        Assert.Equal("Forum", (string)channel["kind"]!);
+        Assert.Equal(Write(thumbnail), (string)channel["thumbnailId"]!);
+        Assert.Equal(["Solved", "Linux"], data["forumTags"]!.AsArray().Select(tag => (string)tag!["name"]!));
+        JsonNode saved = Assert.Single(data["threads"]!.AsArray())!;
+        Assert.Equal((Write(thread), "Sound"), ((string)saved["threadId"]!, (string)saved["name"]!));
+        Assert.Equal(tags.Select(Write).Order(), ((string)saved["tagIds"]!).Split(' ').Order());
+        Assert.Equal(picture, files[$"files/{thumbnail}.png"]);
+    }
+
+    [Fact]
     public async Task Export_LeavesOutOtherServersDeletedThingsAndTheMembers()
     {
         ulong deleted = await _test.SendAsync(Anna, await _test.UploadAsync(Anna, [1]));
@@ -140,6 +161,11 @@ public sealed class ServerExportTests : IAsyncLifetime
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => archive.WriteAsync(target, ServerExport.Describe(new ServerNumber(1)), TestEnd));
         Assert.Throws<InvalidDataException>(() => new ZipArchive(new MemoryStream(target.ToArray())));
+    }
+
+    private static string Write(ulong id)
+    {
+        return id.ToString(CultureInfo.InvariantCulture);
     }
 
     private static (string Kind, string Name) Describe(JsonNode item)

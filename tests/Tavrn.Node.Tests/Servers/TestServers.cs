@@ -130,6 +130,26 @@ internal sealed class TestServers : IAsyncDisposable
         return (await SucceedAsync(Owner, new Request { CreateChannel = request })).CreatedId;
     }
 
+    /// <summary>Creates a forum that offers these tags.</summary>
+    public async Task<(ulong Forum, ulong[] Tags)> CreateForumAsync(
+        string name,
+        string[] tags,
+        ByteString? server = null)
+    {
+        ByteString id = server ?? Tavern;
+        var create = new CreateChannelRequest { Kind = ChannelKind.Forum, Name = name };
+        ulong forum = (await SucceedAsync(Owner, new Request { ServerId = id, CreateChannel = create })).CreatedId;
+        var set = new SetForumTagsRequest
+        {
+            ChannelId = forum,
+            Tags = { tags.Select(tag => new ForumTag { Name = tag }) },
+        };
+        await SucceedAsync(Owner, new Request { ServerId = id, SetForumTags = set });
+        Reply loaded = await SucceedAsync(Owner, new Request { ServerId = id, LoadServer = new LoadServerRequest() });
+        Channel channel = loaded.LoadedServer.Access.Channels.Single(one => one.ChannelId == forum);
+        return (forum, [.. channel.Tags.Select(tag => tag.TagId)]);
+    }
+
     public async Task SetRoleAsync(AccountId author, AccountId member, ulong role)
     {
         var request = new SetMemberRoleRequest { AccountId = (ulong)member.Value, RoleId = role };
@@ -178,6 +198,16 @@ internal sealed class TestServers : IAsyncDisposable
     public async Task<ulong> AddUploadAsync(AccountId author, ItemKind kind, ByteString? server = null)
     {
         var start = new StartUploadRequest { ItemKind = kind, Name = "picture.png", Size = 100 };
+        var request = new Request { ServerId = server ?? Tavern, StartUpload = start };
+        ulong upload = (await SucceedAsync(author, request)).CreatedId;
+        await Accounts.FinishUploadAsync(request.ServerId, upload, TestEnd);
+        return upload;
+    }
+
+    /// <summary>The same for the thumbnail of a channel.</summary>
+    public async Task<ulong> AddThumbnailUploadAsync(AccountId author, ByteString? server = null)
+    {
+        var start = new StartUploadRequest { IsChannelThumbnail = true, Name = "picture.png", Size = 100 };
         var request = new Request { ServerId = server ?? Tavern, StartUpload = start };
         ulong upload = (await SucceedAsync(author, request)).CreatedId;
         await Accounts.FinishUploadAsync(request.ServerId, upload, TestEnd);

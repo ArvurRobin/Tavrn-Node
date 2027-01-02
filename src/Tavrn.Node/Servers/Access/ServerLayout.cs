@@ -13,19 +13,18 @@ internal sealed class ServerLayout
     private readonly Dictionary<long, RoleLayout> _roles;
     private readonly Dictionary<long, byte[]> _groups;
 
-    // Text channels have the value false, voice channels true.
-    private readonly SortedList<long, bool> _channels;
+    private readonly SortedList<long, ChannelKind> _channels;
     private readonly long[] _channelIds;
     private readonly Dictionary<(long Channel, RuleTarget Target), byte[]> _rules;
 
     /// <param name="roles">All roles of the Server.</param>
     /// <param name="groups">The levels of each group on the whole Server.</param>
-    /// <param name="channels">All channels, and whether each is a voice channel.</param>
+    /// <param name="channels">All channels and their kinds.</param>
     /// <param name="rules">The rules of the channels. Unset permissions have <see cref="Levels.NotSet"/>.</param>
     public ServerLayout(
         Dictionary<long, RoleLayout> roles,
         Dictionary<long, byte[]> groups,
-        SortedList<long, bool> channels,
+        SortedList<long, ChannelKind> channels,
         Dictionary<(long Channel, RuleTarget Target), byte[]> rules)
     {
         _roles = roles;
@@ -62,16 +61,27 @@ internal sealed class ServerLayout
         return _channels.ContainsKey(channel);
     }
 
-    public bool IsTextChannel(long channel)
+    /// <summary>Tells whether a channel has messages, either in itself or in the posts of a forum.</summary>
+    public bool HasMessages(long channel)
     {
-        return _channels.TryGetValue(channel, out bool isVoice) && !isVoice;
+        return _channels.TryGetValue(channel, out ChannelKind kind) && kind != ChannelKind.Voice;
+    }
+
+    public bool IsForum(long channel)
+    {
+        return _channels.TryGetValue(channel, out ChannelKind kind) && kind == ChannelKind.Forum;
     }
 
     /// <summary>Tells whether someone with this profile sees the channel at all.</summary>
     public bool IsVisible(AccessProfile profile, long channel)
     {
-        return _channels.TryGetValue(channel, out bool isVoice)
-            && profile.GetChannelLevels(channel)[(int)(isVoice ? Permission.Voice : Permission.Messages)] > 0;
+        if (!_channels.TryGetValue(channel, out ChannelKind kind))
+        {
+            return false;
+        }
+
+        Permission needed = kind == ChannelKind.Voice ? Permission.Voice : Permission.Messages;
+        return profile.GetChannelLevels(channel)[(int)needed] > 0;
     }
 
     /// <summary>Returns the rule of a channel for someone, or nothing if there is none.</summary>

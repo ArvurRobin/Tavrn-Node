@@ -31,7 +31,7 @@ internal sealed class CommandLoop
         _client = client;
         _servers = new ServerCommands(client, servers);
         _chat = new ChatCommands(client, servers, _servers);
-        _files = new FileCommands(channel, client, servers, _chat, sessionKey);
+        _files = new FileCommands(channel, client, servers, _chat, _servers, sessionKey);
         _sessionKey = sessionKey;
     }
 

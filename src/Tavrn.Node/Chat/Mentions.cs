@@ -76,6 +76,12 @@ internal static partial class Mentions
                 ("$server", context.Server.Value),
                 ("$channel", place.Channel),
                 ("$thread", place.Thread));
+            if (place.Thread != 0 && mention.Kind == MentionKind.Account)
+            {
+                // Someone who has never opened the thread would otherwise not learn about it.
+                var account = new AccountId(mention.Target);
+                ReadMarkerStore.Begin(context.Connection, context.Server, account, place, message);
+            }
         }
     }
 

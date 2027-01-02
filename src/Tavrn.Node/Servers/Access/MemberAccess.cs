@@ -69,7 +69,13 @@ internal sealed class MemberAccess
     /// <summary>Tells whether the member can read the messages in a channel. Voice channels have none.</summary>
     public bool CanRead(long channel)
     {
-        return _layout.IsTextChannel(channel) && CanSee(channel);
+        return _layout.HasMessages(channel) && CanSee(channel);
+    }
+
+    /// <summary>Tells whether a channel holds only posts. Whether the member sees it is another question.</summary>
+    public bool IsForum(long channel)
+    {
+        return _layout.IsForum(channel);
     }
 
     /// <summary>Tells whether there is such a channel, also if the member does not see it.</summary>

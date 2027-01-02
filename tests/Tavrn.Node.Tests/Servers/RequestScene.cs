@@ -45,7 +45,8 @@ internal sealed class RequestScene
             Content.ListApplications or Content.AnswerApplication =>
                 (Permission.AddingMembers, PermissionLevels.AddingMembersApprove),
 
-            Content.ChangeChannel or Content.ChangeCategory => (Permission.Channels, PermissionLevels.ChannelsEdit),
+            Content.ChangeChannel or Content.ChangeCategory or Content.SetChannelThumbnail or Content.SetForumTags =>
+                (Permission.Channels, PermissionLevels.ChannelsEdit),
             Content.CreateChannel or Content.DeleteChannel or Content.CreateCategory or Content.DeleteCategory =>
                 (Permission.Channels, PermissionLevels.ChannelsCreate),
 
@@ -63,16 +64,17 @@ internal sealed class RequestScene
 
             // Whoever can read a channel can do these, or only with their own messages.
             Content.EditMessage or Content.LoadMessages or Content.SearchMessages or Content.LoadPins
-                or Content.ListReactions or Content.ListThreads or Content.ListOnline or Content.MarkRead
-                or Content.LoadUnread or Content.Report => null,
+                or Content.ListReactions or Content.ListThreads or Content.ListPosts or Content.ListOnline
+                or Content.MarkRead or Content.LoadUnread or Content.Report => null,
 
             Content.SendMessage => (Permission.Messages, PermissionLevels.MessagesSend),
             Content.React => (Permission.Expressions, PermissionLevels.ExpressionsUse),
             Content.Vote => (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsTakePart),
-            Content.StartThread => (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsCreate),
+            Content.StartThread or Content.CreatePost =>
+                (Permission.ThreadsAndPolls, PermissionLevels.ThreadsAndPollsCreate),
             Content.PinMessage => (Permission.ModerateMessages, PermissionLevels.ModerateMessagesPin),
             Content.DeleteMessage or Content.ClosePoll or Content.RenameThread or Content.DeleteThread
-                or Content.ListReports or Content.DecideReport =>
+                or Content.SetPostTags or Content.ListReports or Content.DecideReport =>
                 (Permission.ModerateMessages, PermissionLevels.ModerateMessagesDelete),
 
             Content.StartUpload => (Permission.Files, PermissionLevels.FilesSend),
@@ -162,6 +164,7 @@ internal sealed class RequestScene
             new Request { ListBans = new ListBansRequest() },
             .. await CreateChatAsync(),
             .. await CreateFilesAsync(prefix),
+            .. await CreateForumAsync(),
         ];
         foreach (Request request in requests)
         {
@@ -254,6 +257,31 @@ internal sealed class RequestScene
             new Request { RemoveItem = new RemoveItemRequest { ItemId = item } },
             new Request { ListItems = new ListItemsRequest { Kind = ItemKind.Sticker } },
             new Request { HideForeignItem = new HideForeignItemRequest { ItemId = foreign, IsHidden = true } },
+        ];
+    }
+
+    /// <summary>Returns the requests about forums and thumbnails.</summary>
+    private async Task<Request[]> CreateForumAsync()
+    {
+        (ulong forum, ulong[] tags) = await _test.CreateForumAsync("questions", ["Solved"], _server);
+        var post = new CreatePostRequest { ChannelId = forum, Title = "first", Text = "first", TagIds = { tags } };
+        ulong thread = (await _test.SucceedAsync(Member, new Request { ServerId = _server, CreatePost = post }))
+            .CreatedId;
+        ulong thumbnail = await _test.AddThumbnailUploadAsync(_owner, _server);
+        _test.Accounts.Clock.Now += TimeSpan.FromSeconds(10);
+        return
+        [
+            new Request { CreatePost = new CreatePostRequest { ChannelId = forum, Title = "second", Text = "new" } },
+            new Request { SetPostTags = new SetPostTagsRequest { ThreadId = thread } },
+            new Request { ListPosts = new ListPostsRequest { ChannelId = forum } },
+            new Request
+            {
+                SetForumTags = new SetForumTagsRequest { ChannelId = forum, Tags = { new ForumTag { Name = "new" } } },
+            },
+            new Request
+            {
+                SetChannelThumbnail = new SetChannelThumbnailRequest { ChannelId = forum, UploadId = thumbnail },
+            },
         ];
     }
 

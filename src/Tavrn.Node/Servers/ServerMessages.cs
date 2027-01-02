@@ -72,6 +72,10 @@ internal static class ServerMessages
         foreach (Channel channel in channels)
         {
             channel.Levels.AddRange(Levels.Describe(profile.GetChannelLevels((long)channel.ChannelId)));
+            if (channel.Kind == ChannelKind.Forum)
+            {
+                channel.Tags.AddRange(ForumTagStore.List(connection, server, (long)channel.ChannelId));
+            }
         }
 
         // A heading without channels would show that there are hidden ones. Whoever arranges channels needs to see all.

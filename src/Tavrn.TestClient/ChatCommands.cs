@@ -26,6 +26,11 @@ internal sealed class ChatCommands
         thread <number> <name>       Starts a thread from a message.
         threads, rename-thread <thread> <name>, delete-thread <thread> <reason>
 
+        post <title> / <text>        Writes a post into the chosen forum. Answer after "go-thread".
+        posts [tags]                 Shows the posts of the forum, or only those with all of these tags.
+        new-posts [tags]             The same, but sorted by when they were written.
+        tag-post <thread> [tags]     Replaces the tags of a post.
+
         typing, unread, online
         hide, unhide                 Hides your online status from others.
         report <number> <reason>     Reports a message. The number 0 stands for the Server itself.
@@ -76,7 +81,10 @@ internal sealed class ChatCommands
                 return true;
         }
 
-        Request? request = CreateMessageRequest(words) ?? CreatePollOrThreadRequest(words) ?? CreateOther(words);
+        Request? request = CreateMessageRequest(words)
+            ?? CreatePollOrThreadRequest(words)
+            ?? await CreatePostRequestAsync(words, stop)
+            ?? CreateOther(words);
         if (request is null)
         {
             return false;
@@ -170,6 +178,36 @@ internal sealed class ChatCommands
             },
             _ => null,
         };
+    }
+
+    private async Task<Request?> CreatePostRequestAsync(string[] words, CancellationToken stop)
+    {
+        switch (words)
+        {
+            case ["post", .. string[] text] when Join(text).Split(" / ", count: 2) is [string title, string body]:
+                var post = new CreatePostRequest { ChannelId = _channel, Title = title, Text = body };
+                return new Request { CreatePost = post };
+
+            case ["posts" or "new-posts", .. string[] tags]:
+                var list = new ListPostsRequest
+                {
+                    ChannelId = _channel,
+                    Order = words[0] == "posts" ? PostOrder.LastMessage : PostOrder.Newest,
+                    TagIds = { await _names.FindTagsAsync(_channel, tags, stop) },
+                };
+                return new Request { ListPosts = list };
+
+            case ["tag-post", string thread, .. string[] tags]:
+                var set = new SetPostTagsRequest
+                {
+                    ThreadId = ParseNumber(thread),
+                    TagIds = { await _names.FindTagsAsync(_channel, tags, stop) },
+                };
+                return new Request { SetPostTags = set };
+
+            default:
+                return null;
+        }
     }
 
     private static Request? CreateOther(string[] words)

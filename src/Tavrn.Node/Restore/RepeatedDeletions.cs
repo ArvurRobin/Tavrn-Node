@@ -96,6 +96,9 @@ internal sealed class RepeatedDeletions
             case DeletionKind.Item:
                 ItemStore.Remove(_connection, server, item);
                 break;
+            case DeletionKind.Thumbnail:
+                ThumbnailStore.Remove(_connection, server, item);
+                break;
             case DeletionKind.RefusedAccount:
                 AccountStore.RemoveWaiting(_connection, new AccountId(deletion.Account!.Value));
                 break;

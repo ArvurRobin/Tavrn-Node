@@ -84,6 +84,32 @@ internal sealed class TestFiles : IAsyncDisposable
         return (await Chat.Servers.SucceedAsync(author, request)).CreatedId;
     }
 
+    /// <summary>Announces a thumbnail of a channel.</summary>
+    public async Task<ulong> StartThumbnailAsync(AccountId author, long size)
+    {
+        var start = new StartUploadRequest { IsChannelThumbnail = true, Name = "picture", Size = (ulong)size };
+        return (await Chat.Servers.SucceedAsync(author, new Request { StartUpload = start })).CreatedId;
+    }
+
+    /// <summary>Announces and sends a whole thumbnail of a channel.</summary>
+    public async Task<ulong> UploadThumbnailAsync(AccountId author, byte[] picture)
+    {
+        ulong upload = await StartThumbnailAsync(author, picture.Length);
+        Assert.Equal(new ReceivedPart(picture.Length), await SendPartAsync(author, upload, offset: 0, picture));
+        return upload;
+    }
+
+    /// <summary>Uploads a thumbnail and gives it to a channel.</summary>
+    /// <returns>The ID of the thumbnail.</returns>
+    public async Task<ulong> AddThumbnailAsync(ulong channel, byte[] picture)
+    {
+        ulong upload = await UploadThumbnailAsync(Chat.Owner, picture);
+        var set = new SetChannelThumbnailRequest { ChannelId = channel, UploadId = upload };
+        await Chat.Servers.SucceedAsync(Chat.Owner, new Request { SetChannelThumbnail = set });
+        LoadedServer loaded = await Chat.Servers.LoadAsync(Chat.Owner);
+        return loaded.Access.Channels.Single(one => one.ChannelId == channel).ThumbnailId;
+    }
+
     /// <summary>Sends a part of a file.</summary>
     public Task<ReceivedPart> SendPartAsync(
         AccountId author,
@@ -163,6 +189,15 @@ internal sealed class TestFiles : IAsyncDisposable
         ByteString? server = null)
     {
         return LoadAsync(context => Downloads.SendItemAsync(context, reader, IdOf(server), item));
+    }
+
+    /// <summary>Downloads the thumbnail of a channel.</summary>
+    public Task<(byte[] Content, HttpResponse Response)> LoadThumbnailAsync(
+        AccountId reader,
+        ulong thumbnail,
+        ByteString? server = null)
+    {
+        return LoadAsync(context => Downloads.SendThumbnailAsync(context, reader, IdOf(server), thumbnail));
     }
 
     /// <summary>Returns why a download is refused.</summary>

@@ -26,7 +26,8 @@ internal sealed class ServerCommands
         applications                 Lists who wants to join.
         accept <user>, refuse <user>
 
-        channel <name>, voice <name>, delete-channel <name>
+        channel <name>, voice <name>, forum <name>, delete-channel <name>
+        tags <forum> <tag> <tag>     Sets what posts can be marked with. Tags that are missing are removed.
         role <name> <levels>         Creates a role, for example: role helper Messages=2 Channels=1
         group <name> <levels>        Creates a group.
         delete-role <name>, delete-group <name>
@@ -153,6 +154,8 @@ internal sealed class ServerCommands
 
             ["channel", string name] => CreateChannel(ChannelKind.Text, name),
             ["voice", string name] => CreateChannel(ChannelKind.Voice, name),
+            ["forum", string name] => CreateChannel(ChannelKind.Forum, name),
+            ["tags", string forum, .. string[] tags] => await SetTagsAsync(forum, tags, stop),
             ["delete-channel", string name] => new Request
             {
                 DeleteChannel = new DeleteChannelRequest { ChannelId = await FindChannelAsync(name, stop) },
@@ -270,6 +273,19 @@ internal sealed class ServerCommands
         return new Request { CreateChannel = new CreateChannelRequest { Kind = kind, Name = name } };
     }
 
+    /// <summary>Tags that exist already keep their ID, so that the posts keep them.</summary>
+    private async Task<Request> SetTagsAsync(string forum, string[] names, CancellationToken stop)
+    {
+        Channel channel = await LoadChannelAsync(forum, stop);
+        IEnumerable<ForumTag> tags = names.Select(name => new ForumTag
+        {
+            TagId = channel.Tags.FirstOrDefault(tag => IsSame(tag.Name, name))?.TagId ?? 0,
+            Name = name,
+        });
+        var request = new SetForumTagsRequest { ChannelId = channel.ChannelId, Tags = { tags } };
+        return new Request { SetForumTags = request };
+    }
+
     /// <summary>A change contains everything about the Server, so the rest has to stay as it is.</summary>
     private async Task<Request> ChangeServerAsync(Action<ChangeServerRequest> change, CancellationToken stop)
     {
@@ -330,8 +346,23 @@ internal sealed class ServerCommands
     /// <exception cref="UnknownNameException">There is none with this name.</exception>
     public async Task<ulong> FindChannelAsync(string name, CancellationToken stop)
     {
+        return (await LoadChannelAsync(name, stop)).ChannelId;
+    }
+
+    /// <summary>Finds the tags of a forum, whose names stand behind each other.</summary>
+    /// <exception cref="UnknownNameException">There is none with one of these names.</exception>
+    public async Task<IEnumerable<ulong>> FindTagsAsync(ulong forum, string[] names, CancellationToken stop)
+    {
         LoadedServer loaded = await LoadAsync(stop);
-        return Found(loaded.Access?.Channels.FirstOrDefault(one => IsSame(one.Name, name)), name).ChannelId;
+        Channel? channel = loaded.Access?.Channels.FirstOrDefault(one => one.ChannelId == forum);
+        return names.Select(
+            name => Found(channel?.Tags.FirstOrDefault(tag => IsSame(tag.Name, name)), name).TagId);
+    }
+
+    private async Task<Channel> LoadChannelAsync(string name, CancellationToken stop)
+    {
+        LoadedServer loaded = await LoadAsync(stop);
+        return Found(loaded.Access?.Channels.FirstOrDefault(one => IsSame(one.Name, name)), name);
     }
 
     private async Task<ulong> FindRoleAsync(string name, CancellationToken stop)

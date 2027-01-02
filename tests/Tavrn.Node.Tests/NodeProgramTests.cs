@@ -94,7 +94,7 @@ public sealed class NodeProgramTests : IDisposable
         using NodeProgram second = NodeProgram.Start(_temporary.Path);
         string log = await second.WaitForLogAsync("INFO NodeStarted", TestEnd, times: 2);
 
-        Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 17.").Length - 1);
+        Assert.Equal(2, log.Split("DatabaseOpened Database is open at schema version 18.").Length - 1);
     }
 
     [Fact]

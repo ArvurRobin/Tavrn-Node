@@ -50,6 +50,20 @@ internal sealed class FileDownloads
         await SendAsync(context, content!);
     }
 
+    /// <summary>Sends the thumbnail of a channel to those who see the channel.</summary>
+    /// <exception cref="RefusedException">There is no such thumbnail for this member.</exception>
+    public async Task SendThumbnailAsync(HttpContext context, AccountId account, ServerId server, ulong thumbnail)
+    {
+        FoundAttachment? found = await _servers.ReadAsync(
+            account,
+            server,
+            member => ThumbnailStore.Find(member.Connection, member.Server, (long)thumbnail)
+                is FoundAttachment one && member.Access.CanSee(one.Channel) ? one : null,
+            context.RequestAborted);
+        ServerContext.Require(found is not null, ErrorCode.NotFound);
+        await SendAsync(context, found!.Content);
+    }
+
     private static FileContent FindFile(ServerContext member, long file)
     {
         FoundAttachment? found = AttachmentStore.Find(member.Connection, member.Server, file);

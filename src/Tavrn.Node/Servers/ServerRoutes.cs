@@ -99,6 +99,11 @@ internal static class ServerRoutes
                 ServerRoute.Read((context, request) => ChannelRuleActions.List(context, request.ListChannelRules)),
             [Content.SetChannelRule] =
                 ServerRoute.Change((context, request) => ChannelRuleActions.Set(context, request.SetChannelRule)),
+            [Content.SetChannelThumbnail] =
+                ServerRoute.Change(
+                    (context, request) => ChannelActions.SetThumbnail(context, request.SetChannelThumbnail)),
+            [Content.SetForumTags] =
+                ServerRoute.Change((context, request) => ForumTagActions.Set(context, request.SetForumTags)),
         };
     }
 
@@ -182,6 +187,11 @@ internal static class ServerRoutes
                 ServerRoute.Change((context, request) => ThreadActions.Delete(context, request.DeleteThread)),
             [Content.ListThreads] =
                 ServerRoute.Read((context, request) => ThreadActions.List(context, request.ListThreads)),
+            [Content.CreatePost] =
+                ServerRoute.Change((context, request) => PostActions.Create(context, request.CreatePost)),
+            [Content.SetPostTags] =
+                ServerRoute.Change((context, request) => PostActions.SetTags(context, request.SetPostTags)),
+            [Content.ListPosts] = ServerRoute.Read((context, request) => PostActions.List(context, request.ListPosts)),
         };
     }
 

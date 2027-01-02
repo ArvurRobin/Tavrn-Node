@@ -45,6 +45,9 @@ internal static class FileEndpoints
         application.MapGet("/files/{server}/items/{file}", gate.ForUsers((context, session) => AnswerAsync(
             context,
             (server, item) => downloads.SendItemAsync(context, session.Account, server, item))));
+        application.MapGet("/files/{server}/thumbnails/{file}", gate.ForUsers((context, session) => AnswerAsync(
+            context,
+            (server, thumbnail) => downloads.SendThumbnailAsync(context, session.Account, server, thumbnail))));
     }
 
     /// <summary>Answers a refusal with its reason.</summary>

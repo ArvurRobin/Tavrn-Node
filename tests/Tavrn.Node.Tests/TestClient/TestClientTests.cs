@@ -133,6 +133,37 @@ public sealed class TestClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Person_UsesAForumAndAThumbnail()
+    {
+        string picture = _temporary.File("forum.png");
+        string saved = _temporary.File("saved.png");
+        await File.WriteAllBytesAsync(picture, Pictures.Png(), TestEnd);
+        using ConsoleProgram client = Start();
+        await client.TypeAsync("yes", "Robin", RunningNode.Password, _backupCodes[0]);
+        await client.WaitForAsync("Connected to");
+
+        await client.TypeAsync(
+            "forum questions",
+            "tags questions Solved Linux",
+            "go questions",
+            "post No sound / What can I do?",
+            "posts Solved",
+            "new-posts",
+            $"thumbnail questions {picture}",
+            "show");
+
+        await client.WaitForAsync("Nothing.");
+        await client.WaitForAsync(" \"No sound\"");
+        await client.WaitForAsync(" (tags Solved ");
+        string post = Regex.Match(client.Output, "Post (\\d+) ").Groups[1].Value;
+        string thumbnail = Regex.Match(client.Output, @"thumbnail (\d+)\)").Groups[1].Value;
+        await client.TypeAsync($"tag-post {post} Solved", "posts Solved", $"save-thumbnail {thumbnail} {saved}");
+        await client.WaitForAsync(" \"No sound\" (tags ");
+        await client.WaitForAsync($"Saved as {saved}.");
+        Assert.Equal(Pictures.Png(), await File.ReadAllBytesAsync(saved, TestEnd));
+    }
+
+    [Fact]
     public async Task Person_WhoDoesNotConfirmTheKey_IsNotAskedForThePassword()
     {
         using ConsoleProgram client = Start();

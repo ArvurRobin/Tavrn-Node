@@ -155,7 +155,7 @@ public sealed partial class ServerSqlTests : IAsyncLifetime
         @"\b(roles|groups|role_levels|group_levels|server_members|group_members|categories|channels|channel_levels"
             + @"|server_invites|server_applications|server_bans|server_time_outs|server_limits|server_settings"
             + @"|messages|threads|reactions|mentions|polls|poll_options|poll_votes|read_markers|reports"
-            + @"|uploads|attachments|repository_items|foreign_items)\b")]
+            + @"|uploads|attachments|repository_items|foreign_items|forum_tags|post_tags|channel_thumbnails)\b")]
     private static partial Regex TablesOfServers();
 
     // The last two indexes only contain the few rows that the query needs.

@@ -105,6 +105,36 @@ public sealed class RestoredContentsTests : IAsyncLifetime
         Assert.Equal((long)kept, _other.Read("SELECT group_concat(item_id) + 0 FROM repository_items"));
     }
 
+    [Fact]
+    public async Task Restore_RemovesPostsAndThumbnailsAgainThatWereDeletedSince()
+    {
+        (ulong forum, ulong[] tags) = await _test.Chat.Servers.CreateForumAsync("questions", ["Solved"]);
+        ulong kept = await _files.AddThumbnailAsync(forum, Pictures.Png(last: 1));
+        await _files.AddThumbnailAsync(_test.Chat.Channel, Pictures.Png(last: 2));
+        ulong gone = await PostAsync(forum, tags);
+        ulong stays = await PostAsync(forum, tags);
+        string backup = await _test.CreateAsync();
+        var delete = new DeleteThreadRequest { ThreadId = gone };
+        await _test.Chat.Servers.SucceedAsync(Anna, new Request { DeleteThread = delete });
+        var remove = new SetChannelThumbnailRequest { ChannelId = _test.Chat.Channel };
+        await _test.Chat.Servers.SucceedAsync(_test.Chat.Owner, new Request { SetChannelThumbnail = remove });
+        await _test.Backups.SaveDeletionsAsync(TestEnd);
+
+        await RestoreAsync(backup);
+
+        Assert.Equal((long)kept, _other.Read("SELECT group_concat(thumbnail_id) + 0 FROM channel_thumbnails"));
+        Assert.Equal((long)stays, _other.Read("SELECT group_concat(thread_id) + 0 FROM threads"));
+        Assert.Equal((long)stays, _other.Read("SELECT group_concat(thread_id) + 0 FROM post_tags"));
+    }
+
+    private async Task<ulong> PostAsync(ulong forum, ulong[] tags)
+    {
+        var post = new CreatePostRequest { ChannelId = forum, Title = "Sound", Text = "Help", TagIds = { tags } };
+        ulong id = (await _test.Chat.Servers.SucceedAsync(Anna, new Request { CreatePost = post })).CreatedId;
+        _test.Accounts.Clock.Now += TimeSpan.FromSeconds(2);
+        return id;
+    }
+
     private Task<(int ExitCode, string Output, string Errors)> RestoreAsync(string backup)
     {
         return _other.RunAsync(
