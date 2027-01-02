@@ -33,6 +33,10 @@ internal static class WebServer
     // Enough for everything except for uploads, which set their own limit, see FileEndpoints.
     private const int LargestRequestBytes = 64 * 1024;
 
+    // What a connection may keep of its incoming data until the Node gets to it. Normally, that is 1 MB, so a few fast
+    // uploads at the same time would fill the memory with data that waits for the disk.
+    private const int MostUnreadBytes = 64 * 1024;
+
     // Browsers send 1 or 2 KB. More only lets strangers fill the memory.
     private const int LargestHeadersBytes = 16 * 1024;
 
@@ -48,7 +52,8 @@ internal static class WebServer
     {
         builder.WebHost.UseKestrelCore()
             .UseKestrelHttpsConfiguration()
-            .ConfigureKestrel(kestrel => Configure(kestrel, port));
+            .ConfigureKestrel(kestrel => Configure(kestrel, port))
+            .UseSockets(sockets => sockets.MaxReadBufferSize = MostUnreadBytes);
 
         // Would write one line for each connection above the limit, which is most of all during an attack.
         builder.Logging.AddFilter("Microsoft.AspNetCore.Server.Kestrel.Connections", LogLevel.Error);
